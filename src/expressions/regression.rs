@@ -18,13 +18,14 @@ use anofox_regression::diagnostics::{
     variance_inflation_factor, Augment, ConditionSeverity, ResidualType, SeparationCheck,
     SeparationType,
 };
+use anofox_regression::inference::{PredictSeOptions, PredictWithSe};
 use anofox_regression::solvers::{
     AidClassifier, AlmDistribution, AlmLoss, AlmRegressor, AnomalyType, BinomialRegressor,
     BlsRegressor, DemandDistribution, DemandType, ElasticNetRegressor, FittedRegressor,
-    GammaRegressor, HuberRegressor, InformationCriterion, IsotonicRegressor, LinkFunction,
-    LmDynamicRegressor, LogisticRegressor, NegativeBinomialRegressor, OlsRegressor, Penalty,
-    PlsRegressor, PoissonRegressor, QuantileRegressor, Regressor, RidgeRegressor, RlsRegressor,
-    TweedieRegressor, WlsRegressor,
+    GammaRegressor, HuberRegressor, HuberScale, InformationCriterion, IsotonicRegressor,
+    LinkFunction, LmDynamicRegressor, LogisticRegressor, NegativeBinomialRegressor, OlsRegressor,
+    Penalty, PlsRegressor, PoissonRegressor, QuantileRegressor, Regressor, RidgeRegressor,
+    RlsRegressor, TweedieRegressor, WlsRegressor,
 };
 use anofox_regression::utils::LM_ALIAS_TOLERANCE;
 use anofox_regression::{HcType, IntervalType, SolverType, TweedieFamily};
@@ -937,6 +938,39 @@ fn pl_bls(inputs: &[Series]) -> PolarsResult<Series> {
 ///
 /// Input contract: `[y, epsilon (f64), alpha (f64), with_intercept (bool), max_iter (u32), tol (f64), x_0, ...]`.
 pub fn huber_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    huber_fit_with(inputs, &HuberKwargs::default())
+}
+
+/// Named kwargs of the `pl_huber` shim.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct HuberKwargs {
+    /// Scale estimator: `"mad"` (IRLS at the MAD scale, `MASS::rlm`; default)
+    /// or `"joint"` (scikit-learn's joint coefficient / scale estimator).
+    pub scale: String,
+}
+
+impl Default for HuberKwargs {
+    fn default() -> Self {
+        Self {
+            scale: "mad".to_string(),
+        }
+    }
+}
+
+/// Additive variant of [`huber_fit`] taking the named `scale` option. Same
+/// positional input contract.
+pub fn huber_fit_with(inputs: &[Series], kwargs: &HuberKwargs) -> PolarsResult<Series> {
+    let scale_method = match kwargs.scale.to_ascii_lowercase().as_str() {
+        "mad" => HuberScale::Mad,
+        "joint" => HuberScale::Joint,
+        other => {
+            return Err(polars_err!(
+                ComputeError: "huber: unknown scale '{}' (expected 'mad' or 'joint')",
+                other
+            ))
+        }
+    };
     let epsilon = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.35);
     let alpha = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.0001);
     let with_intercept = inputs[3].bool()?.get(0).unwrap_or(true);
@@ -954,6 +988,7 @@ pub fn huber_fit(inputs: &[Series]) -> PolarsResult<Series> {
         .with_intercept(with_intercept)
         .max_iterations(max_iter)
         .tolerance(tol)
+        .scale_method(scale_method)
         .build();
 
     match model.fit(&x, &y) {
@@ -980,10 +1015,11 @@ pub fn huber_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// Huber M-estimator robust regression expression.
 /// inputs[0] = y, inputs[1] = epsilon, inputs[2] = alpha, inputs[3] = with_intercept,
 /// inputs[4] = max_iter (u32), inputs[5] = tol, inputs[6..] = x columns
+/// kwargs: `scale` (see [`HuberKwargs`]).
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=linear_regression_output_dtype)]
-fn pl_huber(inputs: &[Series]) -> PolarsResult<Series> {
-    huber_fit(inputs)
+fn pl_huber(inputs: &[Series], kwargs: HuberKwargs) -> PolarsResult<Series> {
+    huber_fit_with(inputs, &kwargs)
 }
 
 /// Sklearn-style LogisticRegression fit callable from Rust callers.
@@ -1102,6 +1138,27 @@ fn pl_pls(inputs: &[Series]) -> PolarsResult<Series> {
 ///
 /// Input contract: `[y, tau (f64), with_intercept (bool), x_0, ...]`.
 pub fn quantile_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    quantile_fit_with(inputs, &QuantileKwargs::default())
+}
+
+/// Named kwargs of the `pl_quantile` shim.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct QuantileKwargs {
+    /// L1 penalty on the slopes (default 0: unpenalized `quantreg::rq`),
+    /// scikit-learn's `QuantileRegressor(alpha)` objective.
+    pub alpha: f64,
+}
+
+/// Additive variant of [`quantile_fit`] taking the named `alpha` option. Same
+/// positional input contract.
+pub fn quantile_fit_with(inputs: &[Series], kwargs: &QuantileKwargs) -> PolarsResult<Series> {
+    if !(kwargs.alpha.is_finite() && kwargs.alpha >= 0.0) {
+        return Err(polars_err!(
+            ComputeError: "quantile: alpha must be finite and >= 0, got {}",
+            kwargs.alpha
+        ));
+    }
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
 
@@ -1113,6 +1170,7 @@ pub fn quantile_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let model = QuantileRegressor::builder()
         .tau(tau)
         .with_intercept(with_intercept)
+        .alpha(kwargs.alpha)
         .build();
 
     match model.fit(&x, &y) {
@@ -1135,8 +1193,8 @@ pub fn quantile_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = tau, inputs[2] = with_intercept, inputs[3..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=quantile_output_dtype)]
-fn pl_quantile(inputs: &[Series]) -> PolarsResult<Series> {
-    quantile_fit(inputs)
+fn pl_quantile(inputs: &[Series], kwargs: QuantileKwargs) -> PolarsResult<Series> {
+    quantile_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_isotonic` expression shim.
@@ -2947,7 +3005,9 @@ pub fn parse_residual_type(s: &str) -> Result<ResidualType, String> {
 }
 
 /// Output dtype for `pl_augment`: one combined struct of the seven
-/// `broom::augment` fields, in order.
+/// `broom::augment` fields, in order, followed by the four leave-one-out
+/// fields (`loo_residual`, `loo_fitted` for the linear models;
+/// `approx_loo_fitted`, `approx_loo_residual` for the GLMs).
 #[cfg(feature = "python")]
 fn augment_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
@@ -2958,6 +3018,10 @@ fn augment_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
         Field::new("leverage".into(), DataType::Float64),
         Field::new("cooks_d".into(), DataType::Float64),
         Field::new("dffits".into(), DataType::Float64),
+        Field::new("loo_residual".into(), DataType::Float64),
+        Field::new("loo_fitted".into(), DataType::Float64),
+        Field::new("approx_loo_fitted".into(), DataType::Float64),
+        Field::new("approx_loo_residual".into(), DataType::Float64),
     ];
     Ok(Field::new("augment".into(), DataType::Struct(fields)))
 }
@@ -2977,6 +3041,10 @@ fn augment_output(
     let mut leverage = vec![f64::NAN; n_rows];
     let mut cooks_d = vec![f64::NAN; n_rows];
     let mut dffits_v = vec![f64::NAN; n_rows];
+    let mut loo_residual = vec![f64::NAN; n_rows];
+    let mut loo_fitted = vec![f64::NAN; n_rows];
+    let mut approx_loo_fitted = vec![f64::NAN; n_rows];
+    let mut approx_loo_residual = vec![f64::NAN; n_rows];
     for (k, &i) in valid_indices.iter().enumerate() {
         let Some(a) = a else { break };
         fitted[i] = a.fitted[k];
@@ -2986,6 +3054,10 @@ fn augment_output(
         leverage[i] = a.leverage[k];
         cooks_d[i] = a.cooks_d[k];
         dffits_v[i] = a.dffits[k];
+        loo_residual[i] = a.loo_residual[k];
+        loo_fitted[i] = a.loo_fitted[k];
+        approx_loo_fitted[i] = a.approx_loo_fitted[k];
+        approx_loo_residual[i] = a.approx_loo_residual[k];
     }
 
     let fitted_s = Series::new("fitted".into(), fitted);
@@ -2995,6 +3067,10 @@ fn augment_output(
     let leverage_s = Series::new("leverage".into(), leverage);
     let cooks_d_s = Series::new("cooks_d".into(), cooks_d);
     let dffits_s = Series::new("dffits".into(), dffits_v);
+    let loo_residual_s = Series::new("loo_residual".into(), loo_residual);
+    let loo_fitted_s = Series::new("loo_fitted".into(), loo_fitted);
+    let approx_loo_fitted_s = Series::new("approx_loo_fitted".into(), approx_loo_fitted);
+    let approx_loo_residual_s = Series::new("approx_loo_residual".into(), approx_loo_residual);
 
     StructChunked::from_series(
         "augment".into(),
@@ -3007,6 +3083,10 @@ fn augment_output(
             &leverage_s,
             &cooks_d_s,
             &dffits_s,
+            &loo_residual_s,
+            &loo_fitted_s,
+            &approx_loo_fitted_s,
+            &approx_loo_residual_s,
         ]
         .into_iter(),
     )
@@ -4390,6 +4470,136 @@ pub(crate) fn prediction_nan_output_with_prefix(n: usize, prefix: &str) -> Polar
     )
 }
 
+/// Kwargs of the GLM predict shims with the `se` option: output-column
+/// `prefix` plus `se` (append a `{prefix}_se` field; default `false`).
+#[derive(Deserialize, Clone, Debug)]
+pub struct PredictSeKwargs {
+    /// Prefix for output column names.
+    pub prefix: String,
+    /// Append the standard error of the predicted mean as `{prefix}_se`.
+    #[serde(default)]
+    pub se: bool,
+}
+
+/// Kwargs of the OLS/WLS predict shims with the `se` option: as
+/// [`LinearAliasPredictKwargs`] plus `se` (default `false`).
+#[derive(Deserialize, Clone, Debug)]
+pub struct LinearPredictSeKwargs {
+    /// Prefix for output column names.
+    pub prefix: String,
+    /// See [`LinearAliasKwargs::alias_tolerance`].
+    #[serde(default = "default_alias_tolerance")]
+    pub alias_tolerance: f64,
+    /// Append the standard error of the fitted mean as `{prefix}_se`.
+    #[serde(default)]
+    pub se: bool,
+}
+
+/// Prediction struct fields, plus a trailing `{prefix}_se` when `se`.
+#[cfg(feature = "python")]
+fn predict_se_fields(prefix: &str, se: bool) -> Vec<Field> {
+    let mut fields = vec![
+        Field::new(format!("{}_prediction", prefix).into(), DataType::Float64),
+        Field::new(format!("{}_lower", prefix).into(), DataType::Float64),
+        Field::new(format!("{}_upper", prefix).into(), DataType::Float64),
+    ];
+    if se {
+        fields.push(Field::new(
+            format!("{}_se", prefix).into(),
+            DataType::Float64,
+        ));
+    }
+    fields
+}
+
+/// Output dtype of the GLM predict shims (`PredictSeKwargs`).
+#[cfg(feature = "python")]
+pub(crate) fn predict_se_output_dtype(
+    _input_fields: &[Field],
+    kwargs: PredictSeKwargs,
+) -> PolarsResult<Field> {
+    Ok(Field::new(
+        format!("{}_predictions", kwargs.prefix).into(),
+        DataType::Struct(predict_se_fields(&kwargs.prefix, kwargs.se)),
+    ))
+}
+
+/// Output dtype of the OLS/WLS predict shims (`LinearPredictSeKwargs`).
+#[cfg(feature = "python")]
+pub(crate) fn linear_predict_se_output_dtype(
+    _input_fields: &[Field],
+    kwargs: LinearPredictSeKwargs,
+) -> PolarsResult<Field> {
+    Ok(Field::new(
+        format!("{}_predictions", kwargs.prefix).into(),
+        DataType::Struct(predict_se_fields(&kwargs.prefix, kwargs.se)),
+    ))
+}
+
+/// [`prediction_output_with_prefix`] with an optional trailing `{prefix}_se`.
+pub(crate) fn prediction_output_with_prefix_se(
+    predictions: Vec<f64>,
+    lower: Vec<f64>,
+    upper: Vec<f64>,
+    se: Option<Vec<f64>>,
+    prefix: &str,
+) -> PolarsResult<Series> {
+    let Some(se) = se else {
+        return prediction_output_with_prefix(predictions, lower, upper, prefix);
+    };
+    let n = predictions.len();
+    let pred_s = Series::new(format!("{}_prediction", prefix).into(), predictions);
+    let lower_s = Series::new(format!("{}_lower", prefix).into(), lower);
+    let upper_s = Series::new(format!("{}_upper", prefix).into(), upper);
+    let se_s = Series::new(format!("{}_se", prefix).into(), se);
+    StructChunked::from_series(
+        format!("{}_predictions", prefix).into(),
+        n,
+        [&pred_s, &lower_s, &upper_s, &se_s].into_iter(),
+    )
+    .map(|ca| ca.into_series())
+}
+
+/// All-NaN prediction output, with the `{prefix}_se` field when `se`.
+pub(crate) fn prediction_nan_output_with_prefix_se(
+    n: usize,
+    prefix: &str,
+    se: bool,
+) -> PolarsResult<Series> {
+    prediction_output_with_prefix_se(
+        vec![f64::NAN; n],
+        vec![f64::NAN; n],
+        vec![f64::NAN; n],
+        se.then(|| vec![f64::NAN; n]),
+        prefix,
+    )
+}
+
+/// Standard error of the predicted mean on the response scale for every row
+/// of `x_pred` (`PredictWithSe`, confidence interval), masked to NaN for
+/// rows excluded under the `"drop"` null policy. NaN everywhere when the fit
+/// carries no covariance.
+fn predict_se_column<F: PredictWithSe + ?Sized>(
+    fitted: &F,
+    x_pred: &Mat<f64>,
+    valid_mask: &[bool],
+    null_policy: &str,
+) -> Vec<f64> {
+    let n = x_pred.nrows();
+    match fitted.predict_se(x_pred, &PredictSeOptions::new()) {
+        Ok(r) => (0..n)
+            .map(|i| {
+                if null_policy == "drop" && !valid_mask[i] {
+                    f64::NAN
+                } else {
+                    r.se_fit[i]
+                }
+            })
+            .collect(),
+        Err(_) => vec![f64::NAN; n],
+    }
+}
+
 /// Build X matrix and y vector with null handling based on policy.
 /// Returns (X, y, valid_mask) where valid_mask indicates which original rows were used.
 pub(crate) fn build_xy_with_null_policy(
@@ -4512,22 +4722,6 @@ pub struct LinearAliasPredictKwargs {
     pub alias_tolerance: f64,
 }
 
-/// Output dtype for `pl_ols_predict`/`pl_wls_predict` — delegates to the
-/// shared prefix-based prediction schema (`alias_tolerance` does not affect
-/// shape).
-#[cfg(feature = "python")]
-pub(crate) fn linear_alias_predict_output_dtype(
-    input_fields: &[Field],
-    kwargs: LinearAliasPredictKwargs,
-) -> PolarsResult<Field> {
-    predict_output_dtype_with_prefix(
-        input_fields,
-        PredictKwargs {
-            prefix: kwargs.prefix,
-        },
-    )
-}
-
 /// Public Rust-callable variant. Same input contract as the `pl_ols_predict` expression shim.
 pub fn ols_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
     ols_predict_fit_with(
@@ -4545,6 +4739,23 @@ pub fn ols_predict_fit_with(
     inputs: &[Series],
     kwargs: LinearAliasPredictKwargs,
 ) -> PolarsResult<Series> {
+    ols_predict_fit_se(
+        inputs,
+        LinearPredictSeKwargs {
+            prefix: kwargs.prefix,
+            alias_tolerance: kwargs.alias_tolerance,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`ols_predict_fit_with`] taking the named `se`
+/// option (append a `{prefix}_se` field: the standard error of the fitted
+/// mean, R `predict.lm(se.fit = TRUE)`). Same positional input contract.
+pub fn ols_predict_fit_se(
+    inputs: &[Series],
+    kwargs: LinearPredictSeKwargs,
+) -> PolarsResult<Series> {
     let with_intercept = inputs[1].bool()?.get(0).unwrap_or(true);
     let solve_method = parse_solver_type(inputs[2].str()?.get(0));
     let interval = inputs[3].str()?.get(0); // None, "confidence", or "prediction"
@@ -4559,7 +4770,7 @@ pub fn ols_predict_fit_with(
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = OlsRegressor::builder()
@@ -4617,20 +4828,23 @@ pub fn ols_predict_fit_with(
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
 /// OLS prediction expression - returns predictions with optional intervals.
 /// inputs[0] = y, inputs[1] = with_intercept, inputs[2] = solve_method (string or null),
 /// inputs[3] = interval (string or null), inputs[4] = level, inputs[5] = null_policy, inputs[6..] = x columns
-/// kwargs: `prefix`, `alias_tolerance` (named, additive — see [`LinearAliasPredictKwargs`]).
+/// kwargs: `prefix`, `alias_tolerance`, `se` (named, additive — see [`LinearPredictSeKwargs`]).
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=linear_alias_predict_output_dtype)]
-fn pl_ols_predict(inputs: &[Series], kwargs: LinearAliasPredictKwargs) -> PolarsResult<Series> {
-    ols_predict_fit_with(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=linear_predict_se_output_dtype)]
+fn pl_ols_predict(inputs: &[Series], kwargs: LinearPredictSeKwargs) -> PolarsResult<Series> {
+    ols_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_ridge_predict` expression shim.
@@ -4818,6 +5032,23 @@ pub fn wls_predict_fit_with(
     inputs: &[Series],
     kwargs: LinearAliasPredictKwargs,
 ) -> PolarsResult<Series> {
+    wls_predict_fit_se(
+        inputs,
+        LinearPredictSeKwargs {
+            prefix: kwargs.prefix,
+            alias_tolerance: kwargs.alias_tolerance,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`wls_predict_fit_with`] taking the named `se`
+/// option (append a `{prefix}_se` field: the standard error of the fitted
+/// mean, R `predict.lm(se.fit = TRUE)`). Same positional input contract.
+pub fn wls_predict_fit_se(
+    inputs: &[Series],
+    kwargs: LinearPredictSeKwargs,
+) -> PolarsResult<Series> {
     let with_intercept = inputs[1].bool()?.get(0).unwrap_or(true);
     let solve_method = parse_solver_type(inputs[2].str()?.get(0));
     let interval = inputs[3].str()?.get(0);
@@ -4834,7 +5065,7 @@ pub fn wls_predict_fit_with(
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 7, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     // Build weights for fitting (only valid rows)
@@ -4898,20 +5129,23 @@ pub fn wls_predict_fit_with(
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
 /// WLS prediction expression (weights column is inputs[7])
 /// inputs[0] = y, inputs[1] = with_intercept, inputs[2] = solve_method (string or null),
 /// inputs[3] = interval, inputs[4] = level, inputs[5] = null_policy, inputs[6] = weights, inputs[7..] = x columns
-/// kwargs: `prefix`, `alias_tolerance` (named, additive — see [`LinearAliasPredictKwargs`]).
+/// kwargs: `prefix`, `alias_tolerance`, `se` (named, additive — see [`LinearPredictSeKwargs`]).
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=linear_alias_predict_output_dtype)]
-fn pl_wls_predict(inputs: &[Series], kwargs: LinearAliasPredictKwargs) -> PolarsResult<Series> {
-    wls_predict_fit_with(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=linear_predict_se_output_dtype)]
+fn pl_wls_predict(inputs: &[Series], kwargs: LinearPredictSeKwargs) -> PolarsResult<Series> {
+    wls_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_rls_predict` expression shim.
@@ -5207,6 +5441,20 @@ fn pl_isotonic_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult
 
 /// Public Rust-callable variant. Same input contract as the `pl_logistic_predict` expression shim.
 pub fn logistic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    logistic_predict_fit_se(
+        inputs,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`logistic_predict_fit`] taking the named `se` option
+/// (append a `{prefix}_se` field: the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
+/// contract.
+pub fn logistic_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5219,7 +5467,7 @@ pub fn logistic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = BinomialRegressor::builder().with_intercept(with_intercept);
@@ -5272,9 +5520,12 @@ pub fn logistic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5282,13 +5533,27 @@ pub fn logistic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_logistic_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    logistic_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
+fn pl_logistic_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    logistic_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_poisson_predict` expression shim.
 pub fn poisson_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    poisson_predict_fit_se(
+        inputs,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`poisson_predict_fit`] taking the named `se` option
+/// (append a `{prefix}_se` field: the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
+/// contract.
+pub fn poisson_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5301,7 +5566,7 @@ pub fn poisson_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = PoissonRegressor::builder().with_intercept(with_intercept);
@@ -5354,9 +5619,12 @@ pub fn poisson_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5364,9 +5632,9 @@ pub fn poisson_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_poisson_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    poisson_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
+fn pl_poisson_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    poisson_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_negative_binomial_predict` expression shim.
@@ -5493,6 +5761,20 @@ fn pl_negative_binomial_predict(
 
 /// Public Rust-callable variant. Same input contract as the `pl_tweedie_predict` expression shim.
 pub fn tweedie_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    tweedie_predict_fit_se(
+        inputs,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`tweedie_predict_fit`] taking the named `se` option
+/// (append a `{prefix}_se` field: the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
+/// contract.
+pub fn tweedie_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5506,7 +5788,7 @@ pub fn tweedie_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 7, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = TweedieRegressor::builder()
@@ -5563,9 +5845,12 @@ pub fn tweedie_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5573,13 +5858,27 @@ pub fn tweedie_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6] = var_power, inputs[7..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_tweedie_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    tweedie_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
+fn pl_tweedie_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    tweedie_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_probit_predict` expression shim.
 pub fn probit_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    probit_predict_fit_se(
+        inputs,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`probit_predict_fit`] taking the named `se` option
+/// (append a `{prefix}_se` field: the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
+/// contract.
+pub fn probit_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5592,7 +5891,7 @@ pub fn probit_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRes
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = BinomialRegressor::probit().with_intercept(with_intercept);
@@ -5645,9 +5944,12 @@ pub fn probit_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRes
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5655,13 +5957,27 @@ pub fn probit_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRes
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_probit_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    probit_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
+fn pl_probit_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    probit_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_cloglog_predict` expression shim.
 pub fn cloglog_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    cloglog_predict_fit_se(
+        inputs,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`cloglog_predict_fit`] taking the named `se` option
+/// (append a `{prefix}_se` field: the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
+/// contract.
+pub fn cloglog_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5674,7 +5990,7 @@ pub fn cloglog_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = BinomialRegressor::cloglog().with_intercept(with_intercept);
@@ -5727,9 +6043,12 @@ pub fn cloglog_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5737,9 +6056,9 @@ pub fn cloglog_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_cloglog_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    cloglog_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
+fn pl_cloglog_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    cloglog_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_alm_predict` expression shim.

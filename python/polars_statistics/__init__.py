@@ -91,6 +91,7 @@ from polars_statistics.exprs import (
     alm_formula_summary,
     alm_predict,
     alm_summary,
+    anova_table,
     # Augment (per-observation diagnostics)
     augment,
     # Categorical tests
@@ -101,6 +102,7 @@ from polars_statistics.exprs import (
     bls_summary,
     bootstrap_ci,
     bootstrap_mean_ci,
+    breusch_pagan,
     brown_forsythe,
     brunner_munzel,
     check_binary_separation,
@@ -121,6 +123,7 @@ from polars_statistics.exprs import (
     cooks_distance,
     cramers_v,
     dagostino,
+    detect_separation,
     dffits,
     # Forecast tests
     diebold_mariano,
@@ -191,6 +194,7 @@ from polars_statistics.exprs import (
     negative_binomial_formula,
     negative_binomial_predict,
     negative_binomial_summary,
+    nested_f_test,
     nnls,
     nnls_formula,
     nnls_predict,
@@ -288,6 +292,7 @@ from polars_statistics.exprs import (
     tweedie_summary,
     two_way_anova,
     vif,
+    white_test,
     wilcoxon_signed_rank,
     wls,
     wls_formula,
@@ -462,6 +467,11 @@ __all__ = [
     # Diagnostics expressions
     "condition_number",
     "check_binary_separation",
+    "anova_table",
+    "breusch_pagan",
+    "detect_separation",
+    "nested_f_test",
+    "white_test",
     "check_count_sparsity",
     "vif",
     "leverage",

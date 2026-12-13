@@ -45,6 +45,22 @@ def _resolve_intercept(
     return default
 
 
+def _check_choice(name: str, value: str, choices: Sequence[str]) -> str:
+    """Validate a string option against ``choices`` (case-insensitive)."""
+    v = str(value).lower()
+    if v not in choices:
+        raise ValueError(f"{name} must be one of {list(choices)}, got {value!r}")
+    return v
+
+
+def _check_nonneg(name: str, value: float) -> float:
+    """Validate a finite, non-negative float option."""
+    v = float(value)
+    if not (math.isfinite(v) and v >= 0.0):
+        raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
+    return v
+
+
 def _check_alias_tolerance(tol: float) -> float:
     """Validate the R-`lm`-style rank-deficiency (aliasing) tolerance.
 
@@ -519,6 +535,7 @@ def huber(
     with_intercept: bool | None = None,
     max_iter: int = 100,
     tol: float = 1e-5,
+    scale: Literal["mad", "joint"] = "mad",
 ) -> pl.Expr:
     """Huber M-estimator regression (robust to outliers).
 
@@ -535,6 +552,11 @@ def huber(
     add_intercept : bool, default True
     max_iter : int, default 100
     tol : float, default 1e-5
+    scale : {"mad", "joint"}, default "mad"
+        Scale estimator: ``"mad"`` re-estimates σ by the MAD of the residuals
+        at every IRLS step (``MASS::rlm``); ``"joint"`` minimises Owen's
+        concomitant-scale objective jointly in (β, σ), as scikit-learn's
+        ``HuberRegressor`` (``alpha`` is then sklearn's ``alpha``).
 
     Returns
     -------
@@ -564,6 +586,7 @@ def huber(
             pl.lit(tol, dtype=pl.Float64),
             *x_exprs,
         ],
+        kwargs={"scale": _check_choice("scale", scale, ("mad", "joint"))},
         returns_scalar=True,
     )
 
@@ -574,6 +597,7 @@ def quantile(
     tau: float = 0.5,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    alpha: float = 0.0,
 ) -> pl.Expr:
     """Quantile regression as a Polars expression.
 
@@ -591,6 +615,11 @@ def quantile(
         0.5 corresponds to median regression.
     add_intercept : bool, default True
         Whether to include an intercept term.
+    alpha : float, default 0.0
+        L1 penalty on the slopes (intercept unpenalized), scikit-learn's
+        ``QuantileRegressor(alpha=...)`` objective
+        ``(1/n) Σ ρ_τ(rᵢ) + alpha ‖β‖₁``, solved exactly as a linear program.
+        ``0`` is the unpenalized ``quantreg::rq`` fit.
 
     Returns
     -------
@@ -630,6 +659,7 @@ def quantile(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs={"alpha": _check_nonneg("alpha", alpha)},
         returns_scalar=True,
     )
 
@@ -2184,8 +2214,13 @@ def augment(
     -------
     pl.Expr
         Struct with ``fitted``, ``residual``, ``std_residual``,
-        ``stud_residual``, ``leverage``, ``cooks_d``, ``dffits`` — one row per
-        input row. Rows with a null or non-finite ``y``/``x``/``weights``
+        ``stud_residual``, ``leverage``, ``cooks_d``, ``dffits``, followed by
+        the leave-one-out fields ``loo_residual`` (``(yᵢ − ŷᵢ)/(1 − hᵢ)``, the
+        PRESS residual) and ``loo_fitted`` (``ŷ₍ᵢ₎``) — exact, for ``ols`` /
+        ``wls``, NaN for the GLMs — and ``approx_loo_fitted`` /
+        ``approx_loo_residual`` (one-step approximation
+        ``g⁻¹(ηᵢ − hᵢ zᵢ / (1 − hᵢ))``, GLMs only, NaN for ``ols`` / ``wls``) — one
+        row per input row. Rows with a null or non-finite ``y``/``x``/``weights``
         entry are ``NaN`` in every field; the remaining rows equal a fit
         without them. Works with ``.over(group)`` (per-row) or
         ``group_by(...).agg(...)`` (list of structs per group).
@@ -3806,6 +3841,7 @@ def ols_predict(
     null_policy: str = "drop",
     name: str | None = None,
     alias_tolerance: float = 1e-7,
+    se: bool = False,
 ) -> pl.Expr:
     """OLS predictions with optional confidence/prediction intervals.
 
@@ -3838,6 +3874,9 @@ def ols_predict(
         Output columns will be: {name}_prediction, {name}_lower, {name}_upper.
     alias_tolerance : float, default 1e-7
         See :func:`ols`.
+    se : bool, default False
+        Append a ``{name}_se`` field: the standard error of the fitted mean
+        (R ``predict.lm(se.fit = TRUE)``), independent of ``interval``.
 
     Returns
     -------
@@ -3899,7 +3938,11 @@ def ols_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix, "alias_tolerance": _check_alias_tolerance(alias_tolerance)},
+        kwargs={
+            "prefix": prefix,
+            "alias_tolerance": _check_alias_tolerance(alias_tolerance),
+            "se": bool(se),
+        },
         returns_scalar=False,
     )
 
@@ -4103,6 +4146,7 @@ def wls_predict(
     null_policy: str = "drop",
     name: str | None = None,
     alias_tolerance: float = 1e-7,
+    se: bool = False,
 ) -> pl.Expr:
     """Weighted Least Squares predictions with optional intervals.
 
@@ -4128,6 +4172,9 @@ def wls_predict(
         Custom prefix for output column names. If None, uses "wls".
     alias_tolerance : float, default 1e-7
         See :func:`ols`.
+    se : bool, default False
+        Append a ``{name}_se`` field: the standard error of the fitted mean
+        (R ``predict.lm(se.fit = TRUE)``), independent of ``interval``.
 
     Returns
     -------
@@ -4161,7 +4208,11 @@ def wls_predict(
             weights.cast(pl.Float64),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix, "alias_tolerance": _check_alias_tolerance(alias_tolerance)},
+        kwargs={
+            "prefix": prefix,
+            "alias_tolerance": _check_alias_tolerance(alias_tolerance),
+            "se": bool(se),
+        },
         returns_scalar=False,
     )
 
@@ -4343,6 +4394,7 @@ def logistic_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    se: bool = False,
 ) -> pl.Expr:
     """Logistic regression predictions with optional intervals.
 
@@ -4364,6 +4416,10 @@ def logistic_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "logistic".
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")``).
 
     Returns
     -------
@@ -4395,7 +4451,7 @@ def logistic_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "se": bool(se)},
         returns_scalar=False,
     )
 
@@ -4409,6 +4465,7 @@ def poisson_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    se: bool = False,
 ) -> pl.Expr:
     """Poisson regression predictions with optional intervals.
 
@@ -4430,6 +4487,10 @@ def poisson_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "poisson".
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")``).
 
     Returns
     -------
@@ -4461,7 +4522,7 @@ def poisson_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "se": bool(se)},
         returns_scalar=False,
     )
 
@@ -4547,6 +4608,7 @@ def tweedie_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    se: bool = False,
 ) -> pl.Expr:
     """Tweedie GLM predictions with optional intervals.
 
@@ -4570,6 +4632,10 @@ def tweedie_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "tweedie".
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")``).
 
     Returns
     -------
@@ -4601,7 +4667,7 @@ def tweedie_predict(
             pl.lit(var_power, dtype=pl.Float64),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "se": bool(se)},
         returns_scalar=False,
     )
 
@@ -4615,6 +4681,7 @@ def probit_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    se: bool = False,
 ) -> pl.Expr:
     """Probit regression predictions with optional intervals.
 
@@ -4636,6 +4703,10 @@ def probit_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "probit".
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")``).
 
     Returns
     -------
@@ -4667,7 +4738,7 @@ def probit_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "se": bool(se)},
         returns_scalar=False,
     )
 
@@ -4681,6 +4752,7 @@ def cloglog_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    se: bool = False,
 ) -> pl.Expr:
     """Complementary log-log regression predictions with optional intervals.
 
@@ -4702,6 +4774,10 @@ def cloglog_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "cloglog".
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")``).
 
     Returns
     -------
@@ -4733,7 +4809,7 @@ def cloglog_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "se": bool(se)},
         returns_scalar=False,
     )
 
@@ -6440,4 +6516,287 @@ def lm_dynamic_predict(
         ],
         kwargs={"prefix": prefix},
         returns_scalar=False,
+    )
+
+
+# ============================================================================
+# Inference / diagnostics surface (anofox-regression 0.12)
+# ============================================================================
+
+
+def _as_float_exprs(cols: Sequence[pl.Expr | str]) -> list[pl.Expr]:
+    return [(pl.col(c) if isinstance(c, str) else c).cast(pl.Float64) for c in cols]
+
+
+def _term_label(col: pl.Expr | str, j: int) -> str:
+    if isinstance(col, str):
+        return col
+    try:
+        return col.meta.output_name()
+    except Exception:  # noqa: BLE001 - expressions without a single output name
+        return f"x{j}"
+
+
+def breusch_pagan(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    studentize: bool = True,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Breusch-Pagan test for heteroskedasticity of an OLS fit.
+
+    Fits ``y ~ x`` by OLS and regresses the squared residuals on the same
+    regressors, as R ``lmtest::bptest(lm(y ~ x))``. Rows with a null or
+    non-finite value in any column are dropped.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    *x : pl.Expr or str
+        Regressors (one or more); also the auxiliary regressors.
+    studentize : bool, default True
+        ``True``: Koenker's (1981) robust statistic ``n·R²`` (the ``bptest``
+        default). ``False``: the original Breusch-Pagan (1979) statistic.
+    add_intercept : bool, default True
+        Fit the model with an intercept.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{statistic, df, p_value}``; ``statistic ~ χ²(df)`` under
+        homoskedasticity. NaN fields when the fit fails.
+
+    Examples
+    --------
+    >>> df.select(ps.breusch_pagan("y", "x1", "x2").alias("bp")).unnest("bp")
+    >>> df.group_by("g").agg(ps.breusch_pagan("y", "x1", studentize=False))
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_breusch_pagan",
+        args=[y.cast(pl.Float64), *_as_float_exprs(x)],
+        kwargs={"with_intercept": bool(add_intercept), "studentize": bool(studentize)},
+        returns_scalar=True,
+    )
+
+
+def white_test(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """White's test for heteroskedasticity of an OLS fit.
+
+    The studentized Breusch-Pagan test with the regressors, their squares and
+    their pairwise cross-products as auxiliary regressors, as R
+    ``lmtest::bptest(fit, ~ x1 * x2 + I(x1^2) + I(x2^2))``. Duplicate
+    auxiliary columns (e.g. the square of a 0/1 column) are absorbed by the
+    rank.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    *x : pl.Expr or str
+        Regressors (one or more).
+    add_intercept : bool, default True
+        Fit the model with an intercept.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{statistic, df, p_value}``.
+
+    Examples
+    --------
+    >>> df.select(ps.white_test("y", "x1", "x2").alias("white")).unnest("white")
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_white_test",
+        args=[y.cast(pl.Float64), *_as_float_exprs(x)],
+        kwargs={"with_intercept": bool(add_intercept)},
+        returns_scalar=True,
+    )
+
+
+def detect_separation(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Exact detection of (quasi-)complete separation for a binary response.
+
+    Solves the linear program of Konis (2007), as the R package
+    ``detectseparation``: the logistic maximum-likelihood estimate does not
+    exist exactly when a direction β ≠ 0 weakly separates the classes. Unlike
+    :func:`check_binary_separation`, this also finds separation by a
+    *combination* of predictors.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Binary response (0/1).
+    *x : pl.Expr or str
+        Predictors (one or more).
+    add_intercept : bool, default True
+        Include an intercept column.
+
+    Returns
+    -------
+    pl.Expr
+        Struct with ``separated`` (bool; null without complete rows),
+        ``infinite`` (list, intercept first when fitted: ``±inf`` for the
+        coefficients that diverge, ``0`` otherwise — ``detect_separation``'s
+        ``coefficients``) and ``direction`` (the separating direction,
+        ``|βⱼ| ≤ 1``; all zero without separation).
+
+    Examples
+    --------
+    >>> df.select(ps.detect_separation("y", "x1", "x2").alias("sep"))["sep"][0]
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_detect_separation",
+        args=[y.cast(pl.Float64), *_as_float_exprs(x)],
+        kwargs={"with_intercept": bool(add_intercept)},
+        returns_scalar=True,
+    )
+
+
+def nested_f_test(
+    y: pl.Expr | str,
+    reduced: Sequence[pl.Expr | str],
+    full: Sequence[pl.Expr | str],
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """F test of a reduced linear model against a full model containing it.
+
+    R ``anova(lm(y ~ reduced), lm(y ~ full))``:
+    ``F = ((RSS_r − RSS_f) / df1) / (RSS_f / df2)`` with ``df1`` the rank the
+    full model adds and ``df2`` its residual degrees of freedom (numerical
+    ranks, so aliased columns add nothing). Both models are fitted on the rows
+    complete in every column.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    reduced : sequence of pl.Expr or str
+        Columns of the reduced model; may be empty (the intercept-only
+        model, giving the overall F test of the full model).
+    full : sequence of pl.Expr or str
+        Columns of the full model. The reduced design must lie in its column
+        span (checked numerically; otherwise every field is NaN / null).
+    add_intercept : bool, default True
+        Fit both models with an intercept.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{f_statistic, df1, df2, p_value, rss_reduced, rss_full,
+        adj_r_squared_reduced, adj_r_squared_full, n_observations}``.
+
+    Examples
+    --------
+    >>> df.select(
+    ...     ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2", "x3"]).alias("f")
+    ... ).unnest("f")
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    if isinstance(reduced, (str, pl.Expr)) or isinstance(full, (str, pl.Expr)):
+        raise TypeError("nested_f_test: `reduced` and `full` must be sequences of columns")
+    reduced = list(reduced)
+    full = list(full)
+    if not full:
+        raise ValueError("nested_f_test: `full` needs at least one column")
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_nested_f_test",
+        args=[y.cast(pl.Float64), *_as_float_exprs(reduced), *_as_float_exprs(full)],
+        kwargs={"n_reduced": len(reduced), "with_intercept": bool(add_intercept)},
+        returns_scalar=True,
+    )
+
+
+def anova_table(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    anova_type: Literal["I", "II"] = "I",
+    terms: Sequence[Sequence[int]] | None = None,
+    term_names: Sequence[str] | None = None,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Per-term ANOVA table of an OLS fit (type I or II sums of squares).
+
+    Type I (sequential, default) is R ``anova(lm(y ~ x1 + x2 + ...))``; type
+    II (partial) is ``car::Anova(fit, type = 2)`` for a model without
+    interactions. Every F test uses the full model's residual mean square.
+    Rows with a null or non-finite value in any column are dropped.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    *x : pl.Expr or str
+        Design columns, in model order.
+    anova_type : {"I", "II"}, default "I"
+        Sequential (order-dependent) or partial sums of squares.
+    terms : sequence of sequence of int, optional
+        Group columns into terms (0-based positions in ``x``, a partition of
+        the columns), e.g. ``[[0], [1, 2], [3]]`` for a factor coded by the
+        dummies in columns 1 and 2. Default: one term per column.
+    term_names : sequence of str, optional
+        Names of the terms. Default: the column names (one term per column)
+        or ``"term0"``, ``"term1"``, ... with ``terms``.
+    add_intercept : bool, default True
+        Fit every model with an intercept (uncentred sums of squares without).
+
+    Returns
+    -------
+    pl.Expr
+        Struct with per-term lists ``term``, ``df``, ``sum_sq``, ``mean_sq``,
+        ``f_statistic``, ``p_value`` and the residual row ``residual_df``,
+        ``residual_sum_sq``, ``residual_mean_sq``, plus ``n_observations``.
+        A term that adds no rank has ``df = 0`` and NaN ``F`` / p-value.
+
+    Examples
+    --------
+    >>> tab = df.select(ps.anova_table("y", "x1", "x2", "x3").alias("a"))["a"][0]
+    >>> tab["term"], tab["f_statistic"], tab["p_value"]
+    >>> df.select(ps.anova_table("y", "x1", "x2", anova_type="II"))
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    at = str(anova_type).upper()
+    if at not in ("I", "II"):
+        raise ValueError(f"anova_type must be 'I' or 'II', got {anova_type!r}")
+    if not x:
+        raise ValueError("anova_table: needs at least one x column")
+    if term_names is None and terms is None:
+        term_names = [_term_label(c, j) for j, c in enumerate(x)]
+    kwargs: dict = {"anova_type": at, "with_intercept": bool(add_intercept)}
+    if terms is not None:
+        kwargs["terms"] = [[int(c) for c in t] for t in terms]
+    if term_names is not None:
+        kwargs["term_names"] = [str(n) for n in term_names]
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_anova_table",
+        args=[y.cast(pl.Float64), *_as_float_exprs(x)],
+        kwargs=kwargs,
+        returns_scalar=True,
     )

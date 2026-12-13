@@ -16,6 +16,7 @@ mod parametric;
 mod penalized_glm;
 mod posthoc;
 mod regression;
+mod regression_surface;
 mod resampling;
 mod shrinkage;
 mod tost;
@@ -45,6 +46,8 @@ pub use penalized_glm::*;
 pub use posthoc::*;
 #[allow(unused_imports)]
 pub use regression::*;
+#[allow(unused_imports)]
+pub use regression_surface::*;
 #[allow(unused_imports)]
 pub use resampling::*;
 #[allow(unused_imports)]
