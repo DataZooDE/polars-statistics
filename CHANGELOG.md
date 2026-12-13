@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+New statistics surface from anofox-statistics 0.10.1 (Phase 21). Each function is
+R-validated against the upstream reference fixtures of anofox-statistics `v0.10.1`
+(`tests/test_stats_surface_v010.py`).
+
+- **`ps.ttest_1samp(x, mu, alternative, conf_level)`:** one-sample t-test returning
+  `statistic`, `df`, `p_value`, `estimate`, `ci_lower`, `ci_upper` and `cohens_d`
+  (R `t.test`).
+- **`ps.p_adjust(..., n=)`:** the total number of hypotheses, R `p.adjust(p, method, n)`.
+- **`ps.pairwise_t_test(..., conf_level=)`:** the level of `ci_lower` / `ci_upper`
+  (R `emmeans` / `t.test`).
+- **`ps.spa_test` / `ps.mspe_adjusted`:** new trailing field `p_value_lower`
+  (Hansen's SPA_l).
+- **`ps.model_confidence_set`:** new trailing fields `mcs_p_values` (per model) and
+  `elimination_order`, and a `bootstrap_method` option (`"stationary"` default,
+  `"moving_block"`, `"circular"`, `"iid"`); `"moving_block"` reproduces R
+  `MCS::MCSprocedure(k = block_length)`.
+- **`ps.mmd_test(..., bandwidth=)`:** `"median"` (default, the median heuristic as
+  before) or a fixed Gaussian bandwidth; new trailing output field `bandwidth`.
+- **`ps.bootstrap_mean_ci(..., method=)` / `ps.bootstrap_ci(..., method=, block_length=)`:**
+  IID, stationary, circular-block or moving-block resampling (R `boot::tsboot`). The
+  defaults give identical results to earlier releases.
+- **`MovingBlockBootstrap`:** a moving (non-circular) block bootstrap class next to
+  `StationaryBootstrap` and `CircularBlockBootstrap`.
+- **Distribution tests:** `ps.ks_test_2sample` (R `ks.test`, exact and asymptotic),
+  `ps.ad_test_ksamp` (k samples, R `kSamples::ad.test`), `ps.cvm_test_2sample`
+  (exact and asymptotic Cramér-von Mises) and `ps.epps_singleton_test` (scipy
+  `epps_singleton_2samp`).
+- **Time-series diagnostics:** `ps.acf`, `ps.pacf` (R `acf` / `pacf`), `ps.ljung_box`,
+  `ps.box_pierce` (R `Box.test` with `lag` and `fitdf`) and `ps.durbin_watson_test`
+  (R `lmtest::dwtest`, exact p-value by Imhof's method).
+- Matching `*_fit` functions for Rust callers (`ttest_1samp_fit`,
+  `model_confidence_set_with_method_fit`, `ks_test_2sample_fit`, `ad_test_ksamp_fit`,
+  `cvm_test_2sample_fit`, `epps_singleton_test_fit`, `acf_fit`, `pacf_fit`,
+  `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`). The existing
+  `p_adjust_fit`, `pairwise_t_test_fit`, `mmd_test_fit`, `bootstrap_mean_ci_fit` and
+  `bootstrap_ci_fit` accept the new options as optional trailing inputs.
+
 ### Changed
 
 - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;

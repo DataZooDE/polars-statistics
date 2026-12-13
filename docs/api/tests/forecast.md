@@ -117,20 +117,23 @@ ps.spa_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32, p_value_lower: Float64}`
 
 - `statistic`: Hansen's studentized statistic `max_k(max(√n · d̄_k / ω̂_k, 0))`
 - `p_value_consistent`: Hansen's consistent p-value (SPA_c), the one to report
 - `p_value_upper`: the conservative upper bound (SPA_u, ≥ `p_value_consistent`)
 - `best_model_idx`: index of the model with the largest mean loss improvement
+- `p_value_lower`: Hansen's liberal lower bound (SPA_l, ≤ `p_value_consistent`); appended as
+  the last field in 0.10.0
 
 Invalid inputs (`n_bootstrap=0`, fewer than 2 observations, non-positive `block_length`)
 give NaN.
 
 !!! note "Changed in 0.10.0"
     The statistic is now studentized (previously about √n larger), and the
-    consistent and upper p-values were swapped in earlier releases. Validated against a
-    base-R implementation of Hansen (2005).
+    consistent and upper p-values were swapped in earlier releases. `p_value_lower` is new.
+    All three p-values are validated against a base-R implementation of Hansen (2005)
+    (Monte-Carlo tolerance 0.025 with B = 20000).
 
 **Null hypothesis:** No model outperforms the benchmark (max expected loss difference ≤ 0).
 
@@ -160,14 +163,20 @@ ps.model_confidence_set(
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
+    bootstrap_method: str = "stationary",  # "stationary", "moving_block", "circular", "iid"
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64}`
+**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32]}`
 
 **Interpretation:**
 - `included_models`: indices of the models in the confidence set (none rejected as worse than the best)
 - `mcs_p_value`: the MCS p-value of the elimination step that stopped the procedure
+- `mcs_p_values` (new in 0.10.0): the MCS p-value of every model, indexed by model position
+  (R's `MCS p-Value` column; the best model has 1). Model `i` is in the set iff
+  `mcs_p_values[i] >= alpha`.
+- `elimination_order` (new in 0.10.0): model indices from the first eliminated (worst) to the
+  best, R's `elimination.order`
 
 !!! note "Changed in 0.10.0"
     Follows Hansen, Lunde & Nason (2011) as R `MCS::MCSprocedure`: one set of bootstrap
@@ -177,6 +186,25 @@ ps.model_confidence_set(
 **Parameters:**
 - `alpha=0.1`: Significance level for model elimination
 - `statistic="range"`: elimination statistic, `"range"` (T_R) or `"max"` (T_max)
+- `bootstrap_method="stationary"` (new in 0.10.0): resampling scheme of the shared bootstrap
+  indices. `"moving_block"` with an integer `block_length=k` is R's
+  `MCS::MCSprocedure(k = k)` (`k = 1`: IID); `"circular"` needs an integer `block_length`;
+  `"iid"` ignores it. The default (stationary bootstrap with expected block length
+  `block_length`) reproduces earlier releases.
+
+**Validation:** `bootstrap_method="moving_block"` matches R `MCS::MCSprocedure` (T_max and
+T_R, k = 1 and 3): identical elimination order and set, MCS p-values within 0.025
+(B = 20000 on both sides).
+
+```python
+# Reproduce R: MCSprocedure(Loss, alpha = 0.1, B = 5000, statistic = "Tmax", k = 3)
+df.select(
+    ps.model_confidence_set(
+        "m0", "m1", "m2", "m3", statistic="max", n_bootstrap=5000,
+        bootstrap_method="moving_block", block_length=3, seed=1,
+    ).alias("mcs")
+).unnest("mcs")
+```
 
 **When to use:**
 - Identifying all models that are statistically indistinguishable from the best
@@ -203,7 +231,7 @@ ps.mspe_adjusted(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32}` (same fields and 0.10.0 changes as [`spa_test`](#spa_test))
+**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32, p_value_lower: Float64}` (same fields and 0.10.0 changes as [`spa_test`](#spa_test))
 
 **When to use:**
 - Multiple nested model comparisons
@@ -308,10 +336,25 @@ ps.mmd_test(
     y: Union[pl.Expr, str],
     n_permutations: int = 999,
     seed: int | None = None,
+    bandwidth: float | str = "median",  # "median" heuristic or a fixed bandwidth
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, bandwidth: Float64}`
+
+- `statistic`: the unbiased MMD² with kernel `exp(-(a - b)² / (2 h²))`
+- `p_value`: permutation p-value `(c + 1) / (B + 1)`
+- `bandwidth` (new in 0.10.0): the bandwidth `h` actually used
+
+**Bandwidth (new in 0.10.0):** `bandwidth="median"` (the default, and the behaviour of
+earlier releases) is the median heuristic (upstream `Kernel::GaussianMedianHeuristic`): the
+median absolute pairwise difference of the pooled sample, floored at 0.01 — R
+`max(median(dist(c(x, y))), 0.01)`, matched to 1e-12. A positive float fixes `h`.
+
+```python
+df.select(ps.mmd_test("x", "y", seed=1).alias("r")).unnest("r")
+df.select(ps.mmd_test("x", "y", bandwidth=0.5, seed=1).alias("r")).unnest("r")
+```
 
 **Null hypothesis:** The two samples come from the same distribution.
 
@@ -347,3 +390,4 @@ ps.mmd_test(
 
 - [Parametric Tests](parametric.md) - Standard hypothesis tests
 - [Non-Parametric Tests](nonparametric.md) - Distribution-free alternatives
+- [Time-Series Diagnostics](timeseries.md) - ACF / PACF, Ljung-Box, Durbin-Watson

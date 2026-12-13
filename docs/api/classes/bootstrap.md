@@ -38,6 +38,30 @@ samples = bootstrap.samples(data, n_samples=1000)
 
 ---
 
+## MovingBlockBootstrap
+
+Moving (non-circular) block bootstrap with fixed block length (Kuensch, 1989). New in 0.10.0.
+
+```python
+from polars_statistics import MovingBlockBootstrap
+
+bootstrap = MovingBlockBootstrap(
+    block_length: int,
+    seed: int | None = None,
+)
+
+sample = bootstrap.sample(data)                     # one resample, same length as data
+samples = bootstrap.samples(data, n_samples=1000)   # shape (1000, len(data))
+```
+
+Each block starts uniformly at one of the `n - block_length + 1` positions that keep it inside
+the series (no wrap-around, unlike `CircularBlockBootstrap`); `ceil(length / block_length)`
+blocks are concatenated and truncated. This is the scheme of R's `MCS::MCSprocedure` and of
+`ps.model_confidence_set(bootstrap_method="moving_block")`. A block length of 1 is the IID
+bootstrap.
+
+---
+
 ## Example
 
 ```python
@@ -75,3 +99,4 @@ print(f"95% CI for mean: [{ci_lower:.2f}, {ci_upper:.2f}]")
 
 - [TOST Bootstrap](../tests/tost.md#tost_bootstrap) - Bootstrap equivalence test
 - [Forecast Tests](../tests/forecast.md) - Tests using block bootstrap
+- [Bootstrap CIs](../tests/effect-sizes.md#bootstrap_mean_ci) - `bootstrap_mean_ci` / `bootstrap_ci` with `method=` (iid, stationary, circular, moving block)

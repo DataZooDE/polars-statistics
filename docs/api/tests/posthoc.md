@@ -97,6 +97,7 @@ ps.pairwise_t_test(
     pooled_sd: bool = True,
     p_adjust_method: str = "holm",
     alternative: str = "two-sided",
+    conf_level: float = 0.95,
 ) -> pl.Expr
 ```
 
@@ -110,9 +111,14 @@ ps.pairwise_t_test(
   [`p_adjust`](#p_adjust).
 - `alternative` (default `"two-sided"`) — `"two-sided"`/`"two_sided"`/`"two.sided"`,
   `"less"`, or `"greater"`, for `group2 - group1`.
+- `conf_level` (default `0.95`, new in 0.10.0) — confidence level of `ci_lower`/`ci_upper`,
+  in `(0, 1)` (upstream `pairwise_t_test_with_conf_level`). With an adjustment other than
+  `"none"` the intervals are Bonferroni-simultaneous at this family-wise level. Validated
+  against R `confint(pairs(emmeans(lm(v ~ g), ~ g), reverse = TRUE), level = 0.9,
+  adjust = "bonferroni")` and `t.test(conf.level = 0.9)` to 1e-12.
 
 **Returns:** `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]`
-(`ci_lower`/`ci_upper` is the interval for `group2 - group1` — R `emmeans` when pooled,
+(`ci_lower`/`ci_upper` is the `conf_level` interval for `group2 - group1` — R `emmeans` when pooled,
 `t.test` otherwise — per-comparison for `p_adjust_method="none"` and Bonferroni-adjusted
 otherwise; one-sided alternatives give an infinite bound. Before 0.10.0 these were `NaN`). See
 [Pairwise Comparison Output](../outputs.md#pairwise-comparison-output).
@@ -120,7 +126,8 @@ otherwise; one-sided alternatives give an infinite bound. Before 0.10.0 these we
 **R equivalent:** `pairwise.t.test(values, groups, p.adjust.method = p_adjust_method, pool.sd = pooled_sd, alternative = alternative)`.
 
 **Notes:** Same NA-row-drop, degenerate-input, and `group_by` semantics as `tukey_hsd`.
-`ValueError` is raised at build time for an unknown `p_adjust_method` or `alternative`.
+`ValueError` is raised at build time for an unknown `p_adjust_method` or `alternative`, or a
+`conf_level` outside `(0, 1)`.
 
 **Example:**
 ```python
@@ -188,12 +195,13 @@ print(result)
 
 ## `p_adjust`
 
-Adjust a family of p-values for multiple comparisons, matching R's `p.adjust(p, method)`.
+Adjust a family of p-values for multiple comparisons, matching R's `p.adjust(p, method, n)`.
 
 ```python title="Signature"
 ps.p_adjust(
     p: pl.Expr | str,
     method: str = "holm",
+    n: int | None = None,
 ) -> pl.Expr
 ```
 
@@ -201,11 +209,16 @@ ps.p_adjust(
 - `p` — column of raw p-values, or a column name.
 - `method` (default `"holm"`) — one of `"holm"`, `"hochberg"`, `"hommel"`, `"bonferroni"`,
   `"BH"` (alias `"fdr"`), `"BY"`, `"none"` (case-insensitive).
+- `n` (default `None`, new in 0.10.0) — the total number of hypotheses, when only some
+  p-values are available (R's `n`; upstream `p_adjust_n`). It must be at least the number of
+  non-missing p-values; a smaller `n` raises `polars.exceptions.ComputeError` at evaluation.
+  Hommel pads the missing p-values with 1, as R. Validated against R on 189 reference cases
+  (`p_adjust_n_reference.csv`) to 1e-14.
 
 **Returns:** Bare `Float64` expression, same length as `p` (no `Struct` wrapper — see
 [Elementwise Float64 Output](../outputs.md#elementwise-float64-output)).
 
-**R equivalent:** `p.adjust(p, method = method)`.
+**R equivalent:** `p.adjust(p, method = method, n = n)`.
 
 **Notes:** Null and NaN entries are kept (null stays null, NaN stays NaN) and are excluded
 from the comparison count `n`, matching R's `NA` handling. This is a **whole-column**
@@ -233,6 +246,9 @@ print(
         ps.p_adjust("p", method="BH").over("family").alias("p_adj")
     )
 )
+
+# Five p-values reported out of 20 hypotheses tested
+print(df.select(ps.p_adjust("p", method="holm", n=20).alias("p_adj")))
 ```
 
 ---
