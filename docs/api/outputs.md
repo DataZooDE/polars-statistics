@@ -454,11 +454,11 @@ List[Struct {
     n2: UInt32,
     estimate: Float64,     # mean/mean-rank difference, group2 - group1
     statistic: Float64,
-    df: Float64,           # NaN for pairwise_t_test (Welch df varies per pair, not reported) and dunn_test
+    df: Float64,           # per-pair Welch df for pairwise_t_test(pooled_sd=False); NaN for dunn_test
     p_value: Float64,
     p_adj: Float64,        # == p_value for tukey_hsd (already simultaneous)
-    ci_lower: Float64,     # NaN for pairwise_t_test and dunn_test
-    ci_upper: Float64,     # NaN for pairwise_t_test and dunn_test
+    ci_lower: Float64,     # NaN for dunn_test; -inf for one-sided "less" pairwise_t_test
+    ci_upper: Float64,     # NaN for dunn_test; +inf for one-sided "greater" pairwise_t_test
 }]
 ```
 

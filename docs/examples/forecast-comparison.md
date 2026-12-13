@@ -147,8 +147,8 @@ print(f"Best model index: {spa['best_model_idx']}")
 Expected output:
 
 ```
-SPA statistic:    78.71
-p (consistent):   0.001
+SPA statistic:    5.30
+p (consistent):   0.000
 Best model index: 2
 ```
 
@@ -173,7 +173,7 @@ Expected output:
 
 ```
 Included models: [3]
-MCS p-value:     0.001
+MCS p-value:     0.002
 ```
 
 Only model index 3 (ML) survives — it is the sole member of the 90% model confidence set. All other models are eliminated as significantly inferior.
@@ -199,8 +199,8 @@ print(f"Best model index: {mspe['best_model_idx']}")
 Expected output:
 
 ```
-MSPE statistic:   59.07
-p (consistent):   0.001
+MSPE statistic:   3.72
+p (consistent):   0.002
 Best model index: 2
 ```
 

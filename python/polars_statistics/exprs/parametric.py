@@ -180,7 +180,9 @@ def repeated_measures_anova(
         mauchly_w, mauchly_p_value (sphericity test; NaN if not computed),
         gg_epsilon, gg_p_value (Greenhouse-Geisser correction; NaN if not computed),
         hf_epsilon, hf_p_value (Huynh-Feldt correction; NaN if not computed),
-        grand_mean (f64).
+        grand_mean (f64). ``hf_epsilon`` is Lecoutre's (1991) corrected
+        Huynh-Feldt estimate capped at 1, as R ``afex``/``car`` (since 0.10.0;
+        previously the uncorrected estimate floored at ``gg_epsilon``).
 
     Examples
     --------

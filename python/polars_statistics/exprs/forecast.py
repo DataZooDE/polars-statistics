@@ -192,6 +192,17 @@ def spa_test(
     -------
     pl.Expr
         Struct containing 'statistic', 'p_value_consistent', 'p_value_upper', 'best_model_idx'.
+        ``statistic`` is Hansen's (2005) studentized statistic
+        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_consistent`` and
+        ``p_value_upper`` are Hansen's SPA_c and SPA_u p-values
+        (``p_value_consistent <= p_value_upper``). Inputs the test cannot
+        handle (``n_bootstrap == 0``, fewer than 2 observations, non-positive
+        ``block_length``) give NaN.
+
+        .. versionchanged:: 0.10.0
+           Follows anofox-statistics 0.8: the statistic is studentized
+           (previously about ``sqrt(n)`` times larger) and the consistent /
+           upper p-values are no longer swapped.
 
     References
     ----------
@@ -249,6 +260,13 @@ def model_confidence_set(
     pl.Expr
         Struct containing 'included_models' (list of indices) and 'mcs_p_value'.
 
+        .. versionchanged:: 0.10.0
+           Follows anofox-statistics 0.8 (Hansen, Lunde & Nason 2011 as R
+           ``MCS::MCSprocedure``): one set of bootstrap indices is shared by
+           all elimination steps, MCS p-values are running maxima, and the
+           ``(c + 1) / (B + 1)`` correction is dropped, so ``mcs_p_value`` and
+           ``included_models`` can differ from earlier releases.
+
     References
     ----------
     Hansen, Lunde, and Nason (2011) "The Model Confidence Set"
@@ -300,6 +318,17 @@ def mspe_adjusted(
     -------
     pl.Expr
         Struct containing 'statistic', 'p_value_consistent', 'p_value_upper', 'best_model_idx'.
+        ``statistic`` is Hansen's (2005) studentized statistic
+        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_consistent`` and
+        ``p_value_upper`` are Hansen's SPA_c and SPA_u p-values
+        (``p_value_consistent <= p_value_upper``). Inputs the test cannot
+        handle (``n_bootstrap == 0``, fewer than 2 observations, non-positive
+        ``block_length``) give NaN.
+
+        .. versionchanged:: 0.10.0
+           Follows anofox-statistics 0.8: the statistic is studentized
+           (previously about ``sqrt(n)`` times larger) and the consistent /
+           upper p-values are no longer swapped.
     """
     benchmark_clean = _to_expr(benchmark).cast(pl.Float64)
     seed_expr = pl.lit(seed, dtype=pl.UInt64) if seed is not None else pl.lit(None, dtype=pl.UInt64)

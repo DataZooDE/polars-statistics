@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;
+  the outputs listed under "Behaviour changes" now match R more closely.
+
+### Behaviour changes
+
+Every changed output is locked by an R-reference test
+(`tests/test_upstream_statistics_v010_parity.py`, `tests/test_posthoc.py`), using the
+upstream R fixtures from anofox-statistics `v0.10.1`.
+
+- **`ps.spa_test` / `ps.mspe_adjusted`:** `statistic` is Hansen's (2005) studentized
+  statistic, about √n smaller than before. `p_value_consistent` and `p_value_upper`
+  were **swapped** in earlier releases and are now correct
+  (`p_value_consistent <= p_value_upper`). They are Hansen's bootstrap p-values,
+  matching base-R Hansen (2005) within Monte-Carlo error. `n_bootstrap = 0`, fewer
+  than 2 observations or a non-positive `block_length` now give NaN.
+- **`ps.model_confidence_set`:** follows Hansen, Lunde & Nason (2011) as
+  `MCS::MCSprocedure`. One set of bootstrap indices is shared across elimination
+  steps, MCS p-values are running maxima, the `(c + 1) / (B + 1)` correction is
+  gone, and the result no longer depends on hash-map order. `mcs_p_value` and
+  `included_models` can differ from earlier releases.
+- **`ps.pairwise_t_test`:** `ci_lower` / `ci_upper` are now real intervals for
+  `group2 - group1` instead of NaN. Pooled tests use R `emmeans` and Welch tests use
+  `t.test`. The intervals are per-comparison for `p_adjust="none"` and
+  Bonferroni-adjusted otherwise. One-sided alternatives give an infinite bound.
+- **`ps.icc`, ICC(2,1) and ICC(2,k):** `ci_lower` / `ci_upper` use the
+  Shrout–Fleiss / McGraw–Wong interval with Satterthwaite df, as `psych::ICC`. The
+  other four types are unchanged.
+- **`TTestInd` / `TTestPaired`:** for `alternative="less"` / `"greater"`,
+  `conf_int` is the one-sided interval with an infinite bound, as `t.test`.
+  Previously it was the two-sided interval.
+- **`ps.semi_partial_cor` with two or more covariates:** `y` is residualized on all
+  covariates jointly, as `ppcor::spcor.test`. Previously it used one covariate at a
+  time. Results with a single covariate are unchanged.
+- **`ps.repeated_measures_anova`:** `hf_epsilon` is Lecoutre's corrected
+  Huynh–Feldt estimate, capped at 1 and no longer floored at `gg_epsilon`, as
+  `afex` / `car`. `hf_p_value` changes with it. `mauchly_p_value` gains the
+  second-order term of `stats::mauchly.test`, which only affects 4 or more
+  conditions.
+- **Exact one-sided rank tests:** `ps.wilcoxon_signed_rank` / `ps.mann_whitney_u`
+  with `exact=True` and `alternative="greater"` no longer round small upper tails to
+  exactly 0 from about n = 60. They now match `wilcox.test(exact = TRUE)`.
+
 ## [0.9.0] - 2026-11-11
 
 Bug-fix release: numeric inputs of any integer/float width now work in every

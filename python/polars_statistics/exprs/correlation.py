@@ -317,7 +317,9 @@ def semi_partial_cor(
     Compute semi-partial (part) correlation.
 
     Measures the association between x and y after removing the linear
-    effects of the covariates from y only (keeping x unchanged).
+    effects of the covariates from y only (keeping x unchanged). With several
+    covariates, y is residualized on all of them jointly, as R
+    ``ppcor::spcor.test`` (since 0.10.0; previously one covariate at a time).
 
     Parameters
     ----------
@@ -405,6 +407,9 @@ def icc(
     pl.Expr
         Expression returning struct{icc, f_value, df1, df2, p_value,
         ci_lower, ci_upper, n_subjects, n_raters}.
+        ``ci_lower``/``ci_upper`` follow R ``psych::ICC``: for ICC(2,1) and
+        ICC(2,k) the Shrout-Fleiss / McGraw-Wong interval with Satterthwaite
+        degrees of freedom (since 0.10.0).
 
     Examples
     --------

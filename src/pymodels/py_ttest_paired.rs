@@ -170,6 +170,9 @@ impl PyTTestPaired {
     }
 
     /// Get the confidence interval as a numpy array [lower, upper].
+    ///
+    /// For `alternative="less"` / `"greater"` this is the one-sided interval,
+    /// with `-inf` / `+inf` as the open bound (as R `t.test`).
     #[getter]
     fn conf_int<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
         let result = self
