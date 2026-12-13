@@ -44,7 +44,7 @@ Expected output:
 R²:     0.9885
 Adj R²: 0.9863
 RMSE:   12.95
-AIC:    167.20
+AIC:    164.74
 F-stat: 457.22 (p=0.000000)
 Intercept:    -61.7424
 Coefficients: [0.3607, 1.7018, 1.6806]
@@ -217,16 +217,22 @@ cond = df.select(
 c = cond["cond"][0]
 print(f"Condition number: {c['condition_number']:.1f}")
 print(f"Severity: {c['severity']}")
-# "WellConditioned" (< 30), "Moderate" (30-100),
-# "Serious" (100-1000), "Severe" (> 1000)
+# Severity classifies the Belsley-Kuh-Welsch condition index of the
+# column-scaled design (scale-free), not the raw condition number shown above:
+# "WellConditioned" (< 30), "Moderate" (30-100), "High" (100-1000), "Severe" (> 1000)
 ```
 
 Expected output:
 
 ```
 Condition number: 17309.4
-Severity: Severe
+Severity: Moderate
 ```
+
+The raw condition number is large mostly because the columns are on very different
+scales (`sqft` in the thousands, `bedrooms` in single digits); after scaling, the
+collinearity is only moderate. Since 0.10.0 the severity label uses this scale-free
+index, as `olsrr::ols_eigen_cindex`.
 
 ![Residuals vs fitted values](../assets/images/reg_residuals.png)
 
@@ -267,9 +273,9 @@ for name in ["ols", "ridge", "enet"]:
 Expected output:
 
 ```
-ols          R²=0.9885  RMSE=12.95   coefficients=[0.3607, 1.7018, 1.6806]
-ridge        R²=0.9885  RMSE=12.95   coefficients=[0.3620, 0.9253, 1.6313]
-enet         R²=0.0000  RMSE=122.92  coefficients=[0.0, 0.7043, 1.1512]
+ols          R²=0.9885  RMSE=12.95  coefficients=[0.3607, 1.7018, 1.6806]
+ridge        R²=0.9885  RMSE=12.95  coefficients=[0.3620, 0.9253, 1.6313]
+enet         R²=0.9885  RMSE=12.95  coefficients=[0.3621, 1.0255, 1.6501]
 ```
 
 ![Regularization effect on coefficients](../assets/images/reg_regularization_coefs.png)
@@ -343,7 +349,7 @@ Expected output:
 
 ```
 τ=0.25: intercept=-60.00, coefficients=[0.34, 8.00, 2.00]
-τ=0.50: intercept=-58.38, coefficients=[0.34, 7.03, 1.92]
+τ=0.5: intercept=-58.30, coefficients=[0.34, 7.02, 1.91]
 τ=0.75: intercept=-57.58, coefficients=[0.38, -5.91, 1.53]
 ```
 
@@ -411,26 +417,27 @@ Expected output:
 
 ```
 Has separation: True
-Intercept:    -720227972.3328
-Coefficients: [4890926935.688748, -4818191647.238056, 14385833.81900725]
+Intercept:    -19.7472
+Coefficients: [0.2085, -62.7027, -10.5133]
 ```
 
 !!! warning "Separation detected"
 
     `has_separation = True` means the predictors perfectly separate the outcome.
-    The huge coefficients are a sign of quasi-complete separation — logistic
-    regression cannot converge to finite estimates. Consider regularization or
-    Firth's penalized likelihood.
+    The maximum-likelihood estimates do not exist (they diverge to ±∞), so the
+    reported coefficients are just where IRLS stopped; the giveaway is the enormous
+    standard errors and p-values near 1 below. Consider regularization or Firth's
+    penalized likelihood.
 
 ```
-┌───────────┬───────────┬───────────────┬───────────────┬─────────┐
-│ term      ┆ estimate  ┆ std_error     ┆ statistic     ┆ p_value │
-╞═══════════╪═══════════╪═══════════════╪═══════════════╪═════════╡
-│ intercept ┆ -7.2023e8 ┆ 308015.430546 ┆ -2338.285361  ┆ 0.0     │
-│ x1        ┆ 4.8909e9  ┆ 256.734863    ┆ 1.9050e7      ┆ 0.0     │
-│ x2        ┆ -4.8182e9 ┆ 88354.414096  ┆ -54532.551616 ┆ 0.0     │
-│ x3        ┆ 1.4386e7  ┆ 10567.909939  ┆ 1361.27521    ┆ 0.0     │
-└───────────┴───────────┴───────────────┴───────────────┴─────────┘
+┌───────────┬────────────┬───────────────┬───────────┬──────────┐
+│ term      ┆ estimate   ┆ std_error     ┆ statistic ┆ p_value  │
+╞═══════════╪════════════╪═══════════════╪═══════════╪══════════╡
+│ intercept ┆ -19.747222 ┆ 225990.801666 ┆ -0.000087 ┆ 0.99993  │
+│ x1        ┆ 0.208484   ┆ 181.68492     ┆ 0.001148  ┆ 0.999084 │
+│ x2        ┆ -62.702732 ┆ 65151.623695  ┆ -0.000962 ┆ 0.999232 │
+│ x3        ┆ -10.51326  ┆ 8397.948851   ┆ -0.001252 ┆ 0.999001 │
+└───────────┴────────────┴───────────────┴───────────┴──────────┘
 ```
 
 ## Next Steps

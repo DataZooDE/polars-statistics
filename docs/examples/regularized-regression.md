@@ -63,12 +63,12 @@ df = df.with_columns(
 
 ## Lasso for Feature Selection
 
-Lasso (L1 regularization) shrinks some coefficients exactly to zero, performing automatic feature selection. With correlated predictors like `sqft` and `insulation`, Lasso picks one and drops the other:
+Lasso (L1 regularization) shrinks some coefficients exactly to zero, performing automatic feature selection. With correlated predictors like `sqft` and `insulation`, Lasso picks one and drops the other once the penalty is large enough (here `lambda_=10`; at a small penalty such as `0.1` every predictor survives):
 
 ```python
 result = df.select(
     ps.lasso("kwh", "temp", "humidity", "occupancy", "sqft", "insulation",
-             lambda_=0.1).alias("model")
+             lambda_=10.0).alias("model")
 )
 
 model = result["model"][0]
@@ -81,13 +81,13 @@ print(f"Coefficients: {model['coefficients']}")
 Expected output:
 
 ```
-R²:           0.7697
-RMSE:         39.92
-Intercept:    502.5261
-Coefficients: [-5.611, -0.168, -7.0765, 0.0, 0.2145]
+R²:           0.9911
+RMSE:         7.84
+Intercept:    392.5308
+Coefficients: [-5.4698, -0.1379, -6.7063, 0.0595, 0.0]
 ```
 
-The `sqft` coefficient is zero -- Lasso eliminated it as redundant given the other predictors (especially `insulation`, which is highly correlated with building size).
+The `insulation` coefficient is zero -- Lasso eliminated it as redundant given `sqft`, with which it is highly correlated; the fit is as good as with all five predictors.
 
 ### Coefficient Table
 
@@ -95,7 +95,7 @@ The `sqft` coefficient is zero -- Lasso eliminated it as redundant given the oth
 lasso_coefs = (
     df.select(
         ps.lasso_summary("kwh", "temp", "humidity", "occupancy", "sqft", "insulation",
-                         lambda_=0.1).alias("coef")
+                         lambda_=10.0).alias("coef")
     )
     .explode("coef")
     .unnest("coef")
@@ -105,12 +105,12 @@ print(lasso_coefs)
 # ┌───────────┬───────────┬───────────┬───────────┬─────────┐
 # │ term      ┆ estimate  ┆ std_error ┆ statistic ┆ p_value │
 # ╞═══════════╪═══════════╪═══════════╪═══════════╪═════════╡
-# │ intercept ┆ 502.5261  ┆ NaN       ┆ NaN       ┆ NaN     │
-# │ x1        ┆ -5.6110   ┆ NaN       ┆ NaN       ┆ NaN     │
-# │ x2        ┆ -0.1680   ┆ NaN       ┆ NaN       ┆ NaN     │
-# │ x3        ┆ -7.0765   ┆ NaN       ┆ NaN       ┆ NaN     │
-# │ x4        ┆ 0.0000    ┆ NaN       ┆ NaN       ┆ NaN     │
-# │ x5        ┆ 0.2145    ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ intercept ┆ 392.5308  ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ x1        ┆ -5.4698   ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ x2        ┆ -0.1379   ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ x3        ┆ -6.7063   ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ x4        ┆ 0.0595    ┆ NaN       ┆ NaN       ┆ NaN     │
+# │ x5        ┆ 0.0000    ┆ NaN       ┆ NaN       ┆ NaN     │
 # └───────────┴───────────┴───────────┴───────────┴─────────┘
 ```
 
@@ -122,7 +122,7 @@ Standard errors and p-values are NaN for Lasso -- the L1 penalty makes the usual
 lasso_preds = (
     df.with_columns(
         ps.lasso_predict("kwh", "temp", "humidity", "occupancy", "sqft", "insulation",
-                         lambda_=0.1, interval="prediction").alias("pred")
+                         lambda_=10.0, interval="prediction").alias("pred")
     )
     .unnest("pred")
 )
@@ -131,11 +131,11 @@ print(lasso_preds.select("kwh", "lasso_prediction", "lasso_lower", "lasso_upper"
 # ┌───────┬──────────────────┬─────────────┬─────────────┐
 # │ kwh   ┆ lasso_prediction ┆ lasso_lower ┆ lasso_upper │
 # ╞═══════╪══════════════════╪═════════════╪═════════════╡
-# │ 245.0 ┆ 287.75           ┆ 203.76      ┆ 371.75      │
-# │ 312.0 ┆ 316.02           ┆ 233.93      ┆ 398.12      │
-# │ 198.0 ┆ 264.47           ┆ 180.94      ┆ 348.00      │
-# │ 367.0 ┆ 339.52           ┆ 256.36      ┆ 422.69      │
-# │ 289.0 ┆ 298.35           ┆ 215.59      ┆ 381.11      │
+# │ 245.0 ┆ 255.89           ┆ 239.39      ┆ 272.38      │
+# │ 312.0 ┆ 318.80           ┆ 302.68      ┆ 334.93      │
+# │ 198.0 ┆ 215.61           ┆ 199.20      ┆ 232.01      │
+# │ 367.0 ┆ 365.04           ┆ 348.70      ┆ 381.37      │
+# │ 289.0 ┆ 283.99           ┆ 267.74      ┆ 300.25      │
 # └───────┴──────────────────┴─────────────┴─────────────┘
 ```
 
@@ -144,7 +144,7 @@ print(lasso_preds.select("kwh", "lasso_prediction", "lasso_lower", "lasso_upper"
 ```python
 lasso_f = df.select(
     ps.lasso_formula("kwh ~ temp + humidity + occupancy + sqft + insulation",
-                     lambda_=0.1).alias("model")
+                     lambda_=10.0).alias("model")
 )
 
 model_f = lasso_f["model"][0]
@@ -154,7 +154,7 @@ print(f"R² (formula): {model_f['r_squared']:.4f}")
 lasso_f_coefs = (
     df.select(
         ps.lasso_formula_summary("kwh ~ temp + humidity + occupancy + sqft + insulation",
-                                 lambda_=0.1).alias("coef")
+                                 lambda_=10.0).alias("coef")
     )
     .explode("coef")
     .unnest("coef")
@@ -163,7 +163,7 @@ lasso_f_coefs = (
 lasso_f_preds = (
     df.with_columns(
         ps.lasso_formula_predict("kwh ~ temp + humidity + occupancy + sqft + insulation",
-                                 lambda_=0.1, interval="prediction").alias("pred")
+                                 lambda_=10.0, interval="prediction").alias("pred")
     )
     .unnest("pred")
 )
@@ -172,7 +172,7 @@ lasso_f_preds = (
 Expected output:
 
 ```
-R² (formula): 0.7697
+R² (formula): 0.9911
 ```
 
 ![Lasso coefficient shrinkage](../assets/images/reg2_lasso_coefs.png)
@@ -423,7 +423,7 @@ BLS constrains coefficients to lie within a specified range. This is useful when
 ```python
 result = df.select(
     ps.bls("kwh", "temp", "sqft",
-           lower_bound=-10.0, upper_bound=1.0).alias("model")
+           lower_bound=-5.0, upper_bound=1.0).alias("model")
 )
 
 model = result["model"][0]
@@ -436,19 +436,19 @@ print(f"Coefficients: {model['coefficients']}")
 Expected output:
 
 ```
-R²:           0.8270
-RMSE:         33.99
-Intercept:    0.0000
-Coefficients: [1.0, 0.1708]
+R²:           0.9898
+RMSE:         8.24
+Intercept:    320.0986
+Coefficients: [-5.0, 0.0765]
 ```
 
-The intercept and temperature coefficient hit the bounds, showing the constraint is active.
+The temperature coefficient sits on its lower bound (-5.0; the unconstrained OLS slope is -7.59), showing the constraint is active; `sqft` adjusts to compensate.
 
 ```python
 bls_coefs = (
     df.select(
         ps.bls_summary("kwh", "temp", "sqft",
-                       lower_bound=-10.0, upper_bound=1.0).alias("coef")
+                       lower_bound=-5.0, upper_bound=1.0).alias("coef")
     )
     .explode("coef")
     .unnest("coef")
@@ -457,7 +457,7 @@ bls_coefs = (
 bls_preds = (
     df.with_columns(
         ps.bls_predict("kwh", "temp", "sqft",
-                       lower_bound=-10.0, upper_bound=1.0).alias("pred")
+                       lower_bound=-5.0, upper_bound=1.0).alias("pred")
     )
     .unnest("pred")
 )
@@ -466,11 +466,11 @@ print(bls_preds.select("kwh", "bls_prediction").head(5))
 # ┌───────┬────────────────┐
 # │ kwh   ┆ bls_prediction │
 # ╞═══════╪════════════════╡
-# │ 245.0 ┆ 237.0          │
-# │ 312.0 ┆ 335.5          │
-# │ 198.0 ┆ 188.7          │
-# │ 367.0 ┆ 400.8          │
-# │ 289.0 ┆ 286.2          │
+# │ 245.0 ┆ 251.9          │
+# │ 312.0 ┆ 317.8          │
+# │ 198.0 ┆ 214.0          │
+# │ 367.0 ┆ 363.4          │
+# │ 289.0 ┆ 284.9          │
 # └───────┴────────────────┘
 ```
 
@@ -479,7 +479,7 @@ print(bls_preds.select("kwh", "bls_prediction").head(5))
 ```python
 bls_f = df.select(
     ps.bls_formula("kwh ~ temp + sqft",
-                   lower_bound=-10.0, upper_bound=1.0).alias("model")
+                   lower_bound=-5.0, upper_bound=1.0).alias("model")
 )
 ```
 
@@ -500,17 +500,19 @@ print(f"Coefficients: {model['coefficients']}")
 Expected output:
 
 ```
-R²:           0.0000
-Coefficients: [0.0, 0.0]
+R²:           0.9872
+Coefficients: [0.0909, 7.6006]
 ```
 
-!!! warning "Non-negative constraint conflict"
+Both `sqft` and `insulation` have positive effects on energy use, so the
+non-negativity constraint is not binding and NNLS matches the unconstrained fit.
 
-    R² = 0 indicates the non-negative constraint is too restrictive here. The dominant
-    predictor (temperature) has a *negative* relationship with energy consumption
-    (colder weather increases heating demand), but NNLS forces all coefficients
-    non-negative. Use NNLS only when the positive-coefficient assumption is valid
-    for your features.
+!!! warning "Use NNLS only when every effect should be positive"
+
+    Had a predictor with a *negative* effect been included (temperature: colder
+    weather increases heating demand), NNLS would pin its coefficient at zero and
+    lose that signal. Use NNLS only when the positive-coefficient assumption holds
+    for all your features.
 
 ```python
 nnls_preds = (
@@ -537,7 +539,7 @@ result = df.select(
 model = result["model"][0]
 print(f"R²:        {model['r_squared']:.4f}")
 print(f"Increasing: {model['increasing']}")
-print(f"First 5 fitted: {model['fitted'][:5]}")
+print(f"First 5 fitted: {model['fitted_values'][:5]}")
 ```
 
 Expected output:
@@ -599,7 +601,7 @@ Expected output:
 ```
 R²:           0.9909
 RMSE:         7.99
-Intercept:    356.5200
+Intercept:    356.5201
 Coefficients: [-5.0626, 0.0373, -4.553, 0.0621, 0.7414]
 ```
 
@@ -619,16 +621,16 @@ print(ridge_coefs)
 # ┌───────────┬───────────┬───────────┬───────────┬───────────┐
 # │ term      ┆ estimate  ┆ std_error ┆ statistic ┆ p_value   │
 # ╞═══════════╪═══════════╪═══════════╪═══════════╪═══════════╡
-# │ intercept ┆ 356.5200  ┆ 1.03      ┆ 345.50    ┆ 0.0       │
-# │ x1        ┆ -5.0626   ┆ 0.54      ┆ -9.44     ┆ 0.000000  │
-# │ x2        ┆ 0.0373    ┆ 0.57      ┆ 0.07      ┆ 0.948000  │
-# │ x3        ┆ -4.5530   ┆ 2.39      ┆ -1.90     ┆ 0.062000  │
-# │ x4        ┆ 0.0621    ┆ 0.01      ┆ 4.89      ┆ 0.000010  │
-# │ x5        ┆ 0.7414    ┆ 2.45      ┆ 0.30      ┆ 0.763000  │
+# │ intercept ┆ 356.5201  ┆ 71.99     ┆ NaN       ┆ NaN       │
+# │ x1        ┆ -5.0626   ┆ 1.47      ┆ NaN       ┆ NaN       │
+# │ x2        ┆ 0.0373    ┆ 0.70      ┆ NaN       ┆ NaN       │
+# │ x3        ┆ -4.5530   ┆ 1.73      ┆ NaN       ┆ NaN       │
+# │ x4        ┆ 0.0621    ┆ 0.01      ┆ NaN       ┆ NaN       │
+# │ x5        ┆ 0.7414    ┆ 1.77      ┆ NaN       ┆ NaN       │
 # └───────────┴───────────┴───────────┴───────────┴───────────┘
 ```
 
-Unlike Lasso, Ridge provides valid standard errors and p-values. Temperature (x1) and square footage (x4) are significant; humidity (x2) and insulation (x5) are not.
+Unlike Lasso, Ridge reports standard errors (from the ridge sandwich covariance); `statistic`/`p_value` are NaN because the usual t test does not apply to a biased estimator. Relative to their standard errors, temperature (x1), occupancy (x3) and square footage (x4) are clearly non-zero; humidity (x2) and insulation (x5) are not.
 
 ### Predictions
 
@@ -699,13 +701,18 @@ print(f"Coefficients: {model['coefficients']}")
 Expected output:
 
 ```
-R²:           0.4649
-RMSE:         59.77
-Intercept:    458.7300
-Coefficients: [-2.9278, 0.0, -2.9939, 0.0, 0.0]
+R²:           0.9911
+RMSE:         7.91
+Intercept:    401.5745
+Coefficients: [-5.5951, -0.2512, -6.7118, 0.0583, 0.5283]
 ```
 
-Elastic Net zeroed out humidity, sqft, and insulation -- more aggressive sparsity than Lasso alone at this penalty level.
+At this penalty Elastic Net keeps all five predictors with mild shrinkage: its L2 part spreads weight across the correlated `sqft`/`insulation` pair instead of dropping one, which is the main practical difference from Lasso.
+
+!!! note "Changed in 0.10.0"
+    Before 0.10.0 the upstream solver returned a soft-thresholded ridge fit instead of the
+    elastic-net solution, which zeroed predictors spuriously (R² 0.46 here). The coordinate
+    descent solver now matches glmnet's objective.
 
 ### Coefficient Table
 
@@ -780,9 +787,9 @@ Expected output:
 
 ```
 ols      R²=0.9903  RMSE=8.04  coefs=[-7.5895, 0.0537]
-ridge    R²=0.9903  RMSE=8.05  coefs=[-7.5597, 0.0536]
-lasso    R²=0.9903  RMSE=8.06  coefs=[-7.5225, 0.0535]
-enet     R²=0.9900  RMSE=8.16  coefs=[-7.3106, 0.0529]
+ridge    R²=0.9903  RMSE=8.04  coefs=[-7.3284, 0.0560]
+lasso    R²=0.9903  RMSE=8.04  coefs=[-7.6829, 0.0529]
+enet     R²=0.9903  RMSE=8.04  coefs=[-7.5423, 0.0541]
 ```
 
 With only two well-separated predictors, all four methods produce nearly identical fits. The differences become meaningful when predictors are correlated or when you need feature selection (Lasso/Elastic Net) or coefficient stability (Ridge).

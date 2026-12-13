@@ -111,7 +111,13 @@ df.select(ps.condition_number("x1", "x2", "x3").alias("diagnostics"))
 
 **Interpretation:**
 
-| Condition Number | Severity | Recommendation |
+The `severity` label classifies the Belsley–Kuh–Welsch condition index of the
+column-scaled design (scale-free, as `olsrr::ols_eigen_cindex`), not the raw
+`condition_number` (`kappa(X, exact = TRUE)`). Since 0.10.0; previously the raw number was
+classified, so designs whose columns are on very different scales were labelled more
+severe than their collinearity warrants.
+
+| Scaled condition index | Severity | Recommendation |
 |------------------|----------|----------------|
 | < 30 | Well-conditioned | Numerically stable |
 | 30 - 100 | Moderate | Monitor for instability |

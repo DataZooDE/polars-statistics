@@ -344,12 +344,12 @@ CASES: list[tuple[str, object, dict]] = [
     (
         "penalized_glm_poisson",
         lambda: PenalizedGLM(family="poisson").fit(*_count_xy()),
-        {"model_type": "penalized_glm", "family": "poisson", "link": "log"},
+        {"model_type": "glm", "family": "poisson", "link": "log"},
     ),
     (
         "penalized_glm_binomial_probit",
         lambda: PenalizedGLM(family="binomial", link="probit").fit(*_binary_xy()),
-        {"model_type": "penalized_glm", "family": "binomial", "link": "probit"},
+        {"model_type": "glm", "family": "binomial", "link": "probit"},
     ),
     (
         "aft_weibull",

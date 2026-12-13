@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;
   the outputs listed under "Behaviour changes" now match R more closely.
+- `anofox-regression` upgraded 0.5.22 → 0.8.0. No Python API changes except the
+  defaults below. The upstream fixes listed under "Behaviour changes" now reach every
+  affected model.
+- **Defaults:**
+  - `NegativeBinomial`, `Probit`, `Cloglog` and `Tweedie` (and its variants) now
+    default to `tol=1e-8`, R's `glm.control` epsilon and the upstream default. It
+    was 1e-6, so a PyModel and its expression now converge to the same point.
+  - `LmDynamic` / `ps.lm_dynamic` default to `max_models=4096`, the upstream
+    default. It was 64, which made fits with 7 or more predictors fail, since every
+    predictor subset is a candidate.
+- **Rust API (rlib):** removed `expressions::penalized_glm_covariance_scale`.
+  Upstream `vcov` already includes the dispersion, so the helper would apply it twice.
 
 ### Behaviour changes
 
@@ -50,6 +62,49 @@ upstream R fixtures from anofox-statistics `v0.10.1`.
 - **Exact one-sided rank tests:** `ps.wilcoxon_signed_rank` / `ps.mann_whitney_u`
   with `exact=True` and `alternative="greater"` no longer round small upper tails to
   exactly 0 from about n = 60. They now match `wilcox.test(exact = TRUE)`.
+- **Regression: anofox-regression 0.5.22 → 0.8.0.** These upstream fixes, each
+  validated against R or scikit-learn upstream, change outputs:
+  - `ElasticNet` / `ps.elastic_net`: previously returned a soft-thresholded ridge
+    fit. It now returns the elastic-net solution by coordinate descent, so the
+    coefficients change for every fit with `alpha > 0` and `lambda > 0`.
+  - `Poisson` standard errors use dispersion 1, as `glm(family = poisson)`.
+    Previously overdispersed fits used quasi-Poisson SEs.
+  - GLMs:
+    - IRLS converges to `1e-8`, R's default, so default fits change in the 5th–6th
+      significant digit.
+    - Collinear columns are aliased.
+    - The null deviance honours offset, intercept and prior weights.
+    - The binomial log-likelihood, AIC and BIC with trial weights include the
+      binomial coefficient.
+    - Weighted binomial residuals use the prior weights.
+    - L2-penalised logistic SEs include the penalty.
+  - `PenalizedGLM.vcov`: the dispersion φ was applied twice for Gamma, Tweedie and
+    quasi-Poisson. It now matches `vcov(glm)` and the reported standard errors.
+    `model_info["model_type"]` is now `"glm"` instead of `"penalized_glm"`; family
+    and link are unchanged.
+  - `PSpline` is `mgcv`'s `bs = "ps"` smooth, so fitted values change.
+  - `BLS` / NNLS are correct with non-zero bounds, unbounded coefficients or an
+    intercept (BVLS).
+  - PLS `explained_variance_ratio` is no longer always `1/ncomp`.
+  - Quantile regression `pseudo_r_squared` uses the weights and the correct null
+    model.
+  - WLS with zero weights uses the right residual df.
+  - Generalized VIF is the Fox–Monette GVIF.
+  - The condition-number severity labels use the Belsley–Kuh–Welsch scale-free
+    index.
+  - `RANSAC` tie-breaking and `TheilSen` subsampling follow scikit-learn.
+  - Standard errors and intervals use a QR of the design, and p-values below
+    ~1e-16 no longer underflow to 0.
+  - `ALM` follows `greybox::alm`. That covers standard errors for every
+    distribution, AIC/AICc/BIC parameter counts, the MSE / MAE / HAM / ROLE losses,
+    and Box–Cox, Beta and Student-t optima. `Aid` scores candidates by maximum
+    likelihood.
+  - `LmDynamic`: real LOWESS smoothing, all predictors considered (previously only
+    the first six), weights as `greybox::lmDynamic`.
+  - `BayesianRidge` / `ARD` follow scikit-learn exactly. The `LARS` information
+    criteria and the GLMM θ estimate are refined.
+  - Infinite inputs are rejected upstream; the expressions already drop non-finite
+    rows.
 
 ## [0.9.0] - 2026-11-11
 

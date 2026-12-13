@@ -251,7 +251,7 @@ impl PyBayesianRidge {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
 
-        Ok(PyArray1::from_slice(py, fitted.sigma_diag()))
+        Ok(PyArray1::from_vec(py, fitted.sigma_diag()))
     }
 
     /// Number of observations used in the fit.

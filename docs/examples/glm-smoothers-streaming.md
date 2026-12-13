@@ -131,14 +131,15 @@ print(f"fitted curve: {np.round(pspline.predict(grid), 3).tolist()}")
 ```
 
 ```text
-effective degrees of freedom (edf): 8.80
+effective degrees of freedom (edf): 8.05
 R^2: 0.965
-fitted curve: [0.077, 0.992, -0.05, -1.003, -0.076]
+fitted curve: [0.155, 0.992, -0.047, -1.002, -0.102]
 ```
 
 **Reading the output:** `edf` (effective degrees of freedom) measures how wiggly the
 fitted curve is — `1.0` would be a straight line, higher values mean more curvature.
-Here `edf ≈ 8.8` reflects the sine wave's shape. `sigma2` is the residual variance.
+Here `edf ≈ 8.1` reflects the sine wave's shape. Since 0.10.0 `PSpline` is `mgcv`'s
+`bs = "ps"` smooth with λ chosen by GCV, so its fits match `mgcv::gam`. `sigma2` is the residual variance.
 `predict` evaluates the smooth on any new inputs, so you can render the fitted curve
 on a fine grid.
 
