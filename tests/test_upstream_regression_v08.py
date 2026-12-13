@@ -10,8 +10,6 @@
   since 0.8; the wrapper no longer scales it again).
 """
 
-import inspect
-
 import numpy as np
 import polars as pl
 import polars_statistics as ps
@@ -42,17 +40,31 @@ def test_lm_dynamic_max_models_still_enforced():
 
 
 @pytest.mark.parametrize(
-    "factory",
+    "cls,kwargs,y_kind",
     [
-        lambda: ps.NegativeBinomial(theta=2.0, estimate_theta=False),
-        lambda: ps.Probit(),
-        lambda: ps.Cloglog(),
-        lambda: ps.Tweedie(),
+        (ps.NegativeBinomial, {"theta": 2.0, "estimate_theta": False}, "count"),
+        (ps.Probit, {}, "binary"),
+        (ps.Cloglog, {}, "binary"),
+        (ps.Tweedie, {}, "positive"),
     ],
 )
-def test_irls_pymodels_default_tolerance_is_1e8(factory):
-    cls = type(factory())
-    assert inspect.signature(cls).parameters["tol"].default == 1e-8
+def test_irls_pymodels_default_tolerance_is_1e8(cls, kwargs, y_kind):
+    # Behavioural check (the PyO3 text signature is unavailable on the abi3
+    # build under Python 3.9): the default fit must be bit-identical to an
+    # explicit tol=1e-8 fit.
+    rng = np.random.default_rng(7)
+    x = rng.normal(size=(120, 2))
+    eta = 0.3 + x @ np.array([0.5, -0.4])
+    if y_kind == "count":
+        y = rng.poisson(np.exp(eta)).astype(float)
+    elif y_kind == "binary":
+        y = (rng.uniform(size=120) < 1 / (1 + np.exp(-eta))).astype(float)
+    else:
+        y = rng.gamma(2.0, np.exp(eta) / 2.0)
+    default = cls(**kwargs).fit(x, y)
+    explicit = cls(tol=1e-8, **kwargs).fit(x, y)
+    np.testing.assert_array_equal(default.coefficients, explicit.coefficients)
+    assert default.intercept == explicit.intercept
 
 
 def test_penalized_glm_vcov_dispersion_applied_once():
