@@ -67,7 +67,7 @@ pub use py_alm::PyALM;
 pub use py_ard::PyARD;
 pub use py_bayesian_ridge::PyBayesianRidge;
 pub use py_bls::PyBLS;
-pub use py_bootstrap::{PyCircularBlockBootstrap, PyStationaryBootstrap};
+pub use py_bootstrap::{PyCircularBlockBootstrap, PyMovingBlockBootstrap, PyStationaryBootstrap};
 pub use py_cloglog::PyCloglog;
 pub use py_elastic_net::PyElasticNet;
 pub use py_gamma::PyGamma;

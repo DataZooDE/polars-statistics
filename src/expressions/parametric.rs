@@ -5,11 +5,13 @@ use polars::prelude::*;
 use pyo3_polars::derive::polars_expr;
 
 use anofox_statistics::{
-    cohens_d, cohens_d_one_sample, one_way_anova, repeated_measures_anova, t_test, two_way_anova,
-    yuen_test, Alternative, AnovaKind, TTestKind,
+    cohens_d, cohens_d_one_sample, one_way_anova, repeated_measures_anova, t_test,
+    t_test_one_sample, two_way_anova, yuen_test, Alternative, AnovaKind, TTestKind,
 };
 
-use crate::expressions::output_types::{effect_size_output, generic_stats_output};
+use crate::expressions::output_types::{
+    effect_size_output, f64_struct_output, generic_stats_output,
+};
 #[cfg(feature = "python")]
 use crate::expressions::output_types::{
     effect_size_output_dtype, one_way_anova_output_dtype, repeated_measures_anova_output_dtype,
@@ -55,6 +57,68 @@ pub fn ttest_ind_fit(inputs: &[Series]) -> PolarsResult<Series> {
 #[polars_expr(output_type_func=stats_output_dtype)]
 fn pl_ttest_ind(inputs: &[Series]) -> PolarsResult<Series> {
     ttest_ind_fit(inputs)
+}
+
+/// Field names of the `ttest_1samp` output struct (all Float64).
+const TTEST_1SAMP_FIELDS: [&str; 7] = [
+    "statistic",
+    "df",
+    "p_value",
+    "estimate",
+    "ci_lower",
+    "ci_upper",
+    "cohens_d",
+];
+
+/// Output dtype of `ttest_1samp`:
+/// struct{statistic, df, p_value, estimate, ci_lower, ci_upper, cohens_d} (all f64).
+#[cfg(feature = "python")]
+fn ttest_1samp_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = TTEST_1SAMP_FIELDS
+        .iter()
+        .map(|n| Field::new((*n).into(), DataType::Float64))
+        .collect();
+    Ok(Field::new("ttest_1samp".into(), DataType::Struct(fields)))
+}
+
+/// Public Rust-callable variant. Same input contract as the `pl_ttest_1samp` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64 Series). `inputs[1]`: alternative (String, default
+/// "two-sided"). `inputs[2]`: mu (f64, default 0). `inputs[3]`: conf_level (f64,
+/// default 0.95).
+///
+/// One-sample t-test (R `t.test(x, mu = mu, alternative = , conf.level = )`,
+/// upstream `t_test_one_sample`) plus Cohen's d `(mean(x) - mu) / sd(x)`
+/// (upstream `cohens_d_one_sample`). One-sided alternatives give an infinite CI
+/// bound. Fewer than 2 observations or an invalid `conf_level` give all NaN.
+pub fn ttest_1samp_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let x = super::inputs::as_f64(&inputs[0])?;
+    let alt_str = inputs[1].str()?.get(0).unwrap_or("two-sided");
+    let mu = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.0);
+    let conf_level = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.95);
+
+    let x_vec: Vec<f64> = x.into_no_null_iter().collect();
+    let alternative = parse_alternative(alt_str);
+
+    let mut vals = [f64::NAN; 7];
+    if let Ok(r) = t_test_one_sample(&x_vec, alternative, mu, Some(conf_level)) {
+        let (lo, hi) = r
+            .conf_int
+            .as_ref()
+            .map_or((f64::NAN, f64::NAN), |ci| (ci.lower, ci.upper));
+        let d = cohens_d_one_sample(&x_vec, mu).unwrap_or(f64::NAN);
+        vals = [r.statistic, r.df, r.p_value, r.mean_x, lo, hi, d];
+    }
+    let fields: Vec<(&str, f64)> = TTEST_1SAMP_FIELDS.iter().copied().zip(vals).collect();
+    f64_struct_output("ttest_1samp", &fields)
+}
+
+/// One-sample t-test with confidence interval and Cohen's d.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=ttest_1samp_output_dtype)]
+fn pl_ttest_1samp(inputs: &[Series]) -> PolarsResult<Series> {
+    ttest_1samp_fit(inputs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_ttest_paired` expression shim.

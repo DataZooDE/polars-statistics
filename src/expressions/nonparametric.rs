@@ -5,12 +5,14 @@ use polars::prelude::*;
 use pyo3_polars::derive::polars_expr;
 
 use anofox_statistics::{
-    brunner_munzel, kruskal_wallis, mann_whitney_u, matched_pairs_rank_biserial, rank_biserial,
-    rank_biserial_from_u, wilcoxon_signed_rank, Alternative,
+    ad_test_ksamp, brunner_munzel, cvm_test_2sample, epps_singleton_test, kruskal_wallis,
+    ks_test_2sample, mann_whitney_u, matched_pairs_rank_biserial, rank_biserial,
+    rank_biserial_from_u, wilcoxon_signed_rank, Alternative, CvmMethod,
 };
 
 use crate::expressions::output_types::{
-    effect_size_output, generic_stats_output, rank_location_output,
+    effect_size_output, f64_struct_output, generic_stats_output, rank_location_output,
+    struct_output,
 };
 #[cfg(feature = "python")]
 use crate::expressions::output_types::{
@@ -249,4 +251,229 @@ pub fn rank_biserial_from_u_fit(inputs: &[Series]) -> PolarsResult<Series> {
 #[polars_expr(output_type_func=effect_size_output_dtype)]
 fn pl_rank_biserial_from_u(inputs: &[Series]) -> PolarsResult<Series> {
     rank_biserial_from_u_fit(inputs)
+}
+
+// =============================================================================
+// Two-sample / k-sample distribution tests (anofox-statistics 0.10)
+// =============================================================================
+
+/// Output dtype of `ks_test_2sample` / `cvm_test_2sample`:
+/// struct{statistic: f64, p_value: f64, exact: bool}.
+#[cfg(feature = "python")]
+fn two_sample_exact_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("exact".into(), DataType::Boolean),
+    ];
+    Ok(Field::new(
+        "two_sample_test".into(),
+        DataType::Struct(fields),
+    ))
+}
+
+fn two_sample_exact_output(r: Option<(f64, f64, bool)>, name: &str) -> PolarsResult<Series> {
+    let (stat, p, exact) = match r {
+        Some((s, p, e)) => (s, p, Some(e)),
+        None => (f64::NAN, f64::NAN, None),
+    };
+    struct_output(
+        name,
+        &[
+            Series::new("statistic".into(), &[stat]),
+            Series::new("p_value".into(), &[p]),
+            Series::new("exact".into(), &[exact]),
+        ],
+    )
+}
+
+/// Read an optional tri-state boolean scalar (`None` when the Series is null).
+fn opt_bool(s: &Series) -> PolarsResult<Option<bool>> {
+    Ok(s.bool()?.get(0))
+}
+
+/// Public Rust-callable variant. Same input contract as the `pl_ks_test_2sample`
+/// expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64). `inputs[2]`: alternative (String,
+/// "two-sided" | "less" | "greater"). `inputs[3]`: exact (bool, nullable; null =
+/// exact when `n_x * n_y < 10000`, R's default).
+///
+/// Two-sample Kolmogorov-Smirnov test, R `ks.test(x, y, alternative, exact)`.
+/// Errors (empty sample, NaN) give NaN statistic / p-value and a null `exact`.
+pub fn ks_test_2sample_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let x: Vec<f64> = super::inputs::as_f64(&inputs[0])?
+        .into_no_null_iter()
+        .collect();
+    let y: Vec<f64> = super::inputs::as_f64(&inputs[1])?
+        .into_no_null_iter()
+        .collect();
+    let alternative = parse_alternative(inputs[2].str()?.get(0).unwrap_or("two-sided"));
+    let exact = opt_bool(&inputs[3])?;
+
+    let r = ks_test_2sample(&x, &y, alternative, exact)
+        .ok()
+        .map(|r| (r.statistic, r.p_value, r.exact));
+    two_sample_exact_output(r, "ks_test_2sample")
+}
+
+/// Two-sample Kolmogorov-Smirnov test.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=two_sample_exact_output_dtype)]
+fn pl_ks_test_2sample(inputs: &[Series]) -> PolarsResult<Series> {
+    ks_test_2sample_fit(inputs)
+}
+
+/// Public Rust-callable variant. Same input contract as the `pl_cvm_test_2sample`
+/// expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64). `inputs[2]`: method (String, "auto"
+/// | "exact" | "asymptotic"; "auto" is exact when `max(n_x, n_y) <= 20`).
+///
+/// Two-sample Cramér-von Mises test (Anderson's T, scipy
+/// `cramervonmises_2samp`). Errors give NaN statistic / p-value and a null `exact`.
+pub fn cvm_test_2sample_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let x: Vec<f64> = super::inputs::as_f64(&inputs[0])?
+        .into_no_null_iter()
+        .collect();
+    let y: Vec<f64> = super::inputs::as_f64(&inputs[1])?
+        .into_no_null_iter()
+        .collect();
+    let method = match inputs[2]
+        .str()?
+        .get(0)
+        .unwrap_or("auto")
+        .to_lowercase()
+        .as_str()
+    {
+        "exact" => CvmMethod::Exact,
+        "asymptotic" => CvmMethod::Asymptotic,
+        _ => CvmMethod::Auto,
+    };
+
+    let r = cvm_test_2sample(&x, &y, method)
+        .ok()
+        .map(|r| (r.statistic, r.p_value, r.exact));
+    two_sample_exact_output(r, "cvm_test_2sample")
+}
+
+/// Two-sample Cramér-von Mises test.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=two_sample_exact_output_dtype)]
+fn pl_cvm_test_2sample(inputs: &[Series]) -> PolarsResult<Series> {
+    cvm_test_2sample_fit(inputs)
+}
+
+/// Output dtype of `ad_test_ksamp`: struct{ad: f64, statistic: f64, p_value: f64}.
+#[cfg(feature = "python")]
+fn ad_ksamp_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("ad".into(), DataType::Float64),
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+    ];
+    Ok(Field::new("ad_test_ksamp".into(), DataType::Struct(fields)))
+}
+
+/// Public Rust-callable variant. Same input contract as the `pl_ad_test_ksamp`
+/// expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: midrank (bool, default true: kSamples version 2, for ties).
+/// `inputs[1..]`: one f64 Series per sample (at least two).
+///
+/// k-sample Anderson-Darling test (Scholz and Stephens, 1987), R
+/// `kSamples::ad.test(..., method = "asymptotic")`: `ad` is the criterion (kSamples'
+/// `AD`), `statistic` the standardized `T.AD`, `p_value` the asymptotic p-value.
+/// Errors give all NaN.
+pub fn ad_test_ksamp_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let midrank = inputs[0].bool()?.get(0).unwrap_or(true);
+    let groups: Vec<Vec<f64>> = inputs[1..]
+        .iter()
+        .map(|s| super::inputs::as_f64(s).map(|ca| ca.into_no_null_iter().collect()))
+        .collect::<PolarsResult<Vec<_>>>()?;
+    let refs: Vec<&[f64]> = groups.iter().map(|g| g.as_slice()).collect();
+
+    let (ad, stat, p) = ad_test_ksamp(&refs, midrank)
+        .map(|r| (r.ad, r.statistic, r.p_value))
+        .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    f64_struct_output(
+        "ad_test_ksamp",
+        &[("ad", ad), ("statistic", stat), ("p_value", p)],
+    )
+}
+
+/// k-sample Anderson-Darling test.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=ad_ksamp_output_dtype)]
+fn pl_ad_test_ksamp(inputs: &[Series]) -> PolarsResult<Series> {
+    ad_test_ksamp_fit(inputs)
+}
+
+/// Output dtype of `epps_singleton_test`: struct{statistic: f64, p_value: f64, df: u32}.
+#[cfg(feature = "python")]
+fn epps_singleton_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::UInt32),
+    ];
+    Ok(Field::new(
+        "epps_singleton_test".into(),
+        DataType::Struct(fields),
+    ))
+}
+
+/// Public Rust-callable variant. Same input contract as the
+/// `pl_epps_singleton_test` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64). `inputs[2]`: t (List[f64] scalar,
+/// nullable; null = upstream default `[0.4, 0.8]`), the points at which the
+/// empirical characteristic functions are compared.
+///
+/// Epps-Singleton two-sample test (scipy `epps_singleton_2samp`). Errors (fewer
+/// than 5 observations per sample, non-finite data, invalid `t`, zero IQR) give
+/// NaN statistic / p-value and a null `df`.
+pub fn epps_singleton_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let x: Vec<f64> = super::inputs::as_f64(&inputs[0])?
+        .into_no_null_iter()
+        .collect();
+    let y: Vec<f64> = super::inputs::as_f64(&inputs[1])?
+        .into_no_null_iter()
+        .collect();
+    let t: Option<Vec<f64>> = match inputs.get(2) {
+        Some(s) if !s.dtype().is_null() => match s.list()?.get_as_series(0) {
+            Some(inner) => Some(
+                super::inputs::as_f64(&inner)?
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+            ),
+            None => None,
+        },
+        _ => None,
+    };
+
+    let (stat, p, df) = match epps_singleton_test(&x, &y, t.as_deref()) {
+        Ok(r) => (r.statistic, r.p_value, Some(r.df as u32)),
+        Err(_) => (f64::NAN, f64::NAN, None),
+    };
+    struct_output(
+        "epps_singleton_test",
+        &[
+            Series::new("statistic".into(), &[stat]),
+            Series::new("p_value".into(), &[p]),
+            Series::new("df".into(), &[df]),
+        ],
+    )
+}
+
+/// Epps-Singleton two-sample test.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=epps_singleton_output_dtype)]
+fn pl_epps_singleton_test(inputs: &[Series]) -> PolarsResult<Series> {
+    epps_singleton_test_fit(inputs)
 }

@@ -14,7 +14,12 @@ use polars::prelude::*;
 #[cfg(feature = "python")]
 use pyo3_polars::derive::polars_expr;
 
-use anofox_statistics::{bootstrap_ci, bootstrap_mean_ci};
+use anofox_statistics::{
+    bootstrap_ci, bootstrap_ci_with_options, bootstrap_mean_ci, bootstrap_mean_ci_with_options,
+    BootstrapCIOptions, BootstrapCIResult, BootstrapMethod, StatError,
+};
+
+use super::forecast::parse_bootstrap_method;
 
 use crate::expressions::output_types::bootstrap_ci_output;
 #[cfg(feature = "python")]
@@ -47,6 +52,60 @@ fn std_of(s: &[f64]) -> f64 {
     var.sqrt()
 }
 
+/// Read the optional trailing `(method, block_length)` pair at `inputs[idx]`,
+/// `inputs[idx + 1]`. `Ok(None)` when absent or the method is null (legacy
+/// behaviour); `Ok(Some(Err(..)))` for an unknown method / invalid block length.
+fn trailing_method(
+    inputs: &[Series],
+    idx: usize,
+) -> PolarsResult<Option<Result<BootstrapMethod, StatError>>> {
+    let Some(method_s) = inputs.get(idx) else {
+        return Ok(None);
+    };
+    let Some(name) = method_s.str()?.get(0) else {
+        return Ok(None);
+    };
+    let block_length = match inputs.get(idx + 1) {
+        Some(s) => super::inputs::as_f64(s)?.get(0).unwrap_or(1.0),
+        None => 1.0,
+    };
+    Ok(Some(parse_bootstrap_method(name, block_length).ok_or_else(
+        || {
+            StatError::InvalidParameter(format!(
+                "invalid bootstrap method {name:?} / block_length {block_length}"
+            ))
+        },
+    )))
+}
+
+fn ci_struct(
+    result: Result<BootstrapCIResult, StatError>,
+    conf_level: f64,
+    n_bootstrap: usize,
+    name: &str,
+) -> PolarsResult<Series> {
+    match result {
+        Ok(r) => bootstrap_ci_output(
+            r.estimate,
+            r.se,
+            r.conf_int_lower,
+            r.conf_int_upper,
+            r.conf_level,
+            r.n_bootstrap as u32,
+            name,
+        ),
+        Err(_) => bootstrap_ci_output(
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            conf_level,
+            n_bootstrap as u32,
+            name,
+        ),
+    }
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_bootstrap_mean_ci`
 /// expression shim.
 ///
@@ -55,7 +114,11 @@ fn std_of(s: &[f64]) -> f64 {
 /// `inputs[2]`: conf_level (f64, default 0.95). `inputs[3]`: block_length (u32,
 /// default 0 = IID; 1 = stationary bootstrap, expected block length 1; >1 =
 /// circular block bootstrap with that block length). `inputs[4]`: seed (u64,
-/// nullable).
+/// nullable). Optional trailing `inputs[5]`: method (String, nullable: "iid" |
+/// "stationary" | "circular" | "moving_block") and `inputs[6]`: block_length (f64,
+/// the expected block length for "stationary", an integer block length for the
+/// fixed-block schemes). When `inputs[5]` is absent or null, `inputs[3]` selects the
+/// scheme as before, so older callers get identical results.
 pub fn bootstrap_mean_ci_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
     let n_bootstrap = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(1000) as usize;
@@ -65,26 +128,20 @@ pub fn bootstrap_mean_ci_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let x_vec: Vec<f64> = x.into_no_null_iter().collect();
 
-    match bootstrap_mean_ci(&x_vec, n_bootstrap, conf_level, block_length, seed) {
-        Ok(r) => bootstrap_ci_output(
-            r.estimate,
-            r.se,
-            r.conf_int_lower,
-            r.conf_int_upper,
-            r.conf_level,
-            r.n_bootstrap as u32,
-            "bootstrap_mean_ci",
+    let result = match trailing_method(inputs, 5)? {
+        None => bootstrap_mean_ci(&x_vec, n_bootstrap, conf_level, block_length, seed),
+        Some(Err(e)) => Err(e),
+        Some(Ok(method)) => bootstrap_mean_ci_with_options(
+            &x_vec,
+            &BootstrapCIOptions {
+                n_bootstrap,
+                conf_level,
+                method,
+                seed,
+            },
         ),
-        Err(_) => bootstrap_ci_output(
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            conf_level,
-            n_bootstrap as u32,
-            "bootstrap_mean_ci",
-        ),
-    }
+    };
+    ci_struct(result, conf_level, n_bootstrap, "bootstrap_mean_ci")
 }
 
 /// Percentile bootstrap confidence interval for the mean, with IID / stationary /
@@ -102,7 +159,9 @@ fn pl_bootstrap_mean_ci(inputs: &[Series]) -> PolarsResult<Series> {
 /// `inputs[0]`: x (f64 Series). `inputs[1]`: statistic ("mean" | "median" |
 /// "std"; any other value yields an all-NaN struct). `inputs[2]`: n_bootstrap
 /// (u32, default 1000). `inputs[3]`: conf_level (f64, default 0.95).
-/// `inputs[4]`: seed (u64, nullable).
+/// `inputs[4]`: seed (u64, nullable). Optional trailing `inputs[5]`: method
+/// (String, nullable: "iid" | "stationary" | "circular" | "moving_block"; absent,
+/// null or "iid" is the IID bootstrap as before) and `inputs[6]`: block_length (f64).
 pub fn bootstrap_ci_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
     let statistic_str = inputs[1].str()?.get(0).unwrap_or("mean");
@@ -112,49 +171,39 @@ pub fn bootstrap_ci_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let x_vec: Vec<f64> = x.into_no_null_iter().collect();
 
-    let result = match statistic_str {
-        // Exactly upstream's own mean closure (anofox_statistics::bootstrap_mean_ci),
-        // so this arm is bit-identical to bootstrap_mean_ci(block_length=0) for the
-        // same seed.
-        "mean" => {
-            let stat = |s: &[f64]| s.iter().sum::<f64>() / s.len() as f64;
-            bootstrap_ci(&x_vec, stat, n_bootstrap, conf_level, seed)
-        }
-        "median" => bootstrap_ci(&x_vec, median_of, n_bootstrap, conf_level, seed),
-        "std" => bootstrap_ci(&x_vec, std_of, n_bootstrap, conf_level, seed),
-        _ => {
-            return bootstrap_ci_output(
-                f64::NAN,
-                f64::NAN,
-                f64::NAN,
-                f64::NAN,
-                conf_level,
-                n_bootstrap as u32,
-                "bootstrap_ci",
-            );
-        }
+    let method = match trailing_method(inputs, 5)? {
+        None | Some(Ok(BootstrapMethod::Iid)) => None,
+        Some(other) => Some(other),
     };
 
-    match result {
-        Ok(r) => bootstrap_ci_output(
-            r.estimate,
-            r.se,
-            r.conf_int_lower,
-            r.conf_int_upper,
-            r.conf_level,
-            r.n_bootstrap as u32,
-            "bootstrap_ci",
+    // Exactly upstream's own mean closure (anofox_statistics::bootstrap_mean_ci), so
+    // the "mean" arm is bit-identical to bootstrap_mean_ci for the same seed and scheme.
+    let mean = |s: &[f64]| s.iter().sum::<f64>() / s.len() as f64;
+    let run = |stat: &dyn Fn(&[f64]) -> f64| match &method {
+        None => bootstrap_ci(&x_vec, stat, n_bootstrap, conf_level, seed),
+        Some(Err(_)) => Err(StatError::InvalidParameter(
+            "invalid bootstrap method / block_length".into(),
+        )),
+        Some(Ok(m)) => bootstrap_ci_with_options(
+            &x_vec,
+            stat,
+            &BootstrapCIOptions {
+                n_bootstrap,
+                conf_level,
+                method: *m,
+                seed,
+            },
         ),
-        Err(_) => bootstrap_ci_output(
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            conf_level,
-            n_bootstrap as u32,
-            "bootstrap_ci",
-        ),
-    }
+    };
+    let result = match statistic_str {
+        "mean" => run(&mean),
+        "median" => run(&median_of),
+        "std" => run(&std_of),
+        _ => Err(StatError::InvalidParameter(format!(
+            "unknown statistic {statistic_str:?}"
+        ))),
+    };
+    ci_struct(result, conf_level, n_bootstrap, "bootstrap_ci")
 }
 
 /// Percentile bootstrap confidence interval for a fixed statistic ("mean" |

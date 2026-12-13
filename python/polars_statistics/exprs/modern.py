@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import polars as pl
 from polars.plugins import register_plugin_function
@@ -157,11 +158,12 @@ def mmd_test(
     y: pl.Expr | str,
     n_permutations: int = 999,
     seed: int | None = None,
+    bandwidth: float | Literal["median"] = "median",
 ) -> pl.Expr:
     """Maximum Mean Discrepancy (MMD) test for comparing distributions.
 
-    A kernel-based two-sample test that uses the maximum mean discrepancy
-    statistic with a Gaussian kernel (using median heuristic bandwidth).
+    A kernel-based two-sample permutation test using the unbiased MMD^2
+    statistic with a Gaussian kernel ``k(a, b) = exp(-(a - b)^2 / (2 h^2))``.
 
     Parameters
     ----------
@@ -173,18 +175,55 @@ def mmd_test(
         Number of permutations.
     seed : int, optional
         Random seed for reproducibility.
+    bandwidth : float or "median", default "median"
+        Kernel bandwidth ``h``. ``"median"`` selects the median heuristic
+        (upstream ``Kernel::GaussianMedianHeuristic``): the median absolute
+        pairwise difference of the pooled sample, floored at 0.01 — R
+        ``max(median(dist(c(x, y))), 0.01)``. This is the behaviour of earlier
+        releases. A positive float fixes the bandwidth.
+
+        .. versionadded:: 0.10.0
 
     Returns
     -------
     pl.Expr
-        Struct containing 'statistic' and 'p_value'.
+        Struct containing 'statistic', 'p_value' and 'bandwidth' (the bandwidth
+        actually used). Invalid input gives NaN.
+
+        .. versionchanged:: 0.10.0
+           ``bandwidth`` is appended as the last struct field.
+
+    Raises
+    ------
+    ValueError
+        If ``bandwidth`` is neither ``"median"`` nor a positive finite number.
+
+    Examples
+    --------
+    >>> import polars as pl
+    >>> import polars_statistics as ps
+    >>>
+    >>> df = pl.DataFrame({"x": [0.1, 0.5, 0.9, 1.3, 1.1], "y": [1.0, 1.8, 2.1, 1.6, 2.4]})
+    >>> df.select(ps.mmd_test("x", "y", seed=1).alias("r")).unnest("r")
+    >>> df.select(ps.mmd_test("x", "y", bandwidth=0.5, seed=1).alias("r")).unnest("r")
 
     References
     ----------
     Gretton, A. et al. (2012) "A Kernel Two-Sample Test"
     """
-    x_clean = _to_expr(x).cast(pl.Float64)
-    y_clean = _to_expr(y).cast(pl.Float64)
+    if isinstance(bandwidth, str):
+        if bandwidth != "median":
+            raise ValueError(f"bandwidth must be 'median' or a positive number, got {bandwidth!r}")
+        bw_lit = pl.lit(None, dtype=pl.Float64)
+    else:
+        if not (float(bandwidth) > 0.0 and float(bandwidth) != float("inf")):
+            raise ValueError(f"bandwidth must be positive and finite, got {bandwidth!r}")
+        bw_lit = pl.lit(float(bandwidth), dtype=pl.Float64)
+
+    # Nulls are dropped (unequal-length samples padded with nulls); NaN / Inf still
+    # give a NaN result.
+    x_clean = _to_expr(x).cast(pl.Float64).drop_nulls()
+    y_clean = _to_expr(y).cast(pl.Float64).drop_nulls()
 
     seed_expr = pl.lit(seed, dtype=pl.UInt64) if seed is not None else pl.lit(None, dtype=pl.UInt64)
 
@@ -196,6 +235,7 @@ def mmd_test(
             y_clean,
             pl.lit(n_permutations, dtype=pl.UInt32),
             seed_expr,
+            bw_lit,
         ],
         returns_scalar=True,
     )
