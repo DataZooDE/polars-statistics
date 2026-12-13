@@ -70,7 +70,7 @@ mod tests {
             ($ctor:expr, $vals:expr) => {{
                 let s = $ctor;
                 let out = as_f64(&s).expect("as_f64 should upcast");
-                let collected: Vec<Option<f64>> = out.into_iter().collect();
+                let collected: Vec<Option<f64>> = out.iter().collect();
                 assert_eq!(collected, $vals);
             }};
         }
@@ -121,7 +121,7 @@ mod tests {
     fn as_f64_preserves_nulls() {
         let s: Series = Series::new("x".into(), &[Some(1i64), None, Some(3i64)]);
         let out = as_f64(&s).expect("as_f64 should upcast with a null");
-        let collected: Vec<Option<f64>> = out.into_iter().collect();
+        let collected: Vec<Option<f64>> = out.iter().collect();
         assert_eq!(collected, vec![Some(1.0), None, Some(3.0)]);
     }
 
@@ -129,7 +129,7 @@ mod tests {
     fn as_f64_on_float64_returns_equal_values() {
         let s = Series::new("x".into(), &[1.5f64, 2.5, 3.5]);
         let out = as_f64(&s).expect("as_f64 on Float64 must succeed");
-        let collected: Vec<Option<f64>> = out.into_iter().collect();
+        let collected: Vec<Option<f64>> = out.iter().collect();
         assert_eq!(collected, vec![Some(1.5), Some(2.5), Some(3.5)]);
     }
 
@@ -138,7 +138,7 @@ mod tests {
         let s = Series::new_null("x".into(), 3);
         let out = as_f64(&s).expect("as_f64 on an all-null series must succeed");
         assert_eq!(out.len(), 3);
-        let collected: Vec<Option<f64>> = out.into_iter().collect();
+        let collected: Vec<Option<f64>> = out.iter().collect();
         assert_eq!(collected, vec![None, None, None]);
     }
 
@@ -156,7 +156,7 @@ mod tests {
     fn as_u32_upcasts_integer_widths() {
         let s = Series::new("x".into(), &[0i64, 5, 7]);
         let out = as_u32(&s).expect("as_u32 on Int64 should succeed");
-        let collected: Vec<Option<u32>> = out.into_iter().collect();
+        let collected: Vec<Option<u32>> = out.iter().collect();
         assert_eq!(collected, vec![Some(0), Some(5), Some(7)]);
 
         let s = Series::new("x".into(), &[0u64, 5, 7]);

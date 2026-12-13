@@ -1372,7 +1372,8 @@ m = Poisson().fit(X, y)
 aug_dict = m.augment(X, y)
 assert set(aug_dict.keys()) == {
     "fitted", "residual", "std_residual", "stud_residual", "leverage", "cooks_d",
-    "dffits", "resid_type",
+    "dffits", "loo_residual", "loo_fitted", "approx_loo_fitted", "approx_loo_residual",
+    "resid_type",
 }
 print(aug_dict["resid_type"])   # "deviance" -- the GLM default
 ```

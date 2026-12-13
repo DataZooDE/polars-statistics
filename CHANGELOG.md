@@ -95,6 +95,16 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
 
 ### Changed
 
+- **Polars / PyO3 stack:** built against polars 0.55, pyo3-polars 0.28, pyo3 0.29 and
+  numpy 0.29 (was 0.52 / 0.25 / 0.26 / 0.26). pyo3 0.30 is not possible yet because
+  pyo3-polars 0.28 pins 0.29. No API change. Rust users of the rlib need `polars` 0.55.
+- **Supported Python polars:** `polars>=1.10,<3` (was `>=1.0.0`, which was never
+  tested). The full suite passes on every release tested from 1.10.0 to 2.2.0, and CI
+  now also runs it on the minimum version. Older 1.x releases lack
+  `Expr.struct.unnest()`, which the docs use.
+- **Rust:** declares `rust-version = "1.87"` (required by anofox-regression 0.12). The
+  unused `rand`, `rand_chacha`, `polars-arrow` and `thiserror` dependencies are removed.
+  faer stays at 0.23 and statrs at 0.18, because the anofox crates still require them.
 - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;
   the outputs listed under "Behaviour changes" now match R more closely.
 - `anofox-regression` upgraded 0.5.22 → 0.12.2. No Python API changes except the

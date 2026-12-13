@@ -27,7 +27,7 @@ fn extract_one_prior(item: &Bound<'_, PyAny>) -> PyResult<PriorSpec> {
     if let Ok(kind) = item.extract::<String>() {
         return prior_spec_from_parts(&kind, 0.0, f64::INFINITY).map_err(PyValueError::new_err);
     }
-    if let Ok(dict) = item.downcast::<PyDict>() {
+    if let Ok(dict) = item.cast::<PyDict>() {
         let kind: String = dict
             .get_item("kind")?
             .ok_or_else(|| PyValueError::new_err("prior dict entries require a \"kind\" key"))?

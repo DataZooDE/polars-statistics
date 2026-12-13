@@ -388,14 +388,16 @@ Available test classes: `TTestInd`, `TTestPaired`, `BrownForsythe`, `YuenTest`, 
 
 ```toml
 [dependencies]
-polars = { version = "0.52", features = ["lazy", "partition_by"] }
-polars-statistics = { git = "https://github.com/DataZooDE/polars-statistics", tag = "v0.9.0", default-features = false }
+polars = { version = "0.55", features = ["lazy", "partition_by"] }
+polars-statistics = { git = "https://github.com/DataZooDE/polars-statistics", tag = "v0.10.0", default-features = false }
 ```
 
 `polars-statistics` is not published on crates.io; depend on it via git, pinned to a
 release tag (tags follow `vX.Y.Z`, and `v0.9.0` is the first release where
 `default-features = false` drops pyo3 entirely). `default-features = false` disables
-the `python` feature, so pyo3, numpy and pyo3-polars are not compiled at all.
+the `python` feature, so pyo3, numpy and pyo3-polars are not compiled at all. Use the
+same `polars` minor version as the tag you pin (0.55 for `v0.10.0`; 0.52 for `v0.9.0`).
+The minimum supported Rust version is 1.87.
 
 ### Calling the fit functions
 

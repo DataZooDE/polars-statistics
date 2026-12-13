@@ -227,6 +227,47 @@ jobs:
           pytest tests/ -v
         shell: cmd
 
+  # STACK-03: the declared Python polars floor (pyproject `polars>=1.10,<3`) must
+  # actually work. The matrix above always installs the newest polars, so it
+  # never exercises the minimum; this job pins it.
+  test-python-min-polars:
+    name: Python Tests (min polars 1.10.0)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Create virtual environment
+        run: python -m venv .venv
+
+      - name: Install dependencies (minimum polars)
+        run: |
+          source .venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install maturin numpy 'polars==1.10.0' pytest scipy statsmodels
+
+      - name: Build and install
+        run: |
+          source .venv/bin/activate
+          maturin develop --release
+
+      - name: Run Python tests
+        run: |
+          source .venv/bin/activate
+          python -c "import polars; assert polars.__version__ == '1.10.0', polars.__version__"
+          pytest tests/ -q
+
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
