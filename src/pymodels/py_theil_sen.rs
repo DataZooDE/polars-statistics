@@ -3,7 +3,9 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{FittedRegressor, FittedTheilSen, Regressor, TheilSenRegressor};
+use anofox_regression::solvers::{
+    FittedRegressor, FittedTheilSen, Regressor, TheilSenCiMethod, TheilSenRegressor,
+};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -11,8 +13,9 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///
 /// Computes the per-subsample ordinary least-squares estimate and takes the
 /// element-wise spatial median (Weiszfeld algorithm) over all subsamples.
-/// Robust to up to 29.3% of outliers; no analytic sampling distribution
-/// (inference fields are NaN).
+/// Robust to up to 29.3% of outliers. Confidence intervals are available
+/// with ``compute_inference=True`` (Sen's exact interval or a pairs
+/// bootstrap, see ``ci_method``).
 ///
 /// Parameters
 /// ----------
@@ -34,6 +37,20 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     median of pairwise slopes (Sen 1968, R); False: sklearn's
 ///     spatial-median-over-subsamples estimator. Linearly dependent columns
 ///     are aliased (NaN coefficient) like OLS.
+/// compute_inference : bool, default False
+///     Compute coefficient confidence intervals (see ``ci_method``).
+/// confidence_level : float, default 0.95
+///     Level of the intervals.
+/// ci_method : str, default "auto"
+///     ``"exact"``: Sen's (1968) distribution-free interval for the single
+///     slope (one feature with an intercept; also the Mann–Kendall ``z`` in
+///     ``t_statistics`` and its two-sided p-value), as R
+///     ``trend::sens.slope``. ``"bootstrap"``: pairs bootstrap with
+///     percentile intervals and bootstrap SDs (``std_errors``) for every
+///     coefficient and the intercept. ``"auto"``: exact when it applies,
+///     bootstrap otherwise.
+/// n_bootstrap : int, default 999
+///     Bootstrap resamples (``ci_method="bootstrap"``), at least 2.
 ///
 /// Examples
 /// --------
@@ -57,13 +74,17 @@ pub struct PyTheilSen {
     tol: f64,
     random_state: u64,
     univariate_pairwise: bool,
+    compute_inference: bool,
+    confidence_level: f64,
+    ci_method: TheilSenCiMethod,
+    n_bootstrap: usize,
     fitted: Option<FittedTheilSen>,
 }
 
 #[pymethods]
 impl PyTheilSen {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_subpopulation=10000, n_subsamples=None, max_iter=300, tol=1e-3, random_state=0, univariate_pairwise=true))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_subpopulation=10000, n_subsamples=None, max_iter=300, tol=1e-3, random_state=0, univariate_pairwise=true, compute_inference=false, confidence_level=0.95, ci_method="auto", n_bootstrap=999))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -75,7 +96,26 @@ impl PyTheilSen {
         tol: f64,
         random_state: u64,
         univariate_pairwise: bool,
+        compute_inference: bool,
+        confidence_level: f64,
+        ci_method: &str,
+        n_bootstrap: usize,
     ) -> PyResult<Self> {
+        let ci_method = match ci_method.to_ascii_lowercase().as_str() {
+            "auto" => TheilSenCiMethod::Auto,
+            "exact" => TheilSenCiMethod::Exact,
+            "bootstrap" => TheilSenCiMethod::Bootstrap,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "unknown ci_method '{other}' (expected 'auto', 'exact' or 'bootstrap')"
+                )))
+            }
+        };
+        if !(confidence_level > 0.0 && confidence_level < 1.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "confidence_level must be in (0, 1), got {confidence_level}"
+            )));
+        }
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -86,6 +126,10 @@ impl PyTheilSen {
             tol,
             random_state,
             univariate_pairwise,
+            compute_inference,
+            confidence_level,
+            ci_method,
+            n_bootstrap,
             fitted: None,
         })
     }
@@ -118,7 +162,11 @@ impl PyTheilSen {
             .max_iter(slf.max_iter)
             .tolerance(slf.tol)
             .random_state(slf.random_state)
-            .univariate_pairwise(slf.univariate_pairwise);
+            .univariate_pairwise(slf.univariate_pairwise)
+            .compute_inference(slf.compute_inference)
+            .confidence_level(slf.confidence_level)
+            .ci_method(slf.ci_method)
+            .n_bootstrap(slf.n_bootstrap);
         if let Some(ns) = slf.n_subsamples {
             b = b.n_subsamples(ns);
         }
@@ -257,6 +305,120 @@ impl PyTheilSen {
         Ok(fitted.result().n_observations)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Bootstrap standard deviations of the coefficients (``None`` unless the bootstrap interval was used).
+    #[getter]
+    fn std_errors<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted
+            .result()
+            .std_errors
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+    /// Mann–Kendall ``z`` statistic of the slope (exact Sen interval only; ``None`` otherwise).
+    #[getter]
+    fn t_statistics<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted
+            .result()
+            .t_statistics
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+    /// Two-sided p-value of the Mann–Kendall test of slope = 0 (exact Sen interval only).
+    #[getter]
+    fn p_values<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted.result().p_values.as_ref().map(|v| v.into_numpy(py)))
+    }
+    /// Lower confidence bounds of the coefficients (``None`` without ``compute_inference``).
+    #[getter]
+    fn conf_interval_lower<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted
+            .result()
+            .conf_interval_lower
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+    /// Upper confidence bounds of the coefficients (``None`` without ``compute_inference``).
+    #[getter]
+    fn conf_interval_upper<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted
+            .result()
+            .conf_interval_upper
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+    /// Bootstrap standard deviation of the intercept (bootstrap interval only).
+    #[getter]
+    fn intercept_std_error(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted.result().intercept_std_error)
+    }
+
+    /// Confidence interval of the intercept, ``(lower, upper)`` (bootstrap
+    /// interval only).
+    #[getter]
+    fn intercept_conf_interval(&self) -> PyResult<Option<(f64, f64)>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted.result().intercept_conf_interval)
+    }
+
+    /// Interval method actually used: ``"exact"``, ``"bootstrap"``, or
+    /// ``None`` without inference.
+    #[getter]
+    fn ci_method(&self) -> PyResult<Option<&'static str>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted.ci_method().map(|m| match m {
+            TheilSenCiMethod::Exact => "exact",
+            TheilSenCiMethod::Bootstrap => "bootstrap",
+            _ => "auto",
+        }))
+    }
+
+    /// Number of bootstrap replicates that gave a finite fit (``None`` unless
+    /// the bootstrap was used).
+    #[getter]
+    fn bootstrap_replicates(&self) -> PyResult<Option<usize>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(fitted.bootstrap_replicates())
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

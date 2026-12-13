@@ -9,6 +9,9 @@ pub(crate) mod errors;
 // Shared `broom::augment`-style per-observation diagnostics helper.
 pub(crate) mod augment;
 
+// Shared phase-22 inference / diagnostics helpers (predict_se, vcov, ...).
+pub(crate) mod surface;
+
 // Shared `ModelInfo` -> dict helper (UPST-09).
 pub(crate) mod model_info;
 

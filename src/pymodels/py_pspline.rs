@@ -186,6 +186,19 @@ impl PyPSpline {
         Ok(fitted.sigma2())
     }
 
+    /// Smoothing parameter λ of the difference penalty actually used: the
+    /// GCV-selected value when ``lambda_=None`` (mgcv's ``sp`` of
+    /// ``gam(y ~ s(x, bs = "ps"), method = "GCV.Cp")``), the given value
+    /// otherwise.
+    #[getter]
+    fn lambda_(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        Ok(fitted.lambda())
+    }
+
     /// B-spline basis coefficients (not user-interpretable directly).
     #[getter]
     fn coefficients<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {

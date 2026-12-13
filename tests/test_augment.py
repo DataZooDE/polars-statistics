@@ -43,10 +43,15 @@ _spec.loader.exec_module(ref)
 
 
 def rel_close(a, b, tol: float) -> bool:
-    """Relative-error closeness check: ``|a - b| <= tol * max(|b|, 1)`` elementwise."""
+    """Relative-error closeness check: ``|a - b| <= tol * max(|b|, 1)`` elementwise.
+
+    NaN in the same position of both arrays counts as equal (the leave-one-out
+    fields are NaN by design for the models they do not apply to).
+    """
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
-    return bool(np.all(np.abs(a - b) <= tol * np.maximum(np.abs(b), 1.0)))
+    both_nan = np.isnan(a) & np.isnan(b)
+    return bool(np.all(both_nan | (np.abs(a - b) <= tol * np.maximum(np.abs(b), 1.0))))
 
 
 MT_MPG = np.array(ref.MT_MPG)
@@ -110,6 +115,11 @@ class TestOlsExpressionMatchesR:
             "leverage",
             "cooks_d",
             "dffits",
+            # Leave-one-out fields (phase 22), appended after the original seven.
+            "loo_residual",
+            "loo_fitted",
+            "approx_loo_fitted",
+            "approx_loo_residual",
         ]
         for col in out.columns:
             assert out[col].dtype == pl.Float64
@@ -441,7 +451,8 @@ class TestProbitCloglogFinite:
                     "vs", "mpg", model=model, tol=1e-12, residual_type="response"
                 ).alias("a")
             ).unnest("a")
-            for col in out.columns:
+            # The exact LOO fields are NaN for GLMs by design.
+            for col in [c for c in out.columns if not c.startswith("loo_")]:
                 assert np.all(
                     np.isfinite(out[col].to_numpy())
                 ), f"{model}.{col} has non-finite values"

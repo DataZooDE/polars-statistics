@@ -24,6 +24,13 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of IRLS iterations.
 /// tol : float, default 1e-8
 ///     Tolerance for convergence.
+/// lambda_ : float, default 0.0
+///     L2 (ridge) penalty on the slopes.
+/// estimate_dispersion : bool, default False
+///     ``False`` uses dispersion 1, as R ``glm(family = poisson)``. ``True``
+///     estimates it as Pearson χ²/df and scales the coefficient covariance
+///     (quasi-Poisson, R ``glm(family = quasipoisson)``; same coefficients,
+///     t-based inference). The value used is :attr:`dispersion`.
 #[pyclass(name = "Poisson")]
 pub struct PyPoisson {
     with_intercept: bool,
@@ -32,13 +39,14 @@ pub struct PyPoisson {
     max_iter: usize,
     tol: f64,
     lambda_: f64,
+    estimate_dispersion: bool,
     fitted: Option<FittedPoisson>,
 }
 
 #[pymethods]
 impl PyPoisson {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, estimate_dispersion=false))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -49,6 +57,7 @@ impl PyPoisson {
         max_iter: usize,
         tol: f64,
         lambda_: f64,
+        estimate_dispersion: bool,
     ) -> PyResult<Self> {
         if !(confidence_level > 0.0 && confidence_level < 1.0) {
             return Err(PyValueError::new_err(format!(
@@ -64,6 +73,7 @@ impl PyPoisson {
             max_iter,
             tol,
             lambda_,
+            estimate_dispersion,
             fitted: None,
         })
     }
@@ -76,23 +86,33 @@ impl PyPoisson {
     ///     Training data.
     /// y : array-like of shape (n_samples,)
     ///     Count target values (non-negative integers).
+    /// weights : numpy.ndarray of shape (n_samples,), optional
+    ///     Prior (frequency / precision) weights, as R ``glm(weights = )``.
+    ///     Non-negative; rows with weight 0 do not contribute.
+    #[pyo3(signature = (x, y, weights=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Poisson", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
+        let w_col = crate::pymodels::surface::prior_weights("Poisson", weights, y_col.nrows())?;
 
-        let model = PoissonRegressor::log()
+        let mut builder = PoissonRegressor::log()
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
             .max_iterations(slf.max_iter)
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
-            .build();
+            .estimate_dispersion(slf.estimate_dispersion);
+        if let Some(w) = w_col {
+            builder = builder.weights(w);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -144,6 +164,17 @@ impl PyPoisson {
         let linear = fitted.predict_linear(&x_mat);
 
         Ok(linear.into_numpy(py))
+    }
+
+    /// Dispersion used for the coefficient covariance: 1, or the Pearson
+    /// χ²/df with ``estimate_dispersion=True`` (quasi-Poisson).
+    #[getter]
+    fn dispersion(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(fitted.dispersion)
     }
 
     fn is_fitted(&self) -> bool {
@@ -356,7 +387,8 @@ impl PyPoisson {
     /// -------
     /// dict
     ///     Keys: fitted, residual, resid_type, std_residual, stud_residual,
-    ///     leverage, cooks_d, dffits.
+    ///     leverage, cooks_d, dffits, loo_residual, loo_fitted,
+    ///     approx_loo_fitted, approx_loo_residual.
     #[pyo3(signature = (x, y, residual_type=None))]
     fn augment<'py>(
         &self,
@@ -370,6 +402,49 @@ impl PyPoisson {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
         crate::pymodels::augment::augment_dict(py, fitted, x, y, None, residual_type.as_deref())
+    }
+
+    /// Predictions with standard errors and intervals (R ``predict.glm(se.fit = TRUE, type = ...)``;
+    /// intervals are ``linkinv(eta ∓ z·se_link)``).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     New data (same feature columns as the fit, no intercept column).
+    /// level : float, default 0.95
+    ///     Interval level in (0, 1).
+    /// interval : str, default "confidence"
+    ///     Only ``"confidence"`` is defined for GLMs; ``"prediction"`` raises.
+    /// scale : str, default "response"
+    ///     ``"response"`` (mean, delta-method SE, interval mapped through the
+    ///     inverse link) or ``"link"`` (linear predictor).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se_fit``, ``lower``, ``upper`` (arrays), ``df`` (t degrees
+    ///     of freedom; ``inf`` for GLMs, which use the normal quantile),
+    ///     ``residual_scale`` (σ for linear models, ``None`` for GLMs),
+    ///     ``level``, ``interval``, ``scale``.
+    ///
+    /// Examples
+    /// --------
+    /// >>> out = model.predict_se(X_new, level=0.9)
+    /// >>> out["fit"], out["se_fit"], out["lower"], out["upper"]
+    #[pyo3(signature = (x, level=0.95, interval="confidence", scale="response"))]
+    fn predict_se<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        level: f64,
+        interval: &str,
+        scale: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
     }
 
     /// Model type, error family (R naming; None for estimators without a
