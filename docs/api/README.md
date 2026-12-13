@@ -27,7 +27,8 @@ Complete API documentation for polars-statistics.
 | [Demand Classification](regression/aid.md) | AID demand patterns and anomaly detection |
 | [Formula Syntax](regression/formula.md) | R-style formulas with interactions and polynomials |
 | [Summary & Predict](regression/summary-predict.md) | Coefficient tables and prediction intervals |
-| [Diagnostics](regression/diagnostics.md) | Condition number, quasi-separation detection, `augment` per-observation diagnostics, gamma_* GLM diagnostics |
+| [Diagnostics](regression/diagnostics.md) | Condition number, quasi-separation detection (`check_binary_separation`, exact `detect_separation`), `augment` per-observation diagnostics (incl. leave-one-out / PRESS), gamma_* GLM diagnostics |
+| [Model Comparison & Heteroskedasticity](regression/inference.md) | `nested_f_test`, `anova_table` (type I / II), `breusch_pagan`, `white_test` |
 | [Empirical-Bayes Shrinkage](regression/shrinkage.md) | `eb_shrink` — random-effects meta-analytic shrinkage toward a pooled mean |
 | **Model Classes** | |
 | [Linear Model Classes](classes/linear.md) | OLS, Ridge, ElasticNet, WLS, RLS, BLS, Quantile, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, MomentAccumulator — every class exposes `model_info` and `OLS`/`WLS` expose `.augment()` |

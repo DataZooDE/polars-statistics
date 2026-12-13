@@ -44,11 +44,20 @@ ps.augment(
   log link) to override it.
 - `max_iter`/`tol` — IRLS iteration limit/tolerance (GLMs only).
 
-**Returns:** `Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits}`
-— see [Augment Output](../outputs.md#augment-output) for the R-name mapping
+**Returns:** `Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits,
+loo_residual, loo_fitted, approx_loo_fitted, approx_loo_residual}` — see
+[Augment Output](../outputs.md#augment-output) for the R-name mapping
 (`std_residual` = `rstandard`, `stud_residual` = `rstudent`, `leverage` = `hatvalues`,
 `cooks_d` = `cooks.distance`). One row per input row (`returns_scalar=False`, like the
 `*_predict` expressions).
+
+**Leave-one-out fields (new, trailing):** `loo_residual` is the PRESS residual
+`(yᵢ − ŷᵢ)/(1 − hᵢ) = yᵢ − ŷ₍ᵢ₎` and `loo_fitted` the leave-one-out prediction `ŷ₍ᵢ₎`
+— exact, for `ols`/`wls` (NaN for the GLMs and for rows with `hᵢ = 1`).
+`approx_loo_fitted`/`approx_loo_residual` are the GLMs' one-step approximation
+`g⁻¹(ηᵢ − hᵢ zᵢ/(1 − hᵢ))` of the leave-one-out mean (NaN for `ols`/`wls`). Validated
+against R (`lm`, `glm` on mtcars) to 1e-9 / 1e-7. Summed into PRESS by the PyModels'
+`.press(x, y)` method.
 
 **NA handling:** rows with a null/non-finite `y`, `x`, or (for `wls`) `weights` entry come back
 `NaN` in every field; the remaining rows equal a fit computed without that row — this is not an
@@ -64,8 +73,8 @@ every remaining row's leverage/Cook's distance/etc.).
 **PyModel equivalent:** every model listed above also has a `.augment(x, y, residual_type=None)`
 method on its PyModel class (`WLS.augment` additionally takes `weights=None`, defaulting to the
 fit's own weights) — see [Model Classes](../classes/linear.md) and
-[GLM Model Classes](../classes/glm.md). It returns the same seven fields as a `dict` of numpy
-arrays, plus a trailing `resid_type` key (the resolved `residual_type` string), and always
+[GLM Model Classes](../classes/glm.md). It returns the same eleven fields as a `dict` of numpy
+arrays, plus a `resid_type` key (the resolved `residual_type` string), and always
 describes exactly what that PyModel instance was fit with.
 
 **Example:**
@@ -153,6 +162,39 @@ df.select(ps.check_binary_separation("success", "predictor1", "predictor2"))
 - Consider using penalized regression (`lambda_ > 0`)
 - Remove or combine problematic predictors
 - Use Firth's bias-reduced logistic regression (if available)
+
+---
+
+## `detect_separation`
+
+Exact detection of (quasi-)complete separation for a binary response by the linear
+program of Konis (2007), as the R package `detectseparation`. The logistic MLE does not
+exist exactly when some direction β ≠ 0 weakly separates the classes; unlike
+`check_binary_separation` (one predictor at a time), this also finds separation by a
+*combination* of predictors.
+
+```python
+ps.detect_separation(
+    y: Union[pl.Expr, str],          # binary 0/1
+    *x: Union[pl.Expr, str],
+    add_intercept: bool = True,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{separated: Boolean, infinite: List[Float64], direction: List[Float64]}`
+— `infinite` holds `±inf` for each coefficient (intercept first when fitted) that diverges
+along the separating direction and `0` otherwise (`detect_separation`'s `coefficients`);
+`direction` is that direction (`|βⱼ| ≤ 1`, all zero without separation). Rows with a
+null/non-finite value are dropped; `separated` is null when no complete row remains.
+
+**Note:** when the LP has several optimal directions (e.g. balanced classes leave the
+intercept out of the objective) the sign of a diverging coefficient may differ from R's
+solver; `separated` and which coefficients diverge are what to rely on.
+
+```python
+df.select(ps.detect_separation("y", "x1", "x2").alias("sep"))["sep"][0]
+# {'separated': True, 'infinite': [inf, inf, inf], 'direction': [...]}
+```
 
 ---
 

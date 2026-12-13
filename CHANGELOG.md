@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+The anofox-regression 0.12 inference, diagnostics and model-option surface. Every
+addition is validated against R / scikit-learn references (anofox-regression `v0.12.2`
+fixtures vendored byte-identically under `tests/fixtures/anofox_regression_v0_12_2/`,
+plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
+`tests/test_regression_surface_{inference,diagnostics,kwargs}.py`.
+
+- **Prediction standard errors:** `predict_se(x, level=0.95, interval="confidence",
+  scale="response")` on `OLS`, `WLS`, `Ridge`, `Logistic`, `Probit`, `Cloglog`,
+  `Poisson`, `NegativeBinomial`, `Tweedie` and `Gamma` → dict `fit`, `se_fit`, `lower`,
+  `upper`, `df`, `residual_scale` (R `predict.lm` / `predict.glm(se.fit = TRUE)`). The
+  `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`,
+  `probit_predict` and `cloglog_predict` expressions take `se=True` for a trailing
+  `{name}_se` field (default output unchanged).
+- **Robust covariance:** `OLS` / `WLS` gain `vcov()`, `hc_vcov(x, hc_type)`
+  (`sandwich::vcovHC`) and `cluster_vcov(x, clusters, cluster_type="hc1", cadjust=True)`
+  (`sandwich::vcovCL`; one- or multi-way clustering).
+- **Model comparison:** `ps.nested_f_test(y, reduced=[...], full=[...])` (R
+  `anova(lm, lm)`) and `ps.anova_table(y, *x, anova_type="I"|"II", terms=None)` (R
+  `anova(lm)` / `car::Anova(type = 2)`).
+- **Heteroskedasticity tests:** `ps.breusch_pagan(y, *x, studentize=True)` and
+  `ps.white_test(y, *x)` → `{statistic, df, p_value}` (`lmtest::bptest`).
+- **Diagnostics:** `OLS` / `WLS` `partial_residuals(x, y)` (R
+  `residuals(type = "partial")`), `added_variable(x, y)` (`car::avPlots`) and
+  `press(x, y)`; `Ridge.loo(x, y)` (exact ridge LOO / PRESS);
+  `ps.detect_separation(y, *x)` (exact LP separation check, `detectseparation`).
+- **`augment` leave-one-out fields:** `ps.augment` and every PyModel `.augment()` append
+  `loo_residual`, `loo_fitted` (exact, OLS/WLS) and `approx_loo_fitted`,
+  `approx_loo_residual` (one-step, GLMs) after the existing seven fields.
+- **Model options:** `weights=` in `Poisson.fit` / `Gamma.fit` / `Tweedie.fit` (R
+  `glm(weights = )`) and `Quantile.fit`; `Poisson(estimate_dispersion=True)`
+  (quasi-Poisson) with a `dispersion` getter; `Quantile(alpha=...)` and
+  `ps.quantile(..., alpha=...)` (L1, sklearn `QuantileRegressor`);
+  `Huber(scale="joint")` and `ps.huber(..., scale="joint")` (sklearn `HuberRegressor`);
+  `Ridge(conditioning_aware=(lambda_small, cond_threshold))` with an `effective_lambda`
+  getter; `TheilSen(compute_inference=True, ci_method="auto"|"exact"|"bootstrap")`
+  confidence intervals (Sen 1968 / `trend::sens.slope`, or pairs bootstrap).
+- **GLMM:** `GLMM.gaussian(satterthwaite=True)`, `satterthwaite_df`, `vcov`,
+  `inference(ddf="wald"|"satterthwaite", level)`, `random_effects_se`,
+  `random_effects_se_matrix` (lmerTest / lme4).
+- **Bayesian:** `BayesianRidge` / `ARD` `credible_intervals(level)` and
+  `predict_std(x)` (scikit-learn).
+- **PSpline:** `lambda_` getter (the GCV-selected smoothing parameter, mgcv `sp`).
+- **Rust API (rlib):** `breusch_pagan_fit`, `white_test_fit`, `detect_separation_fit`,
+  `nested_f_test_fit`, `anova_table_fit`, `ols_predict_fit_se` / `wls_predict_fit_se` /
+  `{logistic,poisson,tweedie,probit,cloglog}_predict_fit_se`, `quantile_fit_with`,
+  `huber_fit_with` and their kwargs structs. Existing `*_fit` signatures are unchanged.
+
 ### Changed
 
 - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;

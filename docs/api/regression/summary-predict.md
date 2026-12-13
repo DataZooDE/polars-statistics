@@ -113,6 +113,21 @@ ps.ols_predict(
 rank-deficiency tolerance as `ols`/`wls` (see the note above); a column aliased at fit time
 contributes `NaN` to the prediction wherever that column is involved.
 
+**`se=False` (new):** `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`,
+`tweedie_predict`, `probit_predict` and `cloglog_predict` accept `se=True`, which appends a
+trailing `{name}_se` field to the prediction struct: the standard error of the predicted
+mean — R `predict.lm(se.fit = TRUE)` for the linear models, the delta-method response-scale
+`predict.glm(se.fit = TRUE, type = "response")` for the GLMs. It does not depend on
+`interval`. The default output (three fields) is unchanged. The PyModels'
+`predict_se(x_new, ...)` method returns the same value together with link-scale and interval
+options ([Linear classes](../classes/linear.md), [GLM classes](../classes/glm.md)).
+
+```python
+df.with_columns(
+    ps.ols_predict("y", "x1", "x2", interval="confidence", se=True).over("g").alias("p")
+).unnest("p")   # ols_prediction, ols_lower, ols_upper, ols_se
+```
+
 ### Available Functions
 
 All models have prediction functions:

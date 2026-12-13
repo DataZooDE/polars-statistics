@@ -421,8 +421,12 @@ Struct {
     prediction: Float64,
     lower: Float64,
     upper: Float64,
+    se: Float64,       # only with se=True (ols/wls/logistic/poisson/tweedie/probit/cloglog)
 }
 ```
+
+Field names carry the `{name}_` prefix (default: the model name). `se` is the standard
+error of the predicted mean (R `se.fit`, response scale for GLMs).
 
 ---
 
@@ -481,6 +485,77 @@ arguments. All three return `NaN` (never an exception) for invalid input rather 
 
 ---
 
+## Heteroskedasticity Test Output
+
+Returned by `ps.breusch_pagan` and `ps.white_test`.
+
+```
+Struct {
+    statistic: Float64,   # χ² score statistic (Koenker n·R², or BP 1979 ESS/2)
+    df: Float64,          # rank of the auxiliary regressors
+    p_value: Float64,     # upper-tail χ²(df) p-value
+}
+```
+
+---
+
+## Exact Separation Output
+
+Returned by `ps.detect_separation`.
+
+```
+Struct {
+    separated: Boolean,          # null when there are no complete rows
+    infinite: List[Float64],     # ±inf for diverging coefficients, 0 otherwise (intercept first)
+    direction: List[Float64],    # separating direction, |β_j| ≤ 1
+}
+```
+
+---
+
+## Nested F Test Output
+
+Returned by `ps.nested_f_test` (R `anova(lm(reduced), lm(full))`).
+
+```
+Struct {
+    f_statistic: Float64,
+    df1: UInt32,                   # rank the full model adds
+    df2: UInt32,                   # residual df of the full model
+    p_value: Float64,
+    rss_reduced: Float64,
+    rss_full: Float64,
+    adj_r_squared_reduced: Float64,
+    adj_r_squared_full: Float64,
+    n_observations: UInt32,
+}
+```
+
+NaN / null fields when the models are not nested or a fit fails.
+
+---
+
+## ANOVA Table Output
+
+Returned by `ps.anova_table` (R `anova(lm)` / `car::Anova(type = 2)`).
+
+```
+Struct {
+    term: List[String],          # one entry per term
+    df: List[UInt32],            # rank the term adds (0: aliased)
+    sum_sq: List[Float64],
+    mean_sq: List[Float64],
+    f_statistic: List[Float64],  # NaN when df = 0
+    p_value: List[Float64],
+    residual_df: UInt32,
+    residual_sum_sq: Float64,
+    residual_mean_sq: Float64,
+    n_observations: UInt32,
+}
+```
+
+---
+
 ## Augment Output
 
 Returned by `ps.augment` and every `.augment(x, y, ...)` PyModel method (`OLS`, `WLS`,
@@ -496,8 +571,15 @@ Struct {
     leverage: Float64,        # hat-matrix diagonal (R's hatvalues)
     cooks_d: Float64,         # Cook's distance (R's cooks.distance)
     dffits: Float64,          # scaled change in fitted value when the row is dropped
+    loo_residual: Float64,    # (y - ŷ)/(1 - h), PRESS residual (ols/wls; NaN for GLMs)
+    loo_fitted: Float64,      # leave-one-out prediction ŷ₍ᵢ₎ (ols/wls; NaN for GLMs)
+    approx_loo_fitted: Float64,    # one-step approximate LOO mean (GLMs; NaN for ols/wls)
+    approx_loo_residual: Float64,  # y - approx_loo_fitted (GLMs; NaN for ols/wls)
 }
 ```
+
+The four leave-one-out fields were appended in the anofox-regression 0.12 update; the
+first seven fields and their order are unchanged.
 
 One row per input row (`returns_scalar=False`, like the `*_predict` expressions). Rows with a
 non-finite `y`/`x` (or, for `wls`/`model="wls"`, a non-finite/negative weight) come back all
