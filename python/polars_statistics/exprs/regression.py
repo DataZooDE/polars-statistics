@@ -6230,7 +6230,7 @@ def lm_dynamic(
     ic: str = "aicc",
     distribution: str = "normal",
     lowess_span: float = 0.3,
-    max_models: int = 64,
+    max_models: int = 4096,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
 ) -> pl.Expr:
@@ -6253,8 +6253,9 @@ def lm_dynamic(
         Error distribution family (same options as ALM).
     lowess_span : float, default 0.3
         LOWESS smoothing span (0.05 to 1.0). Set to 0.0 to disable smoothing.
-    max_models : int, default 64
-        Maximum number of candidate models to consider.
+    max_models : int, default 4096
+        Maximum number of candidate models. Every predictor subset is a
+        candidate (2^p models), so the default covers p <= 12.
     add_intercept : bool, default True
         Whether to include an intercept term.
 
@@ -6410,7 +6411,7 @@ def lm_dynamic_predict(
     ic: str = "aicc",
     distribution: str = "normal",
     lowess_span: float = 0.3,
-    max_models: int = 64,
+    max_models: int = 4096,
     add_intercept: bool = True,
     null_policy: str = "drop",
     name: str | None = None,

@@ -22,7 +22,7 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to include an intercept term.
 /// max_iter : int, default 100
 ///     Maximum number of IRLS iterations.
-/// tol : float, default 1e-6
+/// tol : float, default 1e-8
 ///     Convergence tolerance.
 /// compute_inference : bool, default True
 ///     Whether to compute statistical inference.
@@ -42,7 +42,7 @@ pub struct PyProbit {
 #[pymethods]
 impl PyProbit {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=100, tol=1e-6, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,

@@ -1,6 +1,5 @@
 //! PyO3 wrapper for the family-generic penalized GLM engine (`PenalizedGLM`).
 
-use faer::Mat;
 use numpy::{PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -11,8 +10,7 @@ use anofox_regression::solvers::penalized_glm::{
 };
 
 use crate::expressions::{
-    parse_penalized_glm_family, parse_vcov_type, penalized_glm_covariance_scale,
-    penalized_glm_family_names, prior_spec_from_parts,
+    parse_penalized_glm_family, parse_vcov_type, penalized_glm_family_names, prior_spec_from_parts,
 };
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -614,23 +612,21 @@ impl PyPenalizedGLM {
         }))
     }
 
-    /// Full parameter covariance, scaled so its diagonal square roots equal
-    /// the reported standard errors (like R's `vcov(glm)`); fitted order,
-    /// see `matrix_parameters`. `None` unless `compute_inference=True`.
+    /// Full parameter covariance; its diagonal square roots equal the
+    /// reported standard errors (like R's `vcov(glm)`). Since
+    /// anofox-regression 0.8 upstream already includes the dispersion φ for
+    /// Gamma, Tweedie and quasi-Poisson. Fitted order, see
+    /// `matrix_parameters`. `None` unless `compute_inference=True`.
     #[getter]
     fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
         let fitted = self
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
-        let scale = penalized_glm_covariance_scale(fitted);
         Ok(fitted
             .inference()
             .and_then(|inf| inf.vcov.as_ref())
-            .map(|v| {
-                let scaled = Mat::from_fn(v.nrows(), v.ncols(), |i, j| scale * v[(i, j)]);
-                (&scaled).into_numpy(py)
-            }))
+            .map(|v| v.into_numpy(py)))
     }
 
     /// The penalized observed information at the mode (upstream, unscaled);

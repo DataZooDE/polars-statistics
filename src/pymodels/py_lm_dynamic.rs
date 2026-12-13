@@ -41,7 +41,9 @@ fn parse_ic(s: &str) -> PyResult<InformationCriterion> {
 ///     LOWESS smoothing span (0.05 to 1.0). Use None to disable smoothing.
 ///     Default is 0.3.
 /// max_models : int, optional
-///     Maximum number of candidate models to consider (default 64).
+///     Maximum number of candidate models (default 4096, upstream's default).
+///     Every subset of the predictors is a candidate (2^p models), so the
+///     default covers p <= 12; larger p raises an error.
 /// with_intercept : bool, default True
 ///     Whether to include an intercept term.
 /// confidence_level : float, default 0.95
@@ -60,7 +62,7 @@ pub struct PyLmDynamic {
 #[pymethods]
 impl PyLmDynamic {
     #[new]
-    #[pyo3(signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(64), add_intercept=None, with_intercept=None, confidence_level=0.95))]
+    #[pyo3(signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(4096), add_intercept=None, with_intercept=None, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,

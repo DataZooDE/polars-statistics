@@ -11,7 +11,7 @@ model = LmDynamic(
     ic: str = "aicc",              # "aic", "aicc", "bic"
     distribution: str = "normal",  # Error distribution
     lowess_span: float = 0.3,      # Smoothing span (0.05-1.0), None to disable
-    max_models: int = 64,          # Max candidate models
+    max_models: int = 4096,        # Max candidate models (all 2^p subsets; p <= 12)
     with_intercept: bool = True,
 )
 

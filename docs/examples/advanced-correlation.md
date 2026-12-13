@@ -117,7 +117,7 @@ print(f"Semi-partial r: {sp['estimate']:.4f}, p={sp['p_value']:.3f}")
 Expected output:
 
 ```
-Semi-partial r: -0.0007, p=0.998
+Semi-partial r: -0.0013, p=0.996
 ```
 
 ### Partial Correlation

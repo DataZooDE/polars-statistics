@@ -2962,8 +2962,12 @@ fn augment_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
 
 /// Scatter the `n_valid`-length `Augment` fields back into `n_rows`-length
 /// per-field vectors (NaN for rows excluded from the fit) and build the
-/// output struct.
-fn augment_output(n_rows: usize, valid_indices: &[usize], a: &Augment) -> PolarsResult<Series> {
+/// output struct. `None` gives NaN in every field.
+fn augment_output(
+    n_rows: usize,
+    valid_indices: &[usize],
+    a: Option<&Augment>,
+) -> PolarsResult<Series> {
     let mut fitted = vec![f64::NAN; n_rows];
     let mut residual = vec![f64::NAN; n_rows];
     let mut std_residual = vec![f64::NAN; n_rows];
@@ -2972,6 +2976,7 @@ fn augment_output(n_rows: usize, valid_indices: &[usize], a: &Augment) -> Polars
     let mut cooks_d = vec![f64::NAN; n_rows];
     let mut dffits_v = vec![f64::NAN; n_rows];
     for (k, &i) in valid_indices.iter().enumerate() {
+        let Some(a) = a else { break };
         fitted[i] = a.fitted[k];
         residual[i] = a.residual[k];
         std_residual[i] = a.std_residual[k];
@@ -3009,20 +3014,7 @@ fn augment_output(n_rows: usize, valid_indices: &[usize], a: &Augment) -> Polars
 /// `n_rows` of NaN in every field — degenerate input (no valid rows, or no
 /// feature columns) stays aligned with the input, never an exception.
 fn augment_nan_output(n_rows: usize) -> PolarsResult<Series> {
-    augment_output(
-        n_rows,
-        &[],
-        &Augment {
-            fitted: Col::zeros(0),
-            residual: Col::zeros(0),
-            resid_type: ResidualType::Response,
-            std_residual: Col::zeros(0),
-            stud_residual: Col::zeros(0),
-            leverage: Col::zeros(0),
-            cooks_d: Col::zeros(0),
-            dffits: Col::zeros(0),
-        },
-    )
+    augment_output(n_rows, &[], None)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_augment`
@@ -3129,7 +3121,7 @@ pub fn augment_fit(inputs: &[Series], kwargs: &AugmentKwargs) -> PolarsResult<Se
                 None => augment(&fitted, &x, &y, weights.as_ref()),
             };
             match aug {
-                Ok(a) => augment_output(n_rows, &valid_indices, &a),
+                Ok(a) => augment_output(n_rows, &valid_indices, Some(&a)),
                 Err(_) => augment_nan_output(n_rows),
             }
         }};
@@ -6314,7 +6306,7 @@ pub fn lm_dynamic_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let ic_str = inputs[1].str()?.get(0).unwrap_or("aicc");
     let dist_str = inputs[2].str()?.get(0).unwrap_or("normal");
     let lowess_span = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.3);
-    let max_models = super::inputs::as_u32(&inputs[4])?.get(0).unwrap_or(64) as usize;
+    let max_models = super::inputs::as_u32(&inputs[4])?.get(0).unwrap_or(4096) as usize;
     let with_intercept = inputs[5].bool()?.get(0).unwrap_or(true);
 
     let (x, y) = match build_xy_data(inputs, 0, 6) {
@@ -6393,7 +6385,7 @@ pub fn lm_dynamic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> Polar
     let ic_str = inputs[1].str()?.get(0).unwrap_or("aicc");
     let dist_str = inputs[2].str()?.get(0).unwrap_or("normal");
     let lowess_span = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.3);
-    let max_models = super::inputs::as_u32(&inputs[4])?.get(0).unwrap_or(64) as usize;
+    let max_models = super::inputs::as_u32(&inputs[4])?.get(0).unwrap_or(4096) as usize;
     let with_intercept = inputs[5].bool()?.get(0).unwrap_or(true);
     let null_policy = inputs[6].str()?.get(0).unwrap_or("drop");
     let prefix = &kwargs.prefix;

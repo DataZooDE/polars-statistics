@@ -742,7 +742,7 @@ ps.alm(y, *x, distribution="normal", link=None, loss="likelihood", role_trim=Non
 ps.aft(time, event, *x, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9)
 
 # Dynamic / Demand
-ps.lm_dynamic(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, max_models=64, add_intercept=None, with_intercept=None)
+ps.lm_dynamic(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, max_models=4096, add_intercept=None, with_intercept=None)
 ps.aid(y, intermittent_threshold=0.3, detect_anomalies=True)
 ps.aid_anomalies(y, intermittent_threshold=0.3)
 ```
@@ -856,7 +856,7 @@ ps.aft_predict_cdf(time, event, *x, t, distribution="weibull", priors=None, add_
 # lower/upper are always NaN (no interval-prediction method upstream). Default output prefix is
 # the function name (e.g. "aft_predict_quantile"), not "aft".
 
-ps.lm_dynamic_predict(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, max_models=64, add_intercept=True, null_policy="drop", name=None)
+ps.lm_dynamic_predict(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, max_models=4096, add_intercept=True, null_policy="drop", name=None)
 # Note: lm_dynamic_predict lower/upper are NaN (no analytic intervals for time-varying mixture)
 ```
 

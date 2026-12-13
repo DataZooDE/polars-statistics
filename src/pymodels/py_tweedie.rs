@@ -35,7 +35,7 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to include an intercept term.
 /// max_iter : int, default 100
 ///     Maximum number of IRLS iterations.
-/// tol : float, default 1e-6
+/// tol : float, default 1e-8
 ///     Convergence tolerance.
 /// compute_inference : bool, default True
 ///     Whether to compute statistical inference.
@@ -66,7 +66,7 @@ fn check_confidence_level(confidence_level: f64) -> PyResult<()> {
 #[pymethods]
 impl PyTweedie {
     #[new]
-    #[pyo3(signature = (var_power=1.5, link_power=None, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-6, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (var_power=1.5, link_power=None, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -98,7 +98,7 @@ impl PyTweedie {
 
     /// Create a Gaussian (Normal) Tweedie model (var_power=0).
     #[staticmethod]
-    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-6, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn gaussian(
         with_intercept: bool,
@@ -124,7 +124,7 @@ impl PyTweedie {
 
     /// Create a Gamma Tweedie model (var_power=2).
     #[staticmethod]
-    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-6, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn gamma(
         with_intercept: bool,
@@ -150,7 +150,7 @@ impl PyTweedie {
 
     /// Create an Inverse Gaussian Tweedie model (var_power=3).
     #[staticmethod]
-    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-6, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (with_intercept=true, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn inverse_gaussian(
         with_intercept: bool,

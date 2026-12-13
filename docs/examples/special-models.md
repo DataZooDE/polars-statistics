@@ -67,10 +67,16 @@ print(f"  AIC: {model['aic']:.2f}, N: {model['n_observations']}")
 Expected output:
 
 ```
-ALM (student_t): Intercept=0.0000
-  Coefficients: [-4.6183, 7.6061]
-  AIC: 206.05, N: 40
+ALM (student_t): Intercept=4.2785
+  Coefficients: [-0.3247, 3.3145]
+  AIC: 203.68, N: 40
 ```
+
+In this toy data `x2` is exactly `x1 + 1` (the OLS fit above aliases `x2` for that
+reason), so only the combined slope `x1 + x2` (about 2.99) and the combined intercept
+are identified; how ALM splits them is arbitrary, which the large standard errors below
+reflect. Since 0.10.0 ALM fits reach `greybox::alm`'s optimum and report its standard
+errors.
 
 Compare with Laplace distribution (also robust):
 
@@ -108,13 +114,13 @@ print(coef_table)
 Expected output:
 
 ```
-┌───────────┬───────────┬───────────┬───────────┬─────────┐
-│ term      ┆ estimate  ┆ std_error ┆ statistic ┆ p_value │
-╞═══════════╪═══════════╪═══════════╪═══════════╪═════════╡
-│ intercept ┆ 0.0       ┆ NaN       ┆ NaN       ┆ NaN     │
-│ x1        ┆ -4.618    ┆ NaN       ┆ NaN       ┆ NaN     │
-│ x2        ┆ 7.606     ┆ NaN       ┆ NaN       ┆ NaN     │
-└───────────┴───────────┴───────────┴───────────┴─────────┘
+┌───────────┬───────────┬───────────┬───────────┬──────────┐
+│ term      ┆ estimate  ┆ std_error ┆ statistic ┆ p_value  │
+╞═══════════╪═══════════╪═══════════╪═══════════╪══════════╡
+│ intercept ┆ 4.278536  ┆ 3.840181  ┆ 1.11415   ┆ 0.272598 │
+│ x1        ┆ -0.324666 ┆ 3.838244  ┆ -0.084587 ┆ 0.933058 │
+│ x2        ┆ 3.314523  ┆ 3.838232  ┆ 0.863555  ┆ 0.39355  │
+└───────────┴───────────┴───────────┴───────────┴──────────┘
 ```
 
 ### Predictions
@@ -136,11 +142,11 @@ Expected output:
 ┌──────┬────────────────┐
 │ y    ┆ alm_prediction │
 ╞══════╪════════════════╡
-│ 10.2 ┆ 10.594         │
-│ 12.1 ┆ 12.088         │
-│ 11.5 ┆ 11.192         │
-│ 13.8 ┆ 13.582         │
-│ 50.0 ┆ 12.984         │
+│ 10.2 ┆ 10.583         │
+│ 12.1 ┆ 12.078         │
+│ 11.5 ┆ 11.181         │
+│ 13.8 ┆ 13.573         │
+│ 50.0 ┆ 12.975         │
 └──────┴────────────────┘
 ```
 
@@ -164,9 +170,9 @@ print(f"  AIC: {fm['aic']:.2f}")
 Expected output:
 
 ```
-ALM formula (student_t): Intercept=0.0000
-  Coefficients: [-4.6183, 7.6061]
-  AIC: 206.05
+ALM formula (student_t): Intercept=4.2785
+  Coefficients: [-0.3247, 3.3145]
+  AIC: 203.68
 ```
 
 ![ALM vs OLS comparison](../assets/images/spec_alm_comparison.png)

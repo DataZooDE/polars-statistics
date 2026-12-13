@@ -1393,7 +1393,7 @@ ps.lm_dynamic(
     ic: str = "aicc",              # "aic", "aicc", "bic"
     distribution: str = "normal",  # "normal", "laplace", "student_t", etc.
     lowess_span: float = 0.3,      # LOWESS smoothing span (0.05-1.0)
-    max_models: int = 64,          # Max candidate models
+    max_models: int = 4096,        # Max candidate models (all 2^p subsets; p <= 12)
     with_intercept: bool = True,
 ) -> pl.Expr
 ```
@@ -1712,7 +1712,7 @@ model = LmDynamic(
     ic="aicc",                # "aic", "aicc", "bic"
     distribution="normal",   # Error distribution
     lowess_span=0.3,         # Smoothing span (0.05-1.0), None to disable
-    max_models=64,           # Max candidate models
+    max_models=4096,         # Max candidate models
     with_intercept=True,
 )
 

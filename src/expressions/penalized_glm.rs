@@ -25,7 +25,7 @@ use serde::Deserialize;
 
 use anofox_regression::core::{BinomialLink, PoissonLink};
 use anofox_regression::solvers::penalized_glm::{
-    FittedPenalizedGlm, PenalizedGlmFamily, PenalizedGlmRegressor, PriorSpec, VcovType,
+    PenalizedGlmFamily, PenalizedGlmRegressor, PriorSpec, VcovType,
 };
 
 use crate::expressions::regression::{
@@ -334,18 +334,6 @@ pub fn penalized_glm_family_names(family: &PenalizedGlmFamily) -> (&'static str,
         PenalizedGlmFamily::NegativeBinomial { .. } => ("negative_binomial", "log"),
         PenalizedGlmFamily::Gamma => ("gamma", "log"),
         PenalizedGlmFamily::Tweedie { .. } => ("tweedie", "log"),
-    }
-}
-
-/// Scale applied to upstream's unscaled `vcov()` so its diagonal square roots
-/// equal the reported standard errors (GOTCHA, CONTEXT retarget): `1.0` for
-/// Negative Binomial (whose `dispersion()` is `theta`, not a covariance
-/// scale), else `fitted.dispersion()`. Used only by the `PenalizedGLM` PyO3
-/// class's `vcov` getter.
-pub fn penalized_glm_covariance_scale(fitted: &FittedPenalizedGlm) -> f64 {
-    match fitted.family() {
-        PenalizedGlmFamily::NegativeBinomial { .. } => 1.0,
-        _ => fitted.dispersion(),
     }
 }
 

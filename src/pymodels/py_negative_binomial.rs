@@ -25,7 +25,7 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to include an intercept term.
 /// max_iter : int, default 100
 ///     Maximum number of IRLS iterations.
-/// tol : float, default 1e-6
+/// tol : float, default 1e-8
 ///     Convergence tolerance.
 /// estimate_dispersion : bool, default False
 ///     Whether to scale the coefficient covariance by the Pearson chi2/df
@@ -53,7 +53,7 @@ pub struct PyNegativeBinomial {
 #[pymethods]
 impl PyNegativeBinomial {
     #[new]
-    #[pyo3(signature = (theta=None, estimate_theta=true, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-6, lambda_=0.0, estimate_dispersion=false, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (theta=None, estimate_theta=true, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, estimate_dispersion=false, compute_inference=true, confidence_level=0.95))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
