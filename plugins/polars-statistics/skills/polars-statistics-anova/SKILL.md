@@ -225,9 +225,10 @@ ps.qtukey(p, nmeans, df, nranges=1, lower_tail=True)
 
 **`tukey_hsd`/`pairwise_t_test`/`dunn_test` return** `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]` —
 one row per group pair (`k(k-1)/2` rows for `k` groups), ordered like R's `TukeyHSD`
-(B-A, C-A, C-B, ...). `pairwise_t_test`'s `ci_lower`/`ci_upper` and `dunn_test`'s
-`df`/`ci_lower`/`ci_upper` are `NaN` (R's `pairwise.t.test`/`dunn.test` compute none of
-those). `p_adjust`/`ptukey`/`qtukey` return a bare `Float64` (`returns_scalar=False`, no
+(B-A, C-A, C-B, ...). `dunn_test`'s `df`/`ci_lower`/`ci_upper` are `NaN` (`dunn.test`
+computes none of those). Since 0.10.0 `pairwise_t_test`'s `ci_lower`/`ci_upper` are real
+intervals (R `emmeans` pooled / `t.test` Welch; Bonferroni-adjusted unless
+`p_adjust_method="none"`; one-sided alternatives give an infinite bound). `p_adjust`/`ptukey`/`qtukey` return a bare `Float64` (`returns_scalar=False`, no
 Struct wrapper), same length as the input.
 
 **R equivalents:** `TukeyHSD(aov(values ~ factor(groups)), conf.level = conf_level)`;

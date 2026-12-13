@@ -329,9 +329,11 @@ def pairwise_t_test(
     pl.Expr
         Expression returning
         ``List[Struct{group1, group2, n1, n2, estimate, statistic, df,
-        p_value, p_adj, ci_lower, ci_upper}]`` (``ci_lower``/``ci_upper``
-        are NaN: R computes no confidence intervals for
-        ``pairwise.t.test``). Use ``.explode("col").struct.unnest()``.
+        p_value, p_adj, ci_lower, ci_upper}]``. ``ci_lower``/``ci_upper`` is
+        the 95% interval for ``group2 - group1`` (pooled: R ``emmeans``;
+        Welch: ``t.test``), per-comparison for ``p_adjust="none"`` and
+        Bonferroni-adjusted otherwise; one-sided alternatives give an
+        infinite bound. Use ``.explode("col").struct.unnest()``.
 
     Notes
     -----

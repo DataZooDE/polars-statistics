@@ -64,7 +64,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 anofox-regression = "=0.5.22"
 
 # Statistics
-anofox-statistics = "=0.4.7"
+anofox-statistics = "=0.10.1"
 
 [profile.release]
 codegen-units = 1

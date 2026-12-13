@@ -112,7 +112,9 @@ ps.pairwise_t_test(
   `"less"`, or `"greater"`, for `group2 - group1`.
 
 **Returns:** `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]`
-(`ci_lower`/`ci_upper` are `NaN` — R's `pairwise.t.test` computes no confidence intervals). See
+(`ci_lower`/`ci_upper` is the interval for `group2 - group1` — R `emmeans` when pooled,
+`t.test` otherwise — per-comparison for `p_adjust_method="none"` and Bonferroni-adjusted
+otherwise; one-sided alternatives give an infinite bound. Before 0.10.0 these were `NaN`). See
 [Pairwise Comparison Output](../outputs.md#pairwise-comparison-output).
 
 **R equivalent:** `pairwise.t.test(values, groups, p.adjust.method = p_adjust_method, pool.sd = pooled_sd, alternative = alternative)`.

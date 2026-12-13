@@ -117,7 +117,20 @@ ps.spa_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32}`
+
+- `statistic`: Hansen's studentized statistic `max_k(max(√n · d̄_k / ω̂_k, 0))`
+- `p_value_consistent`: Hansen's consistent p-value (SPA_c), the one to report
+- `p_value_upper`: the conservative upper bound (SPA_u, ≥ `p_value_consistent`)
+- `best_model_idx`: index of the model with the largest mean loss improvement
+
+Invalid inputs (`n_bootstrap=0`, fewer than 2 observations, non-positive `block_length`)
+give NaN.
+
+!!! note "Changed in 0.10.0"
+    The statistic is now studentized (previously about √n larger), and the
+    consistent and upper p-values were swapped in earlier releases. Validated against a
+    base-R implementation of Hansen (2005).
 
 **Null hypothesis:** No model outperforms the benchmark (max expected loss difference ≤ 0).
 
@@ -143,22 +156,27 @@ Returns a set of models that contains the best model(s) with a given confidence 
 ps.model_confidence_set(
     *model_losses: Union[pl.Expr, str],
     alpha: float = 0.1,
-    statistic: str = "range",  # "range" or "semi-quadratic"
+    statistic: str = "range",  # "range" (T_R) or "max" (T_max)
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{included: List[Boolean], p_values: List[Float64]}`
+**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64}`
 
 **Interpretation:**
-- `included[i] = True`: Model i is in the confidence set (cannot be rejected as best)
-- `p_values[i]`: p-value at which model i would be eliminated
+- `included_models`: indices of the models in the confidence set (none rejected as worse than the best)
+- `mcs_p_value`: the MCS p-value of the elimination step that stopped the procedure
+
+!!! note "Changed in 0.10.0"
+    Follows Hansen, Lunde & Nason (2011) as R `MCS::MCSprocedure`: one set of bootstrap
+    indices for all steps, running-maximum MCS p-values, no `(c+1)/(B+1)` correction.
+    Results can differ from earlier releases.
 
 **Parameters:**
 - `alpha=0.1`: Significance level for model elimination
-- `statistic="range"`: Test statistic; "range" is more powerful, "semi-quadratic" more robust
+- `statistic="range"`: elimination statistic, `"range"` (T_R) or `"max"` (T_max)
 
 **When to use:**
 - Identifying all models that are statistically indistinguishable from the best
@@ -185,7 +203,7 @@ ps.mspe_adjusted(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value_consistent: Float64, p_value_upper: Float64, best_model_idx: UInt32}` (same fields and 0.10.0 changes as [`spa_test`](#spa_test))
 
 **When to use:**
 - Multiple nested model comparisons

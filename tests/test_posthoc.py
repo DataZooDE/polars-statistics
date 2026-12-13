@@ -7,7 +7,9 @@ Validated against R 4.6.1's `ptukey`/`qtukey`, `TukeyHSD(aov(...))`,
 (`~/projects/rust/anofox-statistics-rs`). The fixtures
 (`tests/fixtures/{ptukey,qtukey,posthoc_data,posthoc_reference}.csv`) are
 byte-identical copies of upstream `R/data/*.csv` from tag `v0.4.7` (commit
-`7175dc4`) — those files are not shipped on crates.io, so they are copied
+`7175dc4`), except `posthoc_reference.csv`, which is the tag `v0.10.1` copy:
+since anofox-statistics 0.4.10 `pairwise_t_test` returns real confidence
+intervals (emmeans / `t.test`) instead of NaN. Those files are not shipped on crates.io, so they are copied
 directly from the git tag (same precedent as 16.1 Plan 09's
 `wilcox_ci_reference.csv`). `tests/test_p_adjust.py` covers the `p_adjust`
 fixture and tests separately.
@@ -35,7 +37,7 @@ POSTHOC_DATA_PATH = FIXTURES / "posthoc_data.csv"
 POSTHOC_DATA_SHA256 = "f821db9354be652a5b7c13455ccd0cd89d172aab731bc48395f0c48130b5fbff"
 
 POSTHOC_REFERENCE_PATH = FIXTURES / "posthoc_reference.csv"
-POSTHOC_REFERENCE_SHA256 = "39f12d7d61d1489ebb4fe63f43182ab97315da5ccc3626455bc06e9447a7cdec"
+POSTHOC_REFERENCE_SHA256 = "54614e5a554fa5e0ffa2bed3dc4bd4147b0af7cbde4794264549aed71b17a4da"
 
 
 def _close(a, b, tol: float) -> bool:
@@ -46,6 +48,8 @@ def _close(a, b, tol: float) -> bool:
         return True
     if math.isnan(a) or math.isnan(b):
         return False
+    if math.isinf(a) or math.isinf(b):
+        return a == b
     return abs(a - b) <= tol * (1 + abs(b))
 
 
@@ -292,8 +296,11 @@ def test_pairwise_matches_r(key):
             assert _close(row["df"], float(ref["df"]), 1e-9), key
             assert _close(row["p_value"], float(ref["p_value"]), 1e-9), key
             assert _close(row["p_adj"], float(ref["p_adj"]), 1e-9), key
-            assert math.isnan(row["ci_lower"]), key
-            assert math.isnan(row["ci_upper"]), key
+            # anofox-statistics 0.4.10+: real intervals (emmeans pooled /
+            # t.test Welch; per-comparison for "none", Bonferroni otherwise),
+            # one-sided alternatives carry an infinite bound.
+            assert _close(row["ci_lower"], float(ref["conf_low"]), 1e-9), key
+            assert _close(row["ci_upper"], float(ref["conf_high"]), 1e-9), key
         elif test == "tukey":
             assert _close(row["estimate"], float(ref["estimate"]), 1e-9), key
             assert _close(row["df"], float(ref["df"]), 1e-9), key
