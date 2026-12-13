@@ -4100,3 +4100,199 @@ fn regression_surface_fits() {
         ]
     );
 }
+
+// =============================================================================
+// v0.10.0 statistics surface (anofox-statistics 0.10.1)
+// =============================================================================
+
+/// The upstream doc-example samples of the two-sample distribution tests
+/// (`ks_test_2sample`, `ad_test_ksamp`, `cvm_test_2sample`, `epps_singleton_test`).
+fn sin_samples() -> (Vec<f64>, Vec<f64>) {
+    let x: Vec<f64> = (0..50).map(|i| 2.0 * (0.37 * i as f64).sin()).collect();
+    let y: Vec<f64> = (0..40)
+        .map(|i| 2.0 * (0.53 * i as f64).sin() + 0.5)
+        .collect();
+    (x, y)
+}
+
+fn scalar_bool_null(name: &str) -> Series {
+    Series::new(name.into(), &[None::<bool>])
+}
+
+fn scalar_u32_null(name: &str) -> Series {
+    Series::new(name.into(), &[None::<u32>])
+}
+
+fn list_f64(s: &Series, field: &str) -> Vec<f64> {
+    s.struct_()
+        .unwrap()
+        .field_by_name(field)
+        .unwrap()
+        .list()
+        .unwrap()
+        .get_as_series(0)
+        .unwrap()
+        .f64()
+        .unwrap()
+        .into_no_null_iter()
+        .collect()
+}
+
+#[test]
+fn stats_surface_v010_fits() {
+    let (x, y) = sin_samples();
+
+    // Two-sample / k-sample distribution tests: upstream doc values (R ks.test,
+    // kSamples::ad.test, goftest::pCvM, scipy epps_singleton_2samp).
+    {
+        let out = ks_test_2sample_fit(&[
+            series_f64("x", &x),
+            series_f64("y", &y),
+            scalar_str("alternative", "two-sided"),
+            scalar_bool_null("exact"),
+        ])
+        .expect("ks_test_2sample_fit failed");
+        assert!((struct_f64_field(&out, "statistic") - 0.275).abs() < 1e-12);
+        assert!((struct_f64_field(&out, "p_value") - 0.0574636491581).abs() < 1e-9);
+    }
+    {
+        let out = ad_test_ksamp_fit(&[
+            scalar_bool("midrank", true),
+            series_f64("x", &x),
+            series_f64("y", &y),
+        ])
+        .expect("ad_test_ksamp_fit failed");
+        assert!((struct_f64_field(&out, "statistic") - 3.61044012836).abs() < 1e-9);
+        assert!((struct_f64_field(&out, "p_value") - 0.011626).abs() < 1e-6);
+    }
+    {
+        let out = cvm_test_2sample_fit(&[
+            series_f64("x", &x),
+            series_f64("y", &y),
+            scalar_str("method", "auto"),
+        ])
+        .expect("cvm_test_2sample_fit failed");
+        assert!((struct_f64_field(&out, "statistic") - 0.4722592592593).abs() < 1e-9);
+        assert!((struct_f64_field(&out, "p_value") - 0.0468933196396).abs() < 1e-9);
+    }
+    {
+        let out = epps_singleton_test_fit(&[series_f64("x", &x), series_f64("y", &y)])
+            .expect("epps_singleton_test_fit failed (no t)");
+        assert!((struct_f64_field(&out, "statistic") - 19.25205304182).abs() < 1e-9);
+        assert!((struct_f64_field(&out, "p_value") - 0.00070119804217).abs() < 1e-12);
+    }
+
+    // ttest_1samp_fit: x, alternative, mu, conf_level
+    {
+        let out = ttest_1samp_fit(&[
+            series_f64("x", &[5.1, 4.9, 6.2, 5.8, 6.0, 5.5]),
+            scalar_str("alternative", "two-sided"),
+            scalar_f64("mu", 5.0),
+            scalar_f64("conf_level", 0.95),
+        ])
+        .expect("ttest_1samp_fit failed");
+        assert!((struct_f64_field(&out, "estimate") - 5.583333333333333).abs() < 1e-12);
+        assert_eq!(struct_f64_field(&out, "df"), 5.0);
+        assert!(struct_f64_field(&out, "ci_lower") < struct_f64_field(&out, "ci_upper"));
+    }
+
+    // Time series: acf / pacf (max_lag null = R default), ljung_box / box_pierce, DW.
+    let ts: Vec<f64> = (0..40)
+        .map(|i| (0.7 * i as f64).sin() + 0.01 * i as f64)
+        .collect();
+    {
+        let out = acf_fit(&[series_f64("x", &ts), scalar_u32_null("max_lag")]).unwrap();
+        let v = list_f64(&out, "values");
+        assert_eq!(v.len(), 17, "R default lag.max = floor(10 log10(40)) = 16");
+        assert_eq!(v[0], 1.0);
+        let out = pacf_fit(&[series_f64("x", &ts), scalar_u32("max_lag", 5)]).unwrap();
+        assert_eq!(list_f64(&out, "values").len(), 5);
+    }
+    for f in [ljung_box_fit, box_pierce_fit] {
+        let out = f(&[
+            series_f64("x", &ts),
+            scalar_u32("lag", 5),
+            scalar_u32("fitdf", 1),
+        ])
+        .unwrap();
+        assert_eq!(struct_f64_field(&out, "df"), 4.0);
+        assert!(struct_f64_field(&out, "p_value").is_finite());
+    }
+    {
+        let t: Vec<f64> = (0..40).map(|i| i as f64).collect();
+        let out = durbin_watson_test_fit(&[
+            series_f64("resid", &ts),
+            scalar_str("alternative", "greater"),
+            scalar_bool_null("exact"),
+            scalar_bool("with_intercept", true),
+            series_f64("t", &t),
+        ])
+        .expect("durbin_watson_test_fit failed");
+        let p = struct_f64_field(&out, "p_value");
+        assert!((0.0..=1.0).contains(&p));
+    }
+
+    // p_adjust_fit with trailing n (R: p.adjust(c(0.01, 0.02), "bonferroni", n = 10)).
+    {
+        let out = p_adjust_fit(&[
+            series_f64("p", &[0.01, 0.02]),
+            scalar_str("method", "bonferroni"),
+            scalar_u32("n", 10),
+        ])
+        .unwrap();
+        let v: Vec<f64> = out.f64().unwrap().into_no_null_iter().collect();
+        assert!((v[0] - 0.1).abs() < 1e-12 && (v[1] - 0.2).abs() < 1e-12);
+        assert!(p_adjust_fit(&[
+            series_f64("p", &[0.01, 0.02, 0.03]),
+            scalar_str("method", "holm"),
+            scalar_u32("n", 2),
+        ])
+        .is_err());
+    }
+
+    // Bootstrap: explicit method == legacy block_length mapping (circular, l = 3).
+    {
+        let legacy = bootstrap_mean_ci_fit(&[
+            series_f64("x", &ts),
+            scalar_u32("n_bootstrap", 200),
+            scalar_f64("conf_level", 0.9),
+            scalar_u32("block_length", 3),
+            scalar_u64("seed", 5),
+        ])
+        .unwrap();
+        let explicit = bootstrap_mean_ci_fit(&[
+            series_f64("x", &ts),
+            scalar_u32("n_bootstrap", 200),
+            scalar_f64("conf_level", 0.9),
+            scalar_u32("block_length", 0),
+            scalar_u64("seed", 5),
+            scalar_str("method", "circular"),
+            scalar_f64("block_length", 3.0),
+        ])
+        .unwrap();
+        assert_eq!(
+            struct_f64_field(&legacy, "ci_lower"),
+            struct_f64_field(&explicit, "ci_lower")
+        );
+        assert_eq!(
+            struct_f64_field(&legacy, "se"),
+            struct_f64_field(&explicit, "se")
+        );
+    }
+
+    // MCS with the moving-block bootstrap: new trailing fields are populated.
+    {
+        let out = model_confidence_set_with_method_fit(&[
+            scalar_f64("alpha", 0.1),
+            scalar_str("stat", "max"),
+            scalar_u32("n_bootstrap", 199),
+            scalar_f64("block_length", 2.0),
+            scalar_u64("seed", 3),
+            scalar_str("method", "moving_block"),
+            series_f64("m1", &x[..40]),
+            series_f64("m2", &y),
+        ])
+        .expect("model_confidence_set_with_method_fit failed");
+        assert_eq!(list_f64(&out, "mcs_p_values").len(), 2);
+    }
+}

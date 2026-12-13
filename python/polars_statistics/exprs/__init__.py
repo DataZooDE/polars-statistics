@@ -44,8 +44,12 @@ from polars_statistics.exprs.modern import (
     mmd_test,
 )
 from polars_statistics.exprs.nonparametric import (
+    ad_test_ksamp,
     brunner_munzel,
+    cvm_test_2sample,
+    epps_singleton_test,
     kruskal_wallis,
+    ks_test_2sample,
     mann_whitney_u,
     matched_pairs_rank_biserial,
     rank_biserial,
@@ -58,6 +62,7 @@ from polars_statistics.exprs.parametric import (
     cohens_d_one_sample,
     one_way_anova,
     repeated_measures_anova,
+    ttest_1samp,
     ttest_ind,
     ttest_paired,
     two_way_anova,
@@ -230,6 +235,13 @@ from polars_statistics.exprs.resampling import (
 )
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
+)
+from polars_statistics.exprs.timeseries import (
+    acf,
+    box_pierce,
+    durbin_watson_test,
+    ljung_box,
+    pacf,
 )
 from polars_statistics.exprs.tost import (
     tost_bootstrap,
@@ -476,4 +488,14 @@ __all__ = [
     "quantile_predict",
     "isotonic_predict",
     "lm_dynamic_predict",
+    "ttest_1samp",
+    "ks_test_2sample",
+    "ad_test_ksamp",
+    "cvm_test_2sample",
+    "epps_singleton_test",
+    "acf",
+    "pacf",
+    "ljung_box",
+    "box_pierce",
+    "durbin_watson_test",
 ]

@@ -611,3 +611,79 @@ def cohens_d_one_sample(
         ],
         returns_scalar=True,
     )
+
+
+def ttest_1samp(
+    x: pl.Expr | str,
+    mu: float = 0.0,
+    alternative: Literal["two-sided", "less", "greater"] = "two-sided",
+    conf_level: float = 0.95,
+) -> pl.Expr:
+    """
+    Perform a one-sample t-test, with confidence interval and Cohen's d.
+
+    Tests whether the mean of ``x`` equals ``mu``, matching R's
+    ``t.test(x, mu = mu, alternative = alternative, conf.level = conf_level)``.
+    Works with ``group_by`` and ``over``.
+
+    Parameters
+    ----------
+    x : pl.Expr or str
+        Sample expression or column name.
+    mu : float, default 0.0
+        The hypothesized mean under the null hypothesis.
+    alternative : {"two-sided", "less", "greater"}, default "two-sided"
+        Alternative hypothesis direction (``mean(x) - mu``).
+    conf_level : float, default 0.95
+        Confidence level of the interval for the mean, in (0, 1).
+
+    Returns
+    -------
+    pl.Expr
+        Expression returning struct{statistic: f64, df: f64, p_value: f64,
+        estimate: f64, ci_lower: f64, ci_upper: f64, cohens_d: f64}.
+        ``estimate`` is the sample mean, ``ci_lower``/``ci_upper`` the
+        interval for the mean (one-sided alternatives give an infinite bound),
+        and ``cohens_d`` is ``(mean(x) - mu) / sd(x)`` (as
+        :func:`cohens_d_one_sample`).
+
+    Notes
+    -----
+    Non-finite values are dropped first. Fewer than 2 finite observations
+    give an all-NaN struct (never an exception).
+
+    Raises
+    ------
+    ValueError
+        If ``conf_level`` is not in (0, 1).
+
+    Examples
+    --------
+    >>> import polars as pl
+    >>> import polars_statistics as ps
+    >>>
+    >>> df = pl.DataFrame({
+    ...     "g": ["a"] * 5 + ["b"] * 5,
+    ...     "x": [5.1, 4.9, 6.2, 5.8, 6.0, 4.1, 3.9, 4.6, 4.4, 4.2],
+    ... })
+    >>> df.select(ps.ttest_1samp("x", mu=5.0).alias("t")).unnest("t")
+    >>> df.group_by("g").agg(ps.ttest_1samp("x", mu=5.0, alternative="greater").alias("t"))
+    """
+    if not 0.0 < conf_level < 1.0:
+        raise ValueError(f"conf_level must be in (0, 1), got {conf_level!r}")
+    if isinstance(x, str):
+        x = pl.col(x)
+    x = x.cast(pl.Float64)
+    x_clean = x.filter(x.is_finite())
+
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_ttest_1samp",
+        args=[
+            x_clean,
+            pl.lit(alternative, dtype=pl.String),
+            pl.lit(mu, dtype=pl.Float64),
+            pl.lit(conf_level, dtype=pl.Float64),
+        ],
+        returns_scalar=True,
+    )

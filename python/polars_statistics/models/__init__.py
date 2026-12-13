@@ -17,6 +17,7 @@ from polars_statistics._polars_statistics import (
     # GLM models
     Logistic,
     LogisticRegression,
+    MovingBlockBootstrap,
     NegativeBinomial,
     PenalizedGLM,
     Poisson,
@@ -52,4 +53,5 @@ __all__ = [
     # Bootstrap
     "StationaryBootstrap",
     "CircularBlockBootstrap",
+    "MovingBlockBootstrap",
 ]

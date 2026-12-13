@@ -445,6 +445,149 @@ Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci
 
 ---
 
+## One-Sample t-Test Output
+
+Returned by `ttest_1samp`. See [Parametric Tests](tests/parametric.md#ttest_1samp).
+
+```
+Struct {
+    statistic: Float64,
+    df: Float64,
+    p_value: Float64,
+    estimate: Float64,   # sample mean
+    ci_lower: Float64,   # -inf for alternative="less"
+    ci_upper: Float64,   # +inf for alternative="greater"
+    cohens_d: Float64,   # (mean(x) - mu) / sd(x)
+}
+```
+
+Fewer than 2 finite observations give an all-NaN struct.
+
+---
+
+## Two-Sample Distribution Test Output
+
+Returned by `ks_test_2sample` and `cvm_test_2sample`. See
+[Non-Parametric Tests](tests/nonparametric.md#two-sample-and-k-sample-distribution-tests).
+
+```
+Struct {
+    statistic: Float64,
+    p_value: Float64,
+    exact: Boolean,      # whether the exact (vs asymptotic) p-value was computed
+}
+```
+
+Invalid input (an empty sample) gives NaN statistic / p-value and a null `exact`.
+
+---
+
+## Anderson-Darling k-Sample Output
+
+Returned by `ad_test_ksamp`.
+
+```
+Struct {
+    ad: Float64,         # kSamples' AD criterion
+    statistic: Float64,  # standardized T.AD = (AD - (k - 1)) / sigma_N
+    p_value: Float64,    # kSamples' asymptotic p-value
+}
+```
+
+---
+
+## Epps-Singleton Output
+
+Returned by `epps_singleton_test`.
+
+```
+Struct {
+    statistic: Float64,
+    p_value: Float64,
+    df: UInt32,          # rank of the covariance matrix, <= 2 * len(t); null on error
+}
+```
+
+---
+
+## ACF Output
+
+Returned by `acf` and `pacf`. See [Time-Series Diagnostics](tests/timeseries.md).
+
+```
+Struct {
+    lags: List[UInt32],      # 0..=max_lag (acf) or 1..=max_lag (pacf)
+    values: List[Float64],   # (partial) autocorrelation per lag
+    conf_bound: Float64,     # qnorm(0.975) / sqrt(n)
+    n: UInt32,               # series length; null on error
+}
+```
+
+Invalid input (fewer than 2 observations, `max_lag >= n`) gives empty lists. Use
+`.explode("lags", "values")` after unnesting for one row per lag.
+
+---
+
+## Portmanteau Test Output
+
+Returned by `ljung_box` and `box_pierce`.
+
+```
+Struct {
+    statistic: Float64,
+    df: Float64,         # lag - fitdf
+    p_value: Float64,
+}
+```
+
+---
+
+## SPA Output
+
+Returned by `spa_test` and `mspe_adjusted`. See [Forecast Comparison](tests/forecast.md#spa_test).
+
+```
+Struct {
+    statistic: Float64,
+    p_value_consistent: Float64,   # Hansen's SPA_c
+    p_value_upper: Float64,        # SPA_u (White's Reality Check)
+    best_model_idx: UInt32,
+    p_value_lower: Float64,        # SPA_l, appended in 0.10.0
+}
+```
+
+---
+
+## MCS Output
+
+Returned by `model_confidence_set`. See
+[Forecast Comparison](tests/forecast.md#model_confidence_set).
+
+```
+Struct {
+    included_models: List[UInt32],    # ascending model indices in the MCS
+    mcs_p_value: Float64,             # MCS p-value at which elimination stopped
+    mcs_p_values: List[Float64],      # per model (by position), appended in 0.10.0
+    elimination_order: List[UInt32],  # worst first, best last, appended in 0.10.0
+}
+```
+
+---
+
+## MMD Output
+
+Returned by `mmd_test`. See [Forecast Comparison](tests/forecast.md#mmd_test).
+
+```
+Struct {
+    statistic: Float64,  # unbiased MMD^2
+    p_value: Float64,
+    bandwidth: Float64,  # Gaussian kernel bandwidth used, appended in 0.10.0
+}
+```
+
+---
+
 ## Pairwise Comparison Output
 
 Returned by `tukey_hsd`, `pairwise_t_test`, `dunn_test`. See
@@ -710,7 +853,7 @@ Fewer than 3 finite values, a non-finite input, or constant data yield NaN
 
 ## Bootstrap CI Output
 
-Returned by `bootstrap_mean_ci` and `bootstrap_ci`. See
+Returned by `bootstrap_mean_ci` and `bootstrap_ci` (any `method`). See
 [Effect Sizes & Bootstrap CIs](tests/effect-sizes.md).
 
 ```

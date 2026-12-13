@@ -248,11 +248,13 @@ def test_spa_matches_r_hansen_2005(fn, case, ref, seed):
         .row(0, named=True)
     )
     assert _close(got["statistic"], SPA[(ref, "statistic")][0], 1e-10)
-    _p_lower, p_consistent, p_upper = SPA[(ref, "p")]
+    p_lower, p_consistent, p_upper = SPA[(ref, "p")]
     # Before anofox-statistics 0.8.0 these two columns were swapped.
     assert abs(got["p_value_consistent"] - p_consistent) < _MC_TOL
     assert abs(got["p_value_upper"] - p_upper) < _MC_TOL
-    assert got["p_value_consistent"] <= got["p_value_upper"]
+    # p_value_lower (Hansen's liberal SPA_l) is exposed since 0.10.0.
+    assert abs(got["p_value_lower"] - p_lower) < _MC_TOL
+    assert got["p_value_lower"] <= got["p_value_consistent"] <= got["p_value_upper"]
 
 
 # ---------------------------------------------------------------------------

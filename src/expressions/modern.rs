@@ -4,11 +4,14 @@ use polars::prelude::*;
 #[cfg(feature = "python")]
 use pyo3_polars::derive::polars_expr;
 
-use anofox_statistics::{energy_distance_test, energy_distance_test_1d, mmd_test_1d};
+use anofox_statistics::{
+    energy_distance_test, energy_distance_test_1d, median_heuristic_bandwidth_1d, mmd_test,
+    mmd_test_1d, Kernel,
+};
 
-use crate::expressions::output_types::generic_stats_output;
 #[cfg(feature = "python")]
 use crate::expressions::output_types::stats_output_dtype;
+use crate::expressions::output_types::{f64_struct_output, generic_stats_output};
 
 /// Public Rust-callable variant. Same input contract as the `pl_energy_distance` expression shim.
 pub fn energy_distance_fit(inputs: &[Series]) -> PolarsResult<Series> {
@@ -33,26 +36,74 @@ fn pl_energy_distance(inputs: &[Series]) -> PolarsResult<Series> {
     energy_distance_fit(inputs)
 }
 
+/// Output dtype of `mmd_test`: struct{statistic: f64, p_value: f64, bandwidth: f64}.
+/// `bandwidth` (the Gaussian kernel bandwidth actually used) was appended in 0.10.0.
+#[cfg(feature = "python")]
+fn mmd_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("bandwidth".into(), DataType::Float64),
+    ];
+    Ok(Field::new("mmd_test".into(), DataType::Struct(fields)))
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_mmd_test` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64). `inputs[2]`: n_permutations (u32,
+/// default 999). `inputs[3]`: seed (u64, nullable). Optional trailing `inputs[4]`:
+/// bandwidth (f64, nullable) of the Gaussian kernel `exp(-d^2 / (2 bandwidth^2))`;
+/// absent or null selects the median heuristic (upstream
+/// `Kernel::GaussianMedianHeuristic`: median absolute pairwise difference of the
+/// pooled sample, floored at 0.01), which is the previous behaviour.
 pub fn mmd_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
     let y = super::inputs::as_f64(&inputs[1])?;
     let n_perm = super::inputs::as_u32(&inputs[2])?.get(0).unwrap_or(999) as usize;
     let seed = inputs[3].u64()?.get(0);
+    let bandwidth = match inputs.get(4) {
+        Some(s) => super::inputs::as_f64(s)?.get(0),
+        None => None,
+    };
 
     let x_vec: Vec<f64> = x.into_no_null_iter().collect();
     let y_vec: Vec<f64> = y.into_no_null_iter().collect();
 
-    match mmd_test_1d(&x_vec, &y_vec, n_perm, seed) {
-        Ok(result) => generic_stats_output(result.statistic, result.p_value, "mmd_test"),
-        Err(_) => generic_stats_output(f64::NAN, f64::NAN, "mmd_test"),
-    }
+    let result = match bandwidth {
+        // mmd_test_1d is mmd_test with Kernel::GaussianMedianHeuristic on 1-D rows.
+        None => mmd_test_1d(&x_vec, &y_vec, n_perm, seed).and_then(|r| {
+            median_heuristic_bandwidth_1d(&x_vec, &y_vec).map(|bw| (r.statistic, r.p_value, bw))
+        }),
+        Some(bw) => {
+            let rows = |v: &[f64]| v.iter().map(|&a| vec![a]).collect::<Vec<_>>();
+            if !(bw.is_finite() && bw > 0.0) {
+                Err(anofox_statistics::StatError::InvalidParameter(
+                    "bandwidth must be positive and finite".into(),
+                ))
+            } else {
+                mmd_test(
+                    &rows(&x_vec),
+                    &rows(&y_vec),
+                    Kernel::Gaussian { bandwidth: bw },
+                    n_perm,
+                    seed,
+                )
+                .map(|r| (r.statistic, r.p_value, bw))
+            }
+        }
+    };
+    let (stat, p, bw) = result.unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    f64_struct_output(
+        "mmd_test",
+        &[("statistic", stat), ("p_value", p), ("bandwidth", bw)],
+    )
 }
 
-/// Maximum Mean Discrepancy (MMD) test for comparing distributions.
-/// Uses Gaussian kernel with median heuristic bandwidth.
+/// Maximum Mean Discrepancy (MMD) test for comparing distributions, Gaussian
+/// kernel with a fixed or median-heuristic bandwidth.
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=stats_output_dtype)]
+#[polars_expr(output_type_func=mmd_output_dtype)]
 fn pl_mmd_test(inputs: &[Series]) -> PolarsResult<Series> {
     mmd_test_fit(inputs)
 }

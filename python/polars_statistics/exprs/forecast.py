@@ -191,18 +191,21 @@ def spa_test(
     Returns
     -------
     pl.Expr
-        Struct containing 'statistic', 'p_value_consistent', 'p_value_upper', 'best_model_idx'.
+        Struct containing 'statistic', 'p_value_consistent', 'p_value_upper',
+        'best_model_idx', 'p_value_lower'.
         ``statistic`` is Hansen's (2005) studentized statistic
-        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_consistent`` and
-        ``p_value_upper`` are Hansen's SPA_c and SPA_u p-values
-        (``p_value_consistent <= p_value_upper``). Inputs the test cannot
-        handle (``n_bootstrap == 0``, fewer than 2 observations, non-positive
-        ``block_length``) give NaN.
+        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_lower``,
+        ``p_value_consistent`` and ``p_value_upper`` are Hansen's SPA_l, SPA_c
+        and SPA_u p-values
+        (``p_value_lower <= p_value_consistent <= p_value_upper``). Inputs the
+        test cannot handle (``n_bootstrap == 0``, fewer than 2 observations,
+        non-positive ``block_length``) give NaN.
 
         .. versionchanged:: 0.10.0
            Follows anofox-statistics 0.8: the statistic is studentized
            (previously about ``sqrt(n)`` times larger) and the consistent /
-           upper p-values are no longer swapped.
+           upper p-values are no longer swapped. The liberal ``p_value_lower``
+           is appended as the last struct field.
 
     References
     ----------
@@ -234,6 +237,7 @@ def model_confidence_set(
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
+    bootstrap_method: Literal["stationary", "moving_block", "circular", "iid"] = "stationary",
 ) -> pl.Expr:
     """Model Confidence Set (MCS) procedure.
 
@@ -247,18 +251,35 @@ def model_confidence_set(
     alpha : float, default 0.1
         Significance level (1-alpha confidence).
     statistic : {"range", "max"}, default "range"
-        Test statistic type.
+        Test statistic type: ``"range"`` is R's ``T_R``, ``"max"`` R's ``T_max``.
     n_bootstrap : int, default 999
         Number of bootstrap replications.
     block_length : float, default 5.0
-        Average block length for stationary bootstrap.
+        Block length of the bootstrap: the expected block length for
+        ``"stationary"`` (values below 1 are treated as 1), the fixed block
+        length (a positive integer) for ``"moving_block"`` and ``"circular"``;
+        ignored for ``"iid"``.
     seed : int, optional
         Random seed for reproducibility.
+    bootstrap_method : {"stationary", "moving_block", "circular", "iid"}, default "stationary"
+        Resampling scheme of the shared bootstrap indices. ``"moving_block"``
+        with ``block_length=k`` is R's ``MCS::MCSprocedure(k = k)``
+        (``k = 1`` is the IID bootstrap). The default reproduces earlier
+        releases exactly.
+
+        .. versionadded:: 0.10.0
 
     Returns
     -------
     pl.Expr
-        Struct containing 'included_models' (list of indices) and 'mcs_p_value'.
+        Struct with fields ``included_models`` (List[UInt32], ascending model
+        indices in the MCS), ``mcs_p_value`` (Float64, the MCS p-value at which
+        elimination stopped), ``mcs_p_values`` (List[Float64], the MCS p-value
+        of every model indexed by model position; R's ``MCS p-Value`` column, the
+        best model has 1) and ``elimination_order`` (List[UInt32], worst model
+        first, best last; R's ``elimination.order``). Model ``i`` is in the MCS
+        iff ``mcs_p_values[i] >= alpha``. Invalid inputs give empty lists and a
+        NaN ``mcs_p_value``.
 
         .. versionchanged:: 0.10.0
            Follows anofox-statistics 0.8 (Hansen, Lunde & Nason 2011 as R
@@ -266,23 +287,60 @@ def model_confidence_set(
            all elimination steps, MCS p-values are running maxima, and the
            ``(c + 1) / (B + 1)`` correction is dropped, so ``mcs_p_value`` and
            ``included_models`` can differ from earlier releases.
+           ``mcs_p_values`` and ``elimination_order`` are appended as the last
+           struct fields.
+
+    Raises
+    ------
+    ValueError
+        If ``bootstrap_method`` is unknown, or ``block_length`` is not a
+        positive integer for ``"moving_block"`` / ``"circular"``.
+
+    Examples
+    --------
+    >>> import polars as pl
+    >>> import polars_statistics as ps
+    >>>
+    >>> df = pl.DataFrame({
+    ...     "m0": [1.0, 1.2, 0.9, 1.1, 1.3, 0.8, 1.0, 1.2],
+    ...     "m1": [1.5, 1.6, 1.4, 1.7, 1.5, 1.6, 1.4, 1.8],
+    ...     "m2": [1.1, 1.0, 1.2, 1.0, 1.1, 0.9, 1.2, 1.0],
+    ... })
+    >>> df.select(
+    ...     ps.model_confidence_set(
+    ...         "m0", "m1", "m2", bootstrap_method="moving_block", block_length=1, seed=1
+    ...     ).alias("mcs")
+    ... ).unnest("mcs")
 
     References
     ----------
     Hansen, Lunde, and Nason (2011) "The Model Confidence Set"
     """
+    if bootstrap_method not in ("stationary", "moving_block", "circular", "iid"):
+        raise ValueError(
+            "bootstrap_method must be 'stationary', 'moving_block', 'circular' or 'iid', "
+            f"got {bootstrap_method!r}"
+        )
+    if bootstrap_method in ("moving_block", "circular") and not (
+        float(block_length).is_integer() and block_length >= 1
+    ):
+        raise ValueError(
+            f"block_length must be a positive integer for bootstrap_method="
+            f"{bootstrap_method!r}, got {block_length!r}"
+        )
     seed_expr = pl.lit(seed, dtype=pl.UInt64) if seed is not None else pl.lit(None, dtype=pl.UInt64)
     model_args = [_to_expr(m).cast(pl.Float64) for m in models]
 
     return register_plugin_function(
         plugin_path=LIB,
-        function_name="pl_model_confidence_set",
+        function_name="pl_model_confidence_set_with_method",
         args=[
             pl.lit(alpha, dtype=pl.Float64),
             pl.lit(statistic, dtype=pl.String),
             pl.lit(n_bootstrap, dtype=pl.UInt32),
             pl.lit(block_length, dtype=pl.Float64),
             seed_expr,
+            pl.lit(bootstrap_method, dtype=pl.String),
             *model_args,
         ],
         returns_scalar=True,
@@ -317,18 +375,21 @@ def mspe_adjusted(
     Returns
     -------
     pl.Expr
-        Struct containing 'statistic', 'p_value_consistent', 'p_value_upper', 'best_model_idx'.
+        Struct containing 'statistic', 'p_value_consistent', 'p_value_upper',
+        'best_model_idx', 'p_value_lower'.
         ``statistic`` is Hansen's (2005) studentized statistic
-        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_consistent`` and
-        ``p_value_upper`` are Hansen's SPA_c and SPA_u p-values
-        (``p_value_consistent <= p_value_upper``). Inputs the test cannot
-        handle (``n_bootstrap == 0``, fewer than 2 observations, non-positive
-        ``block_length``) give NaN.
+        ``max(sqrt(n) * mean(d_k) / omega_k, 0)``; ``p_value_lower``,
+        ``p_value_consistent`` and ``p_value_upper`` are Hansen's SPA_l, SPA_c
+        and SPA_u p-values
+        (``p_value_lower <= p_value_consistent <= p_value_upper``). Inputs the
+        test cannot handle (``n_bootstrap == 0``, fewer than 2 observations,
+        non-positive ``block_length``) give NaN.
 
         .. versionchanged:: 0.10.0
            Follows anofox-statistics 0.8: the statistic is studentized
            (previously about ``sqrt(n)`` times larger) and the consistent /
-           upper p-values are no longer swapped.
+           upper p-values are no longer swapped. The liberal ``p_value_lower``
+           is appended as the last struct field.
     """
     benchmark_clean = _to_expr(benchmark).cast(pl.Float64)
     seed_expr = pl.lit(seed, dtype=pl.UInt64) if seed is not None else pl.lit(None, dtype=pl.UInt64)

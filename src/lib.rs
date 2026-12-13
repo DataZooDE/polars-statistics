@@ -93,6 +93,7 @@ fn _polars_statistics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Bootstrap
     m.add_class::<pymodels::PyStationaryBootstrap>()?;
     m.add_class::<pymodels::PyCircularBlockBootstrap>()?;
+    m.add_class::<pymodels::PyMovingBlockBootstrap>()?;
 
     // Parametric Tests
     m.add_class::<pymodels::PyTTestInd>()?;
