@@ -27,6 +27,7 @@ use anofox_regression::core::{BinomialLink, PoissonLink};
 use anofox_regression::solvers::penalized_glm::{
     PenalizedGlmFamily, PenalizedGlmRegressor, PriorSpec, VcovType,
 };
+use anofox_regression::solvers::IterativeFit;
 
 use crate::expressions::regression::{
     build_term_names, build_xy_with_null_policy, prediction_nan_output_with_prefix,
@@ -334,6 +335,7 @@ pub fn penalized_glm_family_names(family: &PenalizedGlmFamily) -> (&'static str,
         PenalizedGlmFamily::NegativeBinomial { .. } => ("negative_binomial", "log"),
         PenalizedGlmFamily::Gamma => ("gamma", "log"),
         PenalizedGlmFamily::Tweedie { .. } => ("tweedie", "log"),
+        _ => ("unknown", "unknown"),
     }
 }
 
@@ -564,7 +566,7 @@ pub fn penalized_glm_fit(inputs: &[Series], kwargs: &PenalizedGlmKwargs) -> Pola
             fitted.theta(),
             fitted.accuracy(),
             fitted.separation().has_separation,
-            fitted.iterations(),
+            fitted.iterations() as u32,
             fitted.converged(),
             fitted.n_observations(),
         ),

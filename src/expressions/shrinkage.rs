@@ -142,10 +142,9 @@ pub fn eb_shrink_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let estimates: Vec<f64> = est_ca.iter().map(|v| v.unwrap_or(f64::NAN)).collect();
     let std_errors: Vec<f64> = se_ca.iter().map(|v| v.unwrap_or(f64::NAN)).collect();
 
-    let options = EbShrinkOptions {
-        method,
-        tau_squared,
-    };
+    let mut options = EbShrinkOptions::default();
+    options.method = method;
+    options.tau_squared = tau_squared;
 
     match eb_shrink(&estimates, &std_errors, &options) {
         Ok(r) => {

@@ -7,6 +7,7 @@ use pyo3::prelude::*;
 
 use anofox_regression::solvers::aft::{AftDistribution, AftRegressor, FittedAft};
 use anofox_regression::solvers::penalized_glm::{PriorSpec, VcovType};
+use anofox_regression::solvers::IterativeFit;
 
 use crate::expressions::{parse_aft_distribution, parse_vcov_type};
 use crate::pymodels::py_penalized_glm::extract_priors;

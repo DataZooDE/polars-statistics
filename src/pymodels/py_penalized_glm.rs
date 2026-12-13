@@ -8,6 +8,7 @@ use pyo3::types::PyDict;
 use anofox_regression::solvers::penalized_glm::{
     FittedPenalizedGlm, PenalizedGlmFamily, PenalizedGlmRegressor, PriorSpec, VcovType,
 };
+use anofox_regression::solvers::IterativeFit;
 
 use crate::expressions::{
     parse_penalized_glm_family, parse_vcov_type, penalized_glm_family_names, prior_spec_from_parts,
@@ -457,7 +458,7 @@ impl PyPenalizedGLM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
-        Ok(fitted.iterations())
+        Ok(fitted.iterations() as u32)
     }
 
     /// Whether IRLS converged (the last iterate is returned either way).
@@ -695,7 +696,10 @@ impl PyPenalizedGLM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
-        Ok(PyArray1::from_slice(py, fitted.fitted_values()))
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.fitted_values().iter().copied(),
+        ))
     }
 
     /// Indices into the original rows that were used (rows with a

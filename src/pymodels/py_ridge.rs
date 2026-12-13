@@ -253,7 +253,7 @@ impl PyRidge {
             hc,
             self.confidence_level,
         )
-        .map_err(PyErr::new::<pyo3::exceptions::PyValueError, _>)?;
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         let dict = pyo3::types::PyDict::new(py);
         dict.set_item("std_errors", result.std_errors.into_numpy(py))?;
         dict.set_item("t_statistics", result.t_statistics.into_numpy(py))?;

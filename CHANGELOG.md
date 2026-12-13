@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;
   the outputs listed under "Behaviour changes" now match R more closely.
-- `anofox-regression` upgraded 0.5.22 → 0.8.0. No Python API changes except the
+- `anofox-regression` upgraded 0.5.22 → 0.12.2. No Python API changes except the
   defaults below. The upstream fixes listed under "Behaviour changes" now reach every
-  affected model.
+  affected model. The upstream 0.9 API changes (`*Regressor` renames, `IterativeFit`,
+  `#[non_exhaustive]` types, structured errors) are internal to the wrapper.
 - **Defaults:**
   - `NegativeBinomial`, `Probit`, `Cloglog` and `Tweedie` (and its variants) now
     default to `tol=1e-8`, R's `glm.control` epsilon and the upstream default. It
@@ -62,7 +63,12 @@ upstream R fixtures from anofox-statistics `v0.10.1`.
 - **Exact one-sided rank tests:** `ps.wilcoxon_signed_rank` / `ps.mann_whitney_u`
   with `exact=True` and `alternative="greater"` no longer round small upper tails to
   exactly 0 from about n = 60. They now match `wilcox.test(exact = TRUE)`.
-- **Regression: anofox-regression 0.5.22 → 0.8.0.** These upstream fixes, each
+- **PyModels and NaN input:** a `fit` whose `X` or `y` contains NaN now drops those
+  rows, as R's `na.omit`. Previously OLS / GLMs raised and Ridge returned NaN
+  coefficients. `n_observations`, `residuals` and `fitted_values` cover the complete
+  cases only, and `predict` returns NaN for rows with NaN. Infinite values still raise.
+  The Polars expressions are unchanged and keep following `null_policy`.
+- **Regression: anofox-regression 0.5.22 → 0.12.2.** These upstream fixes, each
   validated against R or scikit-learn upstream, change outputs:
   - `ElasticNet` / `ps.elastic_net`: previously returned a soft-thresholded ridge
     fit. It now returns the elastic-net solution by coordinate descent, so the
@@ -102,7 +108,7 @@ upstream R fixtures from anofox-statistics `v0.10.1`.
   - `LmDynamic`: real LOWESS smoothing, all predictors considered (previously only
     the first six), weights as `greybox::lmDynamic`.
   - `BayesianRidge` / `ARD` follow scikit-learn exactly. The `LARS` information
-    criteria and the GLMM θ estimate are refined.
+    criteria, the LassoLars drop rule (0.10) and the GLMM θ estimate are refined.
   - Infinite inputs are rejected upstream; the expressions already drop non-finite
     rows.
 

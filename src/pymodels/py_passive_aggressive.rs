@@ -3,6 +3,7 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
+use anofox_regression::solvers::IterativeFit;
 use anofox_regression::solvers::{
     FittedPassiveAggressive, FittedRegressor, PaLoss, PaState, PassiveAggressiveRegressor,
     Regressor,
@@ -272,7 +273,7 @@ impl PyPassiveAggressive {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PassiveAggressive"))?;
-        Ok(fitted.n_iter())
+        Ok(fitted.iterations())
     }
 
     /// Final model coefficients (excluding intercept).

@@ -3,7 +3,9 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{BayesianRidge, FittedBayesianRidge, FittedRegressor, Regressor};
+use anofox_regression::solvers::{
+    BayesianRidgeRegressor, FittedBayesianRidge, FittedRegressor, Regressor,
+};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -105,8 +107,8 @@ impl PyBayesianRidge {
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
 
-        let mut b = BayesianRidge::builder()
-            .fit_intercept(slf.fit_intercept)
+        let mut b = BayesianRidgeRegressor::builder()
+            .with_intercept(slf.fit_intercept)
             .max_iter(slf.max_iter)
             .tolerance(slf.tol)
             .alpha_1(slf.alpha_1)
@@ -251,7 +253,7 @@ impl PyBayesianRidge {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
 
-        Ok(PyArray1::from_vec(py, fitted.sigma_diag()))
+        Ok(PyArray1::from_iter(py, fitted.sigma_diag().iter().copied()))
     }
 
     /// Number of observations used in the fit.

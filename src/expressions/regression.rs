@@ -22,7 +22,7 @@ use anofox_regression::solvers::{
     AidClassifier, AlmDistribution, AlmLoss, AlmRegressor, AnomalyType, BinomialRegressor,
     BlsRegressor, DemandDistribution, DemandType, ElasticNetRegressor, FittedRegressor,
     GammaRegressor, HuberRegressor, InformationCriterion, IsotonicRegressor, LinkFunction,
-    LmDynamicRegressor, LogisticRegression, NegativeBinomialRegressor, OlsRegressor, Penalty,
+    LmDynamicRegressor, LogisticRegressor, NegativeBinomialRegressor, OlsRegressor, Penalty,
     PlsRegressor, PoissonRegressor, QuantileRegressor, Regressor, RidgeRegressor, RlsRegressor,
     TweedieRegressor, WlsRegressor,
 };
@@ -1008,7 +1008,7 @@ pub fn logistic_regression_fit(inputs: &[Series]) -> PolarsResult<Series> {
         _ => Penalty::L2(1.0 / c),
     };
 
-    let model = LogisticRegression::builder()
+    let model = LogisticRegressor::builder()
         .penalty(penalty_enum)
         .threshold(threshold)
         .with_intercept(with_intercept)
@@ -1297,6 +1297,7 @@ pub fn condition_number_fit(inputs: &[Series]) -> PolarsResult<Series> {
         ConditionSeverity::Moderate => "Moderate",
         ConditionSeverity::High => "High",
         ConditionSeverity::Severe => "Severe",
+        _ => "Unknown",
     };
 
     condition_output(
@@ -1324,6 +1325,7 @@ fn separation_type_to_string(sep_type: &SeparationType) -> &'static str {
         SeparationType::Complete => "Complete",
         SeparationType::Quasi => "Quasi",
         SeparationType::MonotonicResponse => "MonotonicResponse",
+        _ => "Unknown",
     }
 }
 
@@ -5937,6 +5939,7 @@ fn demand_type_str(dt: DemandType) -> &'static str {
     match dt {
         DemandType::Regular => "regular",
         DemandType::Intermittent => "intermittent",
+        _ => "unknown",
     }
 }
 
@@ -5950,6 +5953,7 @@ fn demand_distribution_str(dist: DemandDistribution) -> &'static str {
         DemandDistribution::Gamma => "gamma",
         DemandDistribution::LogNormal => "lognormal",
         DemandDistribution::RectifiedNormal => "rectified_normal",
+        _ => "unknown",
     }
 }
 
@@ -5978,7 +5982,7 @@ impl AnomalyCounts {
                 AnomalyType::ObsoleteProduct => counts.obsolete_product += 1,
                 AnomalyType::HighOutlier => counts.high_outlier += 1,
                 AnomalyType::LowOutlier => counts.low_outlier += 1,
-                AnomalyType::None => {}
+                _ => {}
             }
         }
         counts
@@ -6215,7 +6219,7 @@ pub fn aid_anomalies_fit(inputs: &[Series]) -> PolarsResult<Series> {
             AnomalyType::ObsoleteProduct => obsolete_product[i] = true,
             AnomalyType::HighOutlier => high_outlier[i] = true,
             AnomalyType::LowOutlier => low_outlier[i] = true,
-            AnomalyType::None => {}
+            _ => {}
         }
     }
 

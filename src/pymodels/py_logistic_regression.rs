@@ -9,7 +9,8 @@ use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{FittedLogistic, FittedRegressor, LogisticRegression, Penalty};
+use anofox_regression::solvers::IterativeFit;
+use anofox_regression::solvers::{FittedLogistic, FittedRegressor, LogisticRegressor, Penalty};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -109,7 +110,7 @@ impl PyLogisticRegression {
         let y_col = y.to_faer();
         let penalty = parse_penalty(&slf.penalty, slf.c)?;
 
-        let model = LogisticRegression::builder()
+        let model = LogisticRegressor::builder()
             .penalty(penalty)
             .threshold(slf.threshold)
             .with_intercept(slf.with_intercept)
@@ -212,7 +213,7 @@ impl PyLogisticRegression {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LogisticRegression"))?;
-        Ok(fitted.n_iter())
+        Ok(fitted.iterations())
     }
 
     /// Standard errors of coefficients (``None`` unless ``compute_inference=True``).
