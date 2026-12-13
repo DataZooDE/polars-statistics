@@ -10,7 +10,7 @@
   since 0.8; the wrapper no longer scales it again).
 """
 
-import inspect
+import re
 
 import numpy as np
 import polars as pl
@@ -51,8 +51,12 @@ def test_lm_dynamic_max_models_still_enforced():
     ],
 )
 def test_irls_pymodels_default_tolerance_is_1e8(factory):
-    cls = type(factory())
-    assert inspect.signature(cls).parameters["tol"].default == 1e-8
+    # inspect.signature() cannot read PyO3 classes on Python 3.9; parse the
+    # text signature PyO3 attaches instead.
+    sig = type(factory()).__text_signature__
+    match = re.search(r"\btol=([^,)]+)", sig)
+    assert match is not None, sig
+    assert float(match.group(1)) == 1e-8
 
 
 def test_penalized_glm_vcov_dispersion_applied_once():
