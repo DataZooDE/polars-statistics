@@ -45,9 +45,9 @@ def _check_alternative(alternative: str) -> None:
         )
 
 
-def p_adjust(p: pl.Expr | str, method: str = "holm") -> pl.Expr:
+def p_adjust(p: pl.Expr | str, method: str = "holm", n: int | None = None) -> pl.Expr:
     """
-    Adjust p-values for multiple comparisons, matching R's ``p.adjust(p, method)``.
+    Adjust p-values for multiple comparisons, matching R's ``p.adjust(p, method, n)``.
 
     Parameters
     ----------
@@ -56,6 +56,12 @@ def p_adjust(p: pl.Expr | str, method: str = "holm") -> pl.Expr:
     method : str, default "holm"
         One of ``"holm"``, ``"hochberg"``, ``"hommel"``, ``"bonferroni"``,
         ``"BH"`` (alias ``"fdr"``), ``"BY"``, ``"none"`` (case-insensitive).
+    n : int, optional
+        Total number of hypotheses, for when only some p-values are available
+        (R's ``n`` argument, upstream ``p_adjust_n``). Must be at least the
+        number of non-missing p-values. ``None`` (default) uses that number.
+
+        .. versionadded:: 0.10.0
 
     Returns
     -------
@@ -66,6 +72,8 @@ def p_adjust(p: pl.Expr | str, method: str = "holm") -> pl.Expr:
     -----
     Null and NaN entries are kept (null stays null, NaN stays NaN) and are
     excluded from the comparison count ``n``, matching R's ``NA`` handling.
+    An explicit ``n`` smaller than the number of non-missing p-values raises
+    a ``polars.exceptions.ComputeError`` when the expression is evaluated.
 
     This is a whole-column operation, not an elementwise one: it adjusts the
     entire family of p-values together. Use ``.over(group_col)`` to adjust
@@ -75,7 +83,7 @@ def p_adjust(p: pl.Expr | str, method: str = "holm") -> pl.Expr:
     Raises
     ------
     ValueError
-        If ``method`` is not one of the allowed names.
+        If ``method`` is not one of the allowed names, or ``n`` is negative.
 
     Examples
     --------
@@ -84,13 +92,21 @@ def p_adjust(p: pl.Expr | str, method: str = "holm") -> pl.Expr:
     >>>
     >>> df = pl.DataFrame({"p": [0.01, 0.02, 0.03, 0.04, 0.05]})
     >>> df.select(ps.p_adjust("p", method="holm"))
+    >>> # Five reported p-values out of ten hypotheses tested
+    >>> df.select(ps.p_adjust("p", method="holm", n=10))
     """
     method = _check_p_adjust_method(method)
+    if n is not None and n < 0:
+        raise ValueError(f"n must be non-negative, got {n!r}")
 
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_p_adjust",
-        args=[_as_float_expr(p), pl.lit(method, dtype=pl.String)],
+        args=[
+            _as_float_expr(p),
+            pl.lit(method, dtype=pl.String),
+            pl.lit(n, dtype=pl.UInt32),
+        ],
         returns_scalar=False,
     )
 
@@ -299,6 +315,7 @@ def pairwise_t_test(
     pooled_sd: bool = True,
     p_adjust_method: str = "holm",
     alternative: str = "two-sided",
+    conf_level: float = 0.95,
 ) -> pl.Expr:
     """
     Pairwise t-tests with p-value adjustment, matching R's
@@ -323,6 +340,11 @@ def pairwise_t_test(
         ``"BH"`` (alias ``"fdr"``), ``"BY"``, ``"none"`` (case-insensitive).
     alternative : {"two-sided", "two_sided", "two.sided", "less", "greater"}, default "two-sided"
         Alternative hypothesis for ``group2 - group1``.
+    conf_level : float, default 0.95
+        Confidence level of ``ci_lower``/``ci_upper``, in (0, 1) (upstream
+        ``pairwise_t_test_with_conf_level``).
+
+        .. versionadded:: 0.10.0
 
     Returns
     -------
@@ -330,10 +352,11 @@ def pairwise_t_test(
         Expression returning
         ``List[Struct{group1, group2, n1, n2, estimate, statistic, df,
         p_value, p_adj, ci_lower, ci_upper}]``. ``ci_lower``/``ci_upper`` is
-        the 95% interval for ``group2 - group1`` (pooled: R ``emmeans``;
-        Welch: ``t.test``), per-comparison for ``p_adjust="none"`` and
-        Bonferroni-adjusted otherwise; one-sided alternatives give an
-        infinite bound. Use ``.explode("col").struct.unnest()``.
+        the ``conf_level`` interval for ``group2 - group1`` (pooled: R
+        ``emmeans``; Welch: ``t.test``), per-comparison for
+        ``p_adjust="none"`` and Bonferroni-adjusted (simultaneous level
+        ``conf_level``) otherwise; one-sided alternatives give an infinite
+        bound. Use ``.explode("col").struct.unnest()``.
 
     Notes
     -----
@@ -347,7 +370,7 @@ def pairwise_t_test(
     ------
     ValueError
         If ``p_adjust_method`` or ``alternative`` is not one of the
-        allowed names.
+        allowed names, or ``conf_level`` is not in (0, 1).
 
     Examples
     --------
@@ -363,6 +386,8 @@ def pairwise_t_test(
     """
     p_adjust_method = _check_p_adjust_method(p_adjust_method)
     _check_alternative(alternative)
+    if not 0.0 < conf_level < 1.0:
+        raise ValueError(f"conf_level must be in (0, 1), got {conf_level!r}")
 
     return register_plugin_function(
         plugin_path=LIB,
@@ -373,6 +398,7 @@ def pairwise_t_test(
             pl.lit(pooled_sd, dtype=pl.Boolean),
             pl.lit(p_adjust_method, dtype=pl.String),
             pl.lit(alternative, dtype=pl.String),
+            pl.lit(conf_level, dtype=pl.Float64),
         ],
         returns_scalar=True,
     )

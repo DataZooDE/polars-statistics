@@ -5,8 +5,9 @@ use polars::prelude::*;
 use pyo3_polars::derive::polars_expr;
 
 use anofox_statistics::{
-    clark_west, diebold_mariano, model_confidence_set, mspe_adjusted_spa, permutation_t_test,
-    spa_test, Alternative, LossFunction, MCSStatistic, VarEstimator,
+    clark_west, diebold_mariano, model_confidence_set, model_confidence_set_with_method,
+    mspe_adjusted_spa, permutation_t_test, spa_test, Alternative, BootstrapMethod, LossFunction,
+    MCSResult, MCSStatistic, StatError, VarEstimator,
 };
 
 use crate::expressions::output_types::generic_stats_output;
@@ -123,8 +124,30 @@ fn spa_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
         Field::new("p_value_consistent".into(), DataType::Float64),
         Field::new("p_value_upper".into(), DataType::Float64),
         Field::new("best_model_idx".into(), DataType::UInt32),
+        Field::new("p_value_lower".into(), DataType::Float64),
     ];
     Ok(Field::new("spa_result".into(), DataType::Struct(fields)))
+}
+
+/// One SPA-type result: statistic, consistent / upper p-values, best model, lower p-value.
+type SpaRow = (f64, f64, f64, Option<usize>, f64);
+
+/// Build the SPA / MSPE-adjusted SPA output struct. `None` gives the all-NaN
+/// struct (null `best_model_idx`). Field order: statistic, p_value_consistent,
+/// p_value_upper, best_model_idx, p_value_lower (the last appended in 0.10.0).
+fn spa_output(r: Option<SpaRow>) -> PolarsResult<Series> {
+    let (stat, p_c, p_u, best, p_l) = r.unwrap_or((f64::NAN, f64::NAN, f64::NAN, None, f64::NAN));
+    let statistic = Series::new("statistic".into(), &[stat]);
+    let p_consistent = Series::new("p_value_consistent".into(), &[p_c]);
+    let p_upper = Series::new("p_value_upper".into(), &[p_u]);
+    let best_idx = Series::new("best_model_idx".into(), &[best.map(|i| i as u32)]);
+    let p_lower = Series::new("p_value_lower".into(), &[p_l]);
+    StructChunked::from_series(
+        "spa_result".into(),
+        1,
+        [&statistic, &p_consistent, &p_upper, &best_idx, &p_lower].into_iter(),
+    )
+    .map(|ca| ca.into_series())
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_spa_test` expression shim.
@@ -142,44 +165,22 @@ pub fn spa_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
         .map(|s| super::inputs::as_f64(s).map(|ca| ca.into_no_null_iter().collect()))
         .collect::<PolarsResult<Vec<_>>>()?;
 
-    match spa_test(
+    let result = spa_test(
         &benchmark_vec,
         &model_losses,
         n_bootstrap,
         block_length,
         seed,
-    ) {
-        Ok(result) => {
-            let statistic = Series::new("statistic".into(), &[result.statistic]);
-            let p_consistent =
-                Series::new("p_value_consistent".into(), &[result.p_value_consistent]);
-            let p_upper = Series::new("p_value_upper".into(), &[result.p_value_upper]);
-            let best_idx = Series::new(
-                "best_model_idx".into(),
-                &[result.best_model_idx.map(|i| i as u32)],
-            );
-
-            StructChunked::from_series(
-                "spa_result".into(),
-                1,
-                [&statistic, &p_consistent, &p_upper, &best_idx].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-        Err(_) => {
-            let statistic = Series::new("statistic".into(), &[f64::NAN]);
-            let p_consistent = Series::new("p_value_consistent".into(), &[f64::NAN]);
-            let p_upper = Series::new("p_value_upper".into(), &[f64::NAN]);
-            let best_idx: Series = Series::new("best_model_idx".into(), &[None::<u32>]);
-
-            StructChunked::from_series(
-                "spa_result".into(),
-                1,
-                [&statistic, &p_consistent, &p_upper, &best_idx].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-    }
+    );
+    spa_output(result.ok().map(|r| {
+        (
+            r.statistic,
+            r.p_value_consistent,
+            r.p_value_upper,
+            r.best_model_idx,
+            r.p_value_lower,
+        )
+    }))
 }
 
 /// Superior Predictive Ability (SPA) test.
@@ -189,7 +190,8 @@ fn pl_spa_test(inputs: &[Series]) -> PolarsResult<Series> {
     spa_test_fit(inputs)
 }
 
-/// MCS output type
+/// MCS output type. Field order: included_models, mcs_p_value, then (appended in
+/// 0.10.0) mcs_p_values (per model, indexed by model) and elimination_order.
 #[cfg(feature = "python")]
 fn mcs_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
@@ -198,11 +200,65 @@ fn mcs_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
             DataType::List(Box::new(DataType::UInt32)),
         ),
         Field::new("mcs_p_value".into(), DataType::Float64),
+        Field::new(
+            "mcs_p_values".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "elimination_order".into(),
+            DataType::List(Box::new(DataType::UInt32)),
+        ),
     ];
     Ok(Field::new("mcs_result".into(), DataType::Struct(fields)))
 }
 
+/// Build the MCS output struct; `Err` gives empty lists and a NaN p-value.
+fn mcs_output(result: Result<MCSResult, StatError>) -> PolarsResult<Series> {
+    let (included, p_value, p_values, order): (Vec<u32>, f64, Vec<f64>, Vec<u32>) = match result {
+        Ok(r) => (
+            r.included_models.iter().map(|&i| i as u32).collect(),
+            r.mcs_p_value,
+            r.mcs_p_values,
+            r.elimination_order.iter().map(|&i| i as u32).collect(),
+        ),
+        Err(_) => (Vec::new(), f64::NAN, Vec::new(), Vec::new()),
+    };
+    let included_series = Series::new(
+        "included_models".into(),
+        [Series::new("".into(), &included)],
+    );
+    let p_value = Series::new("mcs_p_value".into(), &[p_value]);
+    let p_values_series = Series::new("mcs_p_values".into(), [Series::new("".into(), &p_values)]);
+    let order_series = Series::new("elimination_order".into(), [Series::new("".into(), &order)]);
+    StructChunked::from_series(
+        "mcs_result".into(),
+        1,
+        [&included_series, &p_value, &p_values_series, &order_series].into_iter(),
+    )
+    .map(|ca| ca.into_series())
+}
+
+fn parse_mcs_statistic(s: &str) -> MCSStatistic {
+    match s.to_lowercase().as_str() {
+        "max" => MCSStatistic::Max,
+        _ => MCSStatistic::Range,
+    }
+}
+
+fn model_loss_columns(inputs: &[Series]) -> PolarsResult<Vec<Vec<f64>>> {
+    inputs
+        .iter()
+        .map(|s| super::inputs::as_f64(s).map(|ca| ca.into_no_null_iter().collect()))
+        .collect()
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_model_confidence_set` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: alpha (f64). `inputs[1]`: statistic ("range" | "max"). `inputs[2]`:
+/// n_bootstrap (u32). `inputs[3]`: block_length (f64, expected block length of the
+/// stationary bootstrap; values below 1 are treated as 1). `inputs[4]`: seed (u64,
+/// nullable). `inputs[5..]`: one loss Series per model.
 pub fn model_confidence_set_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let alpha = super::inputs::as_f64(&inputs[0])?.get(0).unwrap_or(0.1);
     let stat_str = inputs[1].str()?.get(0).unwrap_or("range");
@@ -210,52 +266,16 @@ pub fn model_confidence_set_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let block_length = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(5.0);
     let seed = inputs[4].u64()?.get(0);
 
-    let statistic = match stat_str.to_lowercase().as_str() {
-        "max" => MCSStatistic::Max,
-        _ => MCSStatistic::Range,
-    };
+    let model_losses = model_loss_columns(&inputs[5..])?;
 
-    // Remaining inputs are model losses
-    let model_losses: Vec<Vec<f64>> = inputs[5..]
-        .iter()
-        .map(|s| super::inputs::as_f64(s).map(|ca| ca.into_no_null_iter().collect()))
-        .collect::<PolarsResult<Vec<_>>>()?;
-
-    match model_confidence_set(
+    mcs_output(model_confidence_set(
         &model_losses,
         alpha,
-        statistic,
+        parse_mcs_statistic(stat_str),
         n_bootstrap,
         block_length,
         seed,
-    ) {
-        Ok(result) => {
-            let included: Vec<u32> = result.included_models.iter().map(|&i| i as u32).collect();
-            // Create list series by wrapping inner Series
-            let inner_series = Series::new("".into(), &included);
-            let included_series = Series::new("included_models".into(), [inner_series]);
-            let p_value = Series::new("mcs_p_value".into(), &[result.mcs_p_value]);
-
-            StructChunked::from_series(
-                "mcs_result".into(),
-                1,
-                [&included_series, &p_value].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-        Err(_) => {
-            let inner_series = Series::new("".into(), Vec::<u32>::new());
-            let included_series = Series::new("included_models".into(), [inner_series]);
-            let p_value = Series::new("mcs_p_value".into(), &[f64::NAN]);
-
-            StructChunked::from_series(
-                "mcs_result".into(),
-                1,
-                [&included_series, &p_value].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-    }
+    ))
 }
 
 /// Model Confidence Set (MCS) test.
@@ -263,6 +283,86 @@ pub fn model_confidence_set_fit(inputs: &[Series]) -> PolarsResult<Series> {
 #[polars_expr(output_type_func=mcs_output_dtype)]
 fn pl_model_confidence_set(inputs: &[Series]) -> PolarsResult<Series> {
     model_confidence_set_fit(inputs)
+}
+
+/// Map a bootstrap-method name plus (expected) block length to an upstream
+/// [`BootstrapMethod`]: `"iid"`, `"stationary"` (expected block length),
+/// `"circular"` and `"moving_block"` (fixed block length). `None` for an unknown
+/// name, or for a fixed-block scheme whose block length is not a positive integer.
+pub(crate) fn parse_bootstrap_method(name: &str, block_length: f64) -> Option<BootstrapMethod> {
+    let fixed = || -> Option<usize> {
+        (block_length.is_finite() && block_length >= 1.0 && block_length.fract() == 0.0)
+            .then_some(block_length as usize)
+    };
+    match name.to_lowercase().as_str() {
+        "iid" => Some(BootstrapMethod::Iid),
+        "stationary" => Some(BootstrapMethod::Stationary {
+            expected_block_length: block_length,
+        }),
+        "circular" => fixed().map(|l| BootstrapMethod::CircularBlock { block_length: l }),
+        "moving_block" => fixed().map(|l| BootstrapMethod::MovingBlock { block_length: l }),
+        _ => None,
+    }
+}
+
+/// Public Rust-callable variant. Same input contract as the
+/// `pl_model_confidence_set_with_method` expression shim.
+///
+/// # Input contract
+/// As [`model_confidence_set_fit`], with one extra scalar before the model losses:
+/// `inputs[0]`: alpha (f64). `inputs[1]`: statistic ("range" | "max"). `inputs[2]`:
+/// n_bootstrap (u32). `inputs[3]`: block_length (f64). `inputs[4]`: seed (u64,
+/// nullable). `inputs[5]`: bootstrap method ("stationary" | "iid" | "circular" |
+/// "moving_block"). `inputs[6..]`: one loss Series per model.
+///
+/// `"stationary"` is exactly [`model_confidence_set_fit`] (expected block length
+/// `block_length`, values below 1 treated as 1). `"moving_block"` with block length
+/// `k` is R's `MCS::MCSprocedure(k = k)`. The fixed-block schemes need an integer
+/// `block_length >= 1`; an invalid method or block length gives the empty / NaN
+/// struct.
+pub fn model_confidence_set_with_method_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let alpha = super::inputs::as_f64(&inputs[0])?.get(0).unwrap_or(0.1);
+    let stat_str = inputs[1].str()?.get(0).unwrap_or("range");
+    let n_bootstrap = super::inputs::as_u32(&inputs[2])?.get(0).unwrap_or(999) as usize;
+    let block_length = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(5.0);
+    let seed = inputs[4].u64()?.get(0);
+    let method_str = inputs[5].str()?.get(0).unwrap_or("stationary");
+
+    let model_losses = model_loss_columns(&inputs[6..])?;
+    let statistic = parse_mcs_statistic(stat_str);
+
+    let result = if method_str.eq_ignore_ascii_case("stationary") {
+        model_confidence_set(
+            &model_losses,
+            alpha,
+            statistic,
+            n_bootstrap,
+            block_length,
+            seed,
+        )
+    } else {
+        match parse_bootstrap_method(method_str, block_length) {
+            Some(method) => model_confidence_set_with_method(
+                &model_losses,
+                alpha,
+                statistic,
+                n_bootstrap,
+                method,
+                seed,
+            ),
+            None => Err(StatError::InvalidParameter(format!(
+                "invalid bootstrap method {method_str:?} / block_length {block_length}"
+            ))),
+        }
+    };
+    mcs_output(result)
+}
+
+/// Model Confidence Set (MCS) test with a selectable bootstrap scheme.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=mcs_output_dtype)]
+fn pl_model_confidence_set_with_method(inputs: &[Series]) -> PolarsResult<Series> {
+    model_confidence_set_with_method_fit(inputs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_mspe_adjusted` expression shim.
@@ -280,44 +380,22 @@ pub fn mspe_adjusted_fit(inputs: &[Series]) -> PolarsResult<Series> {
         .map(|s| super::inputs::as_f64(s).map(|ca| ca.into_no_null_iter().collect()))
         .collect::<PolarsResult<Vec<_>>>()?;
 
-    match mspe_adjusted_spa(
+    let result = mspe_adjusted_spa(
         &benchmark_vec,
         &model_errors,
         n_bootstrap,
         block_length,
         seed,
-    ) {
-        Ok(result) => {
-            let statistic = Series::new("statistic".into(), &[result.statistic]);
-            let p_consistent =
-                Series::new("p_value_consistent".into(), &[result.p_value_consistent]);
-            let p_upper = Series::new("p_value_upper".into(), &[result.p_value_upper]);
-            let best_idx = Series::new(
-                "best_model_idx".into(),
-                &[result.best_model_idx.map(|i| i as u32)],
-            );
-
-            StructChunked::from_series(
-                "spa_result".into(),
-                1,
-                [&statistic, &p_consistent, &p_upper, &best_idx].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-        Err(_) => {
-            let statistic = Series::new("statistic".into(), &[f64::NAN]);
-            let p_consistent = Series::new("p_value_consistent".into(), &[f64::NAN]);
-            let p_upper = Series::new("p_value_upper".into(), &[f64::NAN]);
-            let best_idx: Series = Series::new("best_model_idx".into(), &[None::<u32>]);
-
-            StructChunked::from_series(
-                "spa_result".into(),
-                1,
-                [&statistic, &p_consistent, &p_upper, &best_idx].into_iter(),
-            )
-            .map(|ca| ca.into_series())
-        }
-    }
+    );
+    spa_output(result.ok().map(|r| {
+        (
+            r.statistic,
+            r.p_value_consistent,
+            r.p_value_upper,
+            r.best_model_idx,
+            r.p_value_lower,
+        )
+    }))
 }
 
 /// MSPE-Adjusted SPA test for nested models.

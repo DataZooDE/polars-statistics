@@ -246,6 +246,117 @@ df.select(ps.brunner_munzel("treatment", "control", alternative="greater"))
 
 ---
 
+## Two-Sample and k-Sample Distribution Tests
+
+New in 0.10.0 (anofox-statistics 0.10). These test whether samples come from the **same
+distribution** (not just the same location). Each works in `select`, `group_by().agg()` and
+`over()`; null and NaN values are dropped first (`±Inf` ranks as an extreme value).
+
+### `ks_test_2sample`
+
+Two-sample Kolmogorov-Smirnov test, matching R's `ks.test(x, y, alternative, exact)`.
+
+```python
+ps.ks_test_2sample(
+    x: Union[pl.Expr, str],
+    y: Union[pl.Expr, str],
+    alternative: str = "two-sided",  # "two-sided", "less", "greater"
+    exact: bool | None = None,       # None: exact when n_x * n_y < 10000 (R's default)
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, p_value: Float64, exact: Boolean}` — see
+[Two-Sample Distribution Test Output](../outputs.md#two-sample-distribution-test-output).
+`statistic` is `D = max |F_x - F_y|` (two-sided), `D+ = max (F_x - F_y)` (`"greater"`) or
+`D- = max (F_y - F_x)` (`"less"`); `exact` tells which p-value was computed (R's `psmirnov`,
+with ties the exact conditional distribution as R ≥ 4.2; otherwise the asymptotic
+Kolmogorov distribution).
+
+**Validation:** R `ks.test` for 4 data sets (incl. ties and n > 100) × 3 alternatives ×
+`exact` ∈ {auto, TRUE, FALSE}: statistic and p-value to 1e-12.
+
+```python
+df.select(ps.ks_test_2sample("reference", "current").alias("ks")).unnest("ks")
+```
+
+---
+
+### `ad_test_ksamp`
+
+k-sample Anderson-Darling test (Scholz and Stephens, 1987), matching R's
+`kSamples::ad.test(..., method = "asymptotic")`. Like `kruskal_wallis`, each sample is its own
+column or expression.
+
+```python
+ps.ad_test_ksamp(
+    *samples: Union[pl.Expr, str],  # two or more samples
+    midrank: bool = True,           # kSamples version 2 (ties); False = version 1
+) -> pl.Expr
+```
+
+**Returns:** `Struct{ad: Float64, statistic: Float64, p_value: Float64}` — see
+[Anderson-Darling k-Sample Output](../outputs.md#anderson-darling-k-sample-output). `ad` is
+kSamples' `AD` criterion, `statistic` the standardized `T.AD` (scipy's `anderson_ksamp`
+statistic), `p_value` kSamples' asymptotic p-value (not capped to `[0.001, 0.25]` as scipy's).
+
+**Validation:** `kSamples::ad.test` for 7 data sets (k = 2, 3, 4; ties) × both versions: `ad`
+and `statistic` to 1e-10, p-value to 1e-7 relative.
+
+```python
+df.select(ps.ad_test_ksamp("a", "b", "c").alias("ad")).unnest("ad")
+```
+
+---
+
+### `cvm_test_2sample`
+
+Two-sample Cramér-von Mises test (Anderson's 1962 statistic `T`, as
+`scipy.stats.cramervonmises_2samp`).
+
+```python
+ps.cvm_test_2sample(
+    x: Union[pl.Expr, str],
+    y: Union[pl.Expr, str],
+    method: str = "auto",  # "auto", "exact", "asymptotic"
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, p_value: Float64, exact: Boolean}` — see
+[Two-Sample Distribution Test Output](../outputs.md#two-sample-distribution-test-output).
+`"exact"` is the permutation distribution of the statistic over all splits (with ties, the
+exact distribution given the tie pattern; cost grows fast with n), `"asymptotic"` the limiting
+distribution (R `goftest::pCvM`), `"auto"` exact when `max(n_x, n_y) <= 20` (scipy's rule).
+
+**Validation:** asymptotic p-values against R `1 - goftest::pCvM(Tn)` for 4 data sets and
+exact p-values against full enumeration of `combn(N, m)` in R for 7 small data sets (incl.
+ties): statistic and p-value to 1e-12.
+
+---
+
+### `epps_singleton_test`
+
+Epps-Singleton two-sample test based on the empirical characteristic function
+(`scipy.stats.epps_singleton_2samp`). Unlike the KS test it also suits discrete data.
+
+```python
+ps.epps_singleton_test(
+    x: Union[pl.Expr, str],
+    y: Union[pl.Expr, str],
+    t: list[float] | None = None,  # default [0.4, 0.8]
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: UInt32}` — see
+[Epps-Singleton Output](../outputs.md#epps-singleton-output). `df = rank(S)` is at most
+`2 * len(t)`; a smaller value means `t` is a poor choice for the data. Each sample needs at
+least 5 observations; invalid input gives NaN and a null `df`.
+
+**Validation:** an R port of scipy's implementation (`R/generate_drift_refs.R`, no CRAN
+equivalent) for 6 data sets (small samples, discrete data, rank-deficient `S`, 3 points, ties):
+statistic to 1e-10 and p-value to 1e-9 relative.
+
+---
+
 ## Choosing a Test
 
 | Situation | Recommended Test |
@@ -254,6 +365,9 @@ df.select(ps.brunner_munzel("treatment", "control", alternative="greater"))
 | Two independent groups, unequal variances | `brunner_munzel` |
 | Paired/repeated measurements | `wilcoxon_signed_rank` |
 | 3+ independent groups | `kruskal_wallis` |
+| Same distribution? (two samples, any difference in shape) | `ks_test_2sample`, `cvm_test_2sample`, `ad_test_ksamp` (tail-sensitive) |
+| Same distribution? (k samples) | `ad_test_ksamp` |
+| Same distribution? (discrete data) | `epps_singleton_test` |
 | Normal data, equal variances | Consider [Parametric Tests](parametric.md) |
 
 ---

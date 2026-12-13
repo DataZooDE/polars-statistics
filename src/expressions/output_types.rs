@@ -393,3 +393,18 @@ pub fn icc_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     ];
     Ok(Field::new("icc".into(), DataType::Struct(fields)))
 }
+
+/// Assemble a one-row struct Series named `name` from already-named one-row
+/// field Series (any dtypes, including List).
+pub fn struct_output(name: &str, fields: &[Series]) -> PolarsResult<Series> {
+    StructChunked::from_series(name.into(), 1, fields.iter()).map(|ca| ca.into_series())
+}
+
+/// Build a one-row struct Series of named Float64 fields.
+pub fn f64_struct_output(name: &str, fields: &[(&str, f64)]) -> PolarsResult<Series> {
+    let series: Vec<Series> = fields
+        .iter()
+        .map(|(n, v)| Series::new((*n).into(), &[*v]))
+        .collect();
+    struct_output(name, &series)
+}

@@ -1,5 +1,5 @@
 //! Post-hoc multiple-comparison tests wrapping `anofox_statistics::posthoc`
-//! (crate version 0.4.7).
+//! (crate version 0.10.1).
 //!
 //! - [`p_adjust_fit`] / `pl_p_adjust`: R's `p.adjust` (holm, hochberg, hommel,
 //!   bonferroni, BH / fdr, BY, none).
@@ -14,8 +14,8 @@ use polars::prelude::*;
 use pyo3_polars::derive::polars_expr;
 
 use anofox_statistics::{
-    dunn_test, p_adjust, pairwise_t_test, ptukey, qtukey, tukey_hsd, Alternative, PAdjustMethod,
-    PairwiseResult,
+    dunn_test, p_adjust, p_adjust_n, pairwise_t_test_with_conf_level, ptukey, qtukey, tukey_hsd,
+    Alternative, PAdjustMethod, PairwiseResult,
 };
 
 /// Parse an R `p.adjust` method name (case-insensitive; `"fdr"` aliases `"BH"`).
@@ -32,7 +32,10 @@ fn parse_p_adjust_method(s: &str) -> PolarsResult<PAdjustMethod> {
 ///
 /// # Input contract
 /// `inputs[0]`: p (f64 Series, nullable). `inputs[1]`: method (String
-/// scalar, default "holm").
+/// scalar, default "holm"). Optional trailing `inputs[2]`: n (u32 scalar,
+/// nullable) — the total number of hypotheses, R's `p.adjust(p, method, n)`
+/// (upstream `p_adjust_n`); absent or null uses the number of non-missing
+/// p-values. An `n` smaller than that number is an error.
 ///
 /// Null positions in `inputs[0]` are treated as NaN for the adjustment (R's
 /// `NA` semantics: kept as NaN, excluded from the comparison count `n`) and
@@ -44,7 +47,15 @@ pub fn p_adjust_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let is_null: Vec<bool> = p_ca.iter().map(|v| v.is_none()).collect();
     let p_vec: Vec<f64> = p_ca.iter().map(|v| v.unwrap_or(f64::NAN)).collect();
-    let adjusted = p_adjust(&p_vec, method);
+    let n_total = match inputs.get(2) {
+        Some(s) => super::inputs::as_u32(s)?.get(0),
+        None => None,
+    };
+    let adjusted = match n_total {
+        None => p_adjust(&p_vec, method),
+        Some(n) => p_adjust_n(&p_vec, method, n as usize)
+            .map_err(|e| polars_err!(ComputeError: "p_adjust: {}", e))?,
+    };
 
     let out: Vec<Option<f64>> = is_null
         .iter()
@@ -370,6 +381,9 @@ fn pl_tukey_hsd(inputs: &[Series]) -> PolarsResult<Series> {
 /// nullable). `inputs[2]`: pooled_sd (bool scalar, default true).
 /// `inputs[3]`: p_adjust_method (String scalar, default "holm").
 /// `inputs[4]`: alternative (String scalar, default "two-sided").
+/// Optional trailing `inputs[5]`: conf_level (f64 scalar, default 0.95) of the
+/// `ci_lower` / `ci_upper` interval (upstream `pairwise_t_test_with_conf_level`);
+/// a value outside (0, 1) gives the empty list.
 ///
 /// Rows with a null, NaN, or non-finite (±Inf) value, or a null group, are
 /// dropped first (see [`long_format`]).
@@ -380,8 +394,20 @@ pub fn pairwise_t_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let alt_str = inputs[4].str()?.get(0).unwrap_or("two-sided");
     let alternative = parse_alternative(alt_str);
 
+    let conf_level = match inputs.get(5) {
+        Some(s) => super::inputs::as_f64(s)?.get(0).unwrap_or(0.95),
+        None => 0.95,
+    };
+
     let (values, groups) = long_format(&inputs[0], &inputs[1])?;
-    match pairwise_t_test(&values, &groups, pooled_sd, method, alternative) {
+    match pairwise_t_test_with_conf_level(
+        &values,
+        &groups,
+        pooled_sd,
+        method,
+        alternative,
+        conf_level,
+    ) {
         Ok(result) => from_pairwise_result(&result),
         Err(_) => pairwise_empty_output(),
     }

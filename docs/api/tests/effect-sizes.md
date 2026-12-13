@@ -204,24 +204,39 @@ print(pl.select(ps.rank_biserial_from_u(u1, len(X), len(Y))))
 
 ## `bootstrap_mean_ci`
 
-Percentile bootstrap confidence interval for the mean, with IID, stationary, or
-circular-block resampling.
+Percentile bootstrap confidence interval for the mean, with IID, stationary,
+circular-block or moving-block resampling.
 
 ```python title="Signature"
 ps.bootstrap_mean_ci(
     x: pl.Expr | str,
     n_bootstrap: int = 1000,
     conf_level: float = 0.95,
-    block_length: int = 0,
+    block_length: float = 0,
     seed: int | None = None,
+    method: str | None = None,  # "iid", "stationary", "circular", "moving_block"
 ) -> pl.Expr
 ```
 
 **Parameters:**
-- `block_length=0` — IID (nonparametric) bootstrap: resamples of size n drawn with replacement, independently per observation.
-- `block_length=1` — stationary bootstrap with expected block length 1.
-- `block_length>1` — circular block bootstrap with that fixed block length, for dependent (e.g. time-series) data.
+- Without `method` (the default), `block_length` selects the scheme as in earlier releases:
+    - `block_length=0` — IID (nonparametric) bootstrap: resamples of size n drawn with replacement, independently per observation.
+    - `block_length=1` — stationary bootstrap with expected block length 1.
+    - `block_length>1` — circular block bootstrap with that fixed block length, for dependent (e.g. time-series) data.
+- `method` (new in 0.10.0) — choose the scheme explicitly (upstream
+  `bootstrap_mean_ci_with_options`); `block_length` is then its (expected) block length:
+    - `"iid"` — IID bootstrap (`block_length` ignored).
+    - `"stationary"` — stationary bootstrap (Politis & Romano, 1994), geometric blocks with
+      mean `block_length >= 1` (may be fractional), wrapping around; R `boot::tsboot(sim = "geom")`.
+    - `"circular"` — circular block bootstrap, fixed blocks of integer `block_length >= 1`
+      wrapping around; R `boot::tsboot(sim = "fixed")`.
+    - `"moving_block"` — moving (non-circular) block bootstrap (Kuensch, 1989), blocks of
+      integer `block_length >= 1` kept inside the series (the scheme of R `MCS::MCSprocedure`).
 - `seed` — random seed for reproducibility. Without one, each call draws fresh resamples (non-deterministic).
+
+**Validation (0.10.0):** IID, stationary (l = 1, 5, 10) and circular (l = 5, 10) intervals
+match R `boot::tsboot` with B = 20000 on both sides: standard error within 3 %, bounds within
+0.1 SE. `method=None` and the equivalent explicit `method` give bit-identical results.
 
 **Returns:** See [Bootstrap CI Output](../outputs.md#bootstrap-ci-output): `Struct{estimate, se, ci_lower, ci_upper, conf_level, n_bootstrap}`.
 
@@ -239,6 +254,9 @@ Y = [6.5, 7.1, 6.8, 7.4, 6.0, 7.9, 6.6, 7.2, 6.9, 7.05]
 df = pl.DataFrame({"Y": Y})
 
 print(df.select(ps.bootstrap_mean_ci("Y", seed=42)))
+
+# Stationary bootstrap with expected block length 2.5
+print(df.select(ps.bootstrap_mean_ci("Y", method="stationary", block_length=2.5, seed=42)))
 ```
 
 ---
@@ -246,7 +264,7 @@ print(df.select(ps.bootstrap_mean_ci("Y", seed=42)))
 ## `bootstrap_ci`
 
 Percentile bootstrap confidence interval for a fixed statistic (`"mean"`, `"median"`,
-or `"std"`), using the IID (nonparametric) bootstrap.
+or `"std"`), using the IID (nonparametric) bootstrap by default or a block bootstrap.
 
 ```python title="Signature"
 ps.bootstrap_ci(
@@ -255,8 +273,15 @@ ps.bootstrap_ci(
     n_bootstrap: int = 1000,
     conf_level: float = 0.95,
     seed: int | None = None,
+    method: str = "iid",  # "iid", "stationary", "circular", "moving_block"
+    block_length: float | None = None,
 ) -> pl.Expr
 ```
+
+**Parameters (new in 0.10.0):** `method` and `block_length` choose the resampling scheme
+exactly as in [`bootstrap_mean_ci`](#bootstrap_mean_ci) (upstream
+`bootstrap_ci_with_options`); `block_length` is required for the block schemes. The default
+`method="iid"` gives the same results as earlier releases.
 
 **Returns:** See [Bootstrap CI Output](../outputs.md#bootstrap-ci-output): `Struct{estimate, se, ci_lower, ci_upper, conf_level, n_bootstrap}`.
 
@@ -269,7 +294,8 @@ is exposed; arbitrary Python callables are not accepted, and an unknown `statist
 raises `ValueError` immediately (client-side, before reaching Rust).
 
 **Notes:** `statistic="mean"` is bit-identical to `bootstrap_mean_ci(block_length=0)`
-for the same seed (both use the same mean closure in the Rust backend). `"std"` is
+for the same seed (both use the same mean closure in the Rust backend), and to
+`bootstrap_mean_ci(method=m, block_length=l)` for the same block scheme. `"std"` is
 the sample standard deviation (denominator `n - 1`). Non-finite values are dropped
 before resampling; invalid parameters or fewer than 2 finite observations yield an
 all-NaN struct (never an exception).

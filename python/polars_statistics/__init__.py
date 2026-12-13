@@ -44,6 +44,7 @@ from polars_statistics._polars_statistics import (
     # Non-Parametric Tests
     MannWhitneyU,
     MomentAccumulator,
+    MovingBlockBootstrap,
     NegativeBinomial,
     PassiveAggressive,
     # Penalized GLM
@@ -69,6 +70,10 @@ from polars_statistics._polars_statistics import (
     YuenTest,
 )
 from polars_statistics.exprs import (
+    # Time-series diagnostics
+    acf,
+    # Distribution tests
+    ad_test_ksamp,
     # Survival (AFT) expressions
     aft,
     aft_formula,
@@ -101,6 +106,7 @@ from polars_statistics.exprs import (
     bls_summary,
     bootstrap_ci,
     bootstrap_mean_ci,
+    box_pierce,
     brown_forsythe,
     brunner_munzel,
     check_binary_separation,
@@ -120,12 +126,14 @@ from polars_statistics.exprs import (
     contingency_coef,
     cooks_distance,
     cramers_v,
+    cvm_test_2sample,
     dagostino,
     dffits,
     # Forecast tests
     diebold_mariano,
     distance_cor,
     dunn_test,
+    durbin_watson_test,
     # Empirical-Bayes shrinkage expression
     eb_shrink,
     elastic_net,
@@ -137,6 +145,7 @@ from polars_statistics.exprs import (
     # Modern tests
     energy_distance,
     energy_distance_nd,
+    epps_singleton_test,
     expanding_ols,
     externally_studentized_residuals,
     fisher_exact,
@@ -159,6 +168,7 @@ from polars_statistics.exprs import (
     jarque_bera,
     kendall,
     kruskal_wallis,
+    ks_test_2sample,
     lasso,
     lasso_formula,
     lasso_formula_predict,
@@ -166,6 +176,7 @@ from polars_statistics.exprs import (
     lasso_predict,
     lasso_summary,
     leverage,
+    ljung_box,
     lm_dynamic,
     lm_dynamic_predict,
     # GLM expressions
@@ -209,6 +220,7 @@ from polars_statistics.exprs import (
     one_way_anova,
     # Post-hoc / p-value adjustment expressions
     p_adjust,
+    pacf,
     pairwise_t_test,
     partial_cor,
     # Correlation tests
@@ -278,6 +290,7 @@ from polars_statistics.exprs import (
     tost_wilcoxon_paired,
     tost_wilcoxon_two_sample,
     tost_yuen,
+    ttest_1samp,
     # Parametric tests
     ttest_ind,
     ttest_paired,
@@ -351,6 +364,7 @@ __all__ = [
     # Bootstrap
     "StationaryBootstrap",
     "CircularBlockBootstrap",
+    "MovingBlockBootstrap",
     # Parametric Test Models
     "TTestInd",
     "TTestPaired",
@@ -369,6 +383,7 @@ __all__ = [
     # Parametric test expressions
     "ttest_ind",
     "ttest_paired",
+    "ttest_1samp",
     "brown_forsythe",
     "yuen_test",
     "one_way_anova",
@@ -384,6 +399,17 @@ __all__ = [
     "rank_biserial",
     "matched_pairs_rank_biserial",
     "rank_biserial_from_u",
+    # Two-sample / k-sample distribution test expressions
+    "ks_test_2sample",
+    "ad_test_ksamp",
+    "cvm_test_2sample",
+    "epps_singleton_test",
+    # Time-series diagnostic expressions
+    "acf",
+    "pacf",
+    "ljung_box",
+    "box_pierce",
+    "durbin_watson_test",
     # Distributional test expressions
     "shapiro_wilk",
     "dagostino",

@@ -242,6 +242,44 @@ df.select(ps.ttest_paired("before", "after", alternative="less"))
 
 ---
 
+## `ttest_1samp`
+
+One-sample t-test of whether the mean of `x` equals `mu`, with the confidence interval for
+the mean and Cohen's d. New in 0.10.0 (upstream `t_test_one_sample` + `cohens_d_one_sample`).
+
+```python
+ps.ttest_1samp(
+    x: Union[pl.Expr, str],
+    mu: float = 0.0,
+    alternative: str = "two-sided",  # "two-sided", "less", "greater"
+    conf_level: float = 0.95,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, df: Float64, p_value: Float64, estimate: Float64, ci_lower: Float64, ci_upper: Float64, cohens_d: Float64}`
+
+- `estimate`: the sample mean; `ci_lower`/`ci_upper`: the `conf_level` interval for the mean
+  (one-sided alternatives give an infinite bound)
+- `cohens_d`: `(mean(x) - mu) / sd(x)`, as [`cohens_d_one_sample`](effect-sizes.md#cohens_d_one_sample)
+
+**R equivalent:** `t.test(x, mu = mu, alternative = alternative, conf.level = conf_level)`.
+Validated against R for all three alternatives at 0.95 and 0.9 (statistic and df 1e-10,
+p-value and interval 1e-9).
+
+**Notes:** Non-finite values are dropped; fewer than 2 observations give an all-NaN struct.
+`ValueError` for a `conf_level` outside `(0, 1)`.
+
+**Example:**
+```python
+# Is the mean response time 5 seconds?
+df.select(ps.ttest_1samp("response_time", mu=5.0).alias("t")).unnest("t")
+
+# One-sided, per group
+df.group_by("site").agg(ps.ttest_1samp("y", mu=0.0, alternative="greater").alias("t"))
+```
+
+---
+
 ## `brown_forsythe`
 
 Brown-Forsythe test for equality of variances (homoscedasticity).
