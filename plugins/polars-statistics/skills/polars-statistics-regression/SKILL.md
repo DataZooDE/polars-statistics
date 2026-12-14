@@ -229,6 +229,12 @@ Quantile(
   .coefficients, .intercept, .tau, .alpha
   .converged, .iterations                 # (0.11.0)
   .pseudo_r_squared, .check_loss, .fitted_values, .residuals
+  .inference(x, y, se="nid", level=0.95, n_boot=200, seed=0) -> dict   # (0.11.0) quantreg summary.rq;
+      # se: nid | iid | boot; keys estimate, std_error, statistic, p_value, conf_low, conf_high,
+      # covariance, df_residual, bandwidth, sparsity, n_boot, se, tau, level (intercept first)
+  .predict_interval(x, level=0.95) -> dict   # (0.11.0) predict.rq confidence; needs .inference() first
+  .process(x, y, taus, se=None, level=0.95) -> dict   # (0.11.0) rq(tau=taus); len(taus) x k arrays
+  Quantile.hall_sheather_bandwidth(tau, n) -> float   # (0.11.0) quantreg bandwidth.rq
 
 Isotonic(
     increasing: bool = True,
@@ -977,8 +983,10 @@ ps.lasso_summary(y, *x, lambda_=1.0, add_intercept=None, with_intercept=None)
 ps.wls_summary(y, weights, *x, add_intercept=None, with_intercept=None, solve_method=None, alias_tolerance=1e-7)
 ps.rls_summary(y, *x, forgetting_factor=0.99, add_intercept=None, with_intercept=None, initial_p_diagonal=1e6)
 ps.bls_summary(y, *x, lower_bound=None, upper_bound=None, add_intercept=None, with_intercept=None)
-ps.quantile_summary(y, *x, tau=0.5, add_intercept=None, with_intercept=None, alpha=0.0)   # alpha (0.11.0)
-# Note: quantile_summary std_error/statistic/p_value are NaN (no analytic SEs)
+ps.quantile_summary(y, *x, tau=0.5, add_intercept=None, with_intercept=None, alpha=0.0, se=None, n_boot=200, seed=0)   # alpha, se (0.11.0)
+# Note: quantile_summary std_error/statistic/p_value are NaN unless se="iid"|"nid"|"boot" (quantreg summary.rq; needs alpha=0)
+ps.quantile_process(y, *x, taus=(0.1, 0.25, 0.5, 0.75, 0.9), add_intercept=None, with_intercept=None, se=None, level=0.95, n_boot=200, seed=0)   # (0.11.0)
+# -> List[Struct{tau, term, estimate, std_error, statistic, p_value, conf_low, conf_high}], one row per (tau, term)
 
 ps.logistic_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.poisson_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
@@ -1034,8 +1042,8 @@ ps.wls_predict(y, weights, *x, add_intercept=True, solve_method=None, interval=N
 ps.rls_predict(y, *x, forgetting_factor=0.99, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, initial_p_diagonal=1e6)
 ps.bls_predict(y, *x, lower_bound=None, upper_bound=None, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
 ps.nnls_predict(y, *x, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
-ps.quantile_predict(y, *x, tau=0.5, add_intercept=True, null_policy="drop", name=None, alpha=0.0)   # alpha (0.11.0)
-# Note: quantile_predict has no interval= param (lower/upper NaN)
+ps.quantile_predict(y, *x, tau=0.5, add_intercept=True, null_policy="drop", name=None, alpha=0.0, interval=None, level=0.95, se="nid", n_boot=200, seed=0)   # alpha, interval (0.11.0)
+# Note: quantile_predict lower/upper are NaN unless interval="confidence" (quantreg predict.rq; no "prediction")
 ps.isotonic_predict(y, x, increasing=True, null_policy="drop", name=None)   # single x; no intervals
 
 ps.logistic_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
@@ -1858,6 +1866,21 @@ q = Quantile(tau=0.5, alpha=0.05).fit(X, y, weights=w)
 df = pl.DataFrame({"y": y, "x1": X[:, 0], "x2": X[:, 1]})
 print(df.select(ps.quantile("y", "x1", "x2", alpha=0.05).alias("q"))["q"][0]["coefficients"])
 
+# Quantile inference (quantreg summary.rq / predict.rq) and the quantile process (0.11.0)
+qm = Quantile(tau=0.5).fit(X, y)
+inf = qm.inference(X, y, se="nid")
+print(inf["std_error"], inf["p_value"])
+print(qm.predict_interval(X[:3], level=0.9)["lower"])
+print(df.select(ps.quantile_summary("y", "x1", "x2", se="iid").alias("s"))["s"][0])
+print(df.select(ps.quantile_process("y", "x1", "x2", taus=[0.25, 0.5, 0.75]).alias("p"))["p"][0])
+
+# na_action="exclude" (R na.exclude): residuals padded with NaN at the dropped rows (0.11.0)
+Xn = X.copy()
+Xn[0, 0] = np.nan
+r_ex = Ridge(lambda_=1.0, na_action="exclude").fit(Xn, y)
+assert len(r_ex.residuals) == len(y) and np.isnan(r_ex.residuals[0])
+assert r_ex.n_na_removed == 1
+
 # Huber with the scale estimated jointly (sklearn HuberRegressor)
 hj = Huber(scale="joint").fit(X, y)
 print(df.select(ps.huber("y", "x1", "x2", scale="joint").alias("h"))["h"][0]["coefficients"])
@@ -1904,7 +1927,9 @@ print("lambda:", sp.lambda_)
 
 **`ps.aid` expression has no `ic=` kwarg.** The expression form `ps.aid(y, intermittent_threshold=0.3, detect_anomalies=True)` does not expose the information criterion. Use the PyModel `Aid(ic="bic")` if you need to control IC.
 
-**`quantile_predict` and `isotonic_predict` have no interval= parameter.** Quantile regression intervals require bootstrap (not yet wired); isotonic is a step function with no parametric uncertainty. These expressions' `lower`/`upper` fields are always NaN.
+**`isotonic_predict` has no interval= parameter** (a step function with no parametric uncertainty; `lower`/`upper` are NaN). `quantile_predict` gives intervals only with `interval="confidence"` (0.11.0).
+
+**`na_action=` (0.11.0) on `OLS`, `WLS`, `Ridge`, `ElasticNet`, `Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie`.** NaN rows of `X`/`y` are omitted by default (`None` = `"omit"`, R `na.omit`; per-row accessors have the complete-case length). `"exclude"` (R `na.exclude`) pads `residuals` / `fitted_values` (and GLM deviance/pearson/working residuals) to the input length with NaN; `"fail"` raises; `"pass"` hands NaN to the solver. `.na_action` and `.n_na_removed` report it. With row-aligned `weights` / `offset` (always for `WLS`) NaN rows cannot be dropped: that raises. Expressions keep `null_policy` instead.
 
 **`lm_dynamic_predict` lower/upper are always NaN.** No analytic intervals for the time-varying coefficient mixture model.
 

@@ -22,7 +22,8 @@ ps.tweedie_summary(y, *x, var_power=1.5, with_intercept=True) -> pl.Expr
 ps.probit_summary(y, *x, with_intercept=True) -> pl.Expr
 ps.cloglog_summary(y, *x, with_intercept=True) -> pl.Expr
 ps.alm_summary(y, *x, distribution="normal", with_intercept=True) -> pl.Expr
-ps.quantile_summary(y, *x, tau=0.5, with_intercept=True, alpha=0.0) -> pl.Expr
+ps.quantile_summary(y, *x, tau=0.5, with_intercept=True, alpha=0.0, se=None, n_boot=200, seed=0) -> pl.Expr
+ps.quantile_process(y, *x, taus=(0.1, 0.25, 0.5, 0.75, 0.9), with_intercept=True, se=None, level=0.95, n_boot=200, seed=0) -> pl.Expr
 ps.penalized_glm_summary(y, *x, family="poisson", vcov_type="laplace", conf_level=0.95, ...) -> pl.Expr
 ps.aft_summary(time, event, *x, distribution="weibull", vcov_type="laplace", conf_level=0.95, ...) -> pl.Expr
 ```
@@ -37,7 +38,9 @@ locally. See [Inference Summary Output](../outputs.md#inference-summary-output),
 [Penalized GLM](penalized-glm.md#penalized_glm_summary), and
 [Survival Regression (AFT)](survival.md#aft_summary).
 
-**Note on `quantile_summary`:** Quantile regression has no analytic standard errors, so the `std_error`, `statistic`, and `p_value` columns are returned as NaN. The coefficient estimates themselves are still valid. `alpha` (0.11.0) is the L1 penalty on the slopes, as in `ps.quantile`; `quantile_predict` takes it too.
+**Note on `quantile_summary`:** by default the `std_error`, `statistic`, and `p_value` columns are NaN. With `se=` (0.11.0) they follow `quantreg::summary.rq(se = ...)`: `"iid"`, `"nid"` (Hendricks–Koenker sandwich, Hall–Sheather bandwidth) or `"boot"` (`(x, y)` bootstrap with `n_boot` resamples from `seed`; reproducible, draws differ from R's); the p-value is two-sided Student's t with `n − k` d.f. `se` needs `alpha = 0`. `alpha` (0.11.0) is the L1 penalty on the slopes, as in `ps.quantile`; `quantile_predict` takes it too. Same values as `Quantile.inference`.
+
+**`quantile_process`** (0.11.0) fits one quantile regression per `tau` (`quantreg::rq(y ~ x, tau = taus)`, anofox-regression `quantile_process`) and returns a `List[Struct]` with a row per `(tau, term)`: `tau`, `term`, `estimate`, `std_error`, `statistic`, `p_value`, `conf_low`, `conf_high` (all but `estimate` NaN without `se`; limits at `level`).
 
 **Note on `ridge_summary` (`lambda_ > 0`):** `std_error` is the ridge sandwich
 standard error (`sigma^2 * A @ X'X @ A'`, matching R), but `statistic`/`p_value`
@@ -153,7 +156,7 @@ only with `interval="confidence"` (0.11.0; Wald intervals from the `vcov_type` c
 
 | Function | Why no intervals |
 |----------|------------------|
-| `quantile_predict` | The fitted model keeps no training data, so anofox-regression returns NaN intervals here. |
+| `quantile_predict` | Unless `interval="confidence"` (0.11.0, with `level=`, `se="nid"` default / `"iid"` / `"boot"`; `quantreg::predict.rq(interval = "confidence")`, the same values as `Quantile.predict_interval`). There is no prediction interval; intervals need `alpha = 0`. |
 | `isotonic_predict` | Step-function fit with no parametric uncertainty estimate. |
 | `lm_dynamic_predict` | Unless `interval="confidence"` / `"prediction"` (0.11.0, with `level=`; anofox-regression `FittedLmDynamic::predict_with_interval`, the same values as `LmDynamic.predict_interval`). |
 | `penalized_glm_predict` | Unless `interval="confidence"` (0.11.0). |

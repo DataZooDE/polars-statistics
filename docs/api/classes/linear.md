@@ -63,6 +63,27 @@ not a separate constructor kwarg, it is inferred from the `lower_bound`/`upper_b
 See [GLM Model Classes](glm.md#common-interface) for the GLM-family `model_type`/`family`/
 `link` table (`Logistic`/`Probit`/`Cloglog` share `family="binomial"` but differ by `link`).
 
+### Missing values: `na_action` (0.11.0)
+
+`OLS`, `WLS`, `Ridge`, `ElasticNet` and the classic GLMs (`Logistic`, `Probit`, `Cloglog`,
+`Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie`) take `na_action=` (R `na.action`,
+anofox-regression `NaAction`) for rows of `X` / `y` with NaN:
+
+| `na_action` | Behaviour |
+|-------------|-----------|
+| `None` (default) / `"omit"` | Fit the complete cases (`na.omit`); per-row accessors have the complete-case length. This is what a fit with NaN did before. |
+| `"exclude"` | Same fit, but `residuals` / `fitted_values` (and the GLM `deviance_residuals`, `pearson_residuals`, `working_residuals`) are padded back to the input length with NaN (`na.exclude`). |
+| `"fail"` | Raise `ValueError` on any NaN (`na.fail`). |
+| `"pass"` | Hand the NaN to the solver. |
+
+`model.na_action` returns the setting and `model.n_na_removed` the number of dropped rows.
+Rows cannot be dropped when the fit has row-aligned `weights` or an `offset` (always the case
+for `WLS`): with NaN present that raises, so clean all inputs first. Ridge, ElasticNet and the
+GLM classes also gained `residuals` (response residuals) and `fitted_values` getters.
+Validated against R `lm(..., na.action = na.exclude)` and `glm(..., family = poisson,
+na.action = na.exclude)` (anofox-regression v0.12.2 `issue205_na_exclude`). The expressions keep
+their own `null_policy`.
+
 ---
 
 ## OLS
@@ -576,6 +597,34 @@ The expression `ps.quantile(..., alpha=...)` takes the same option, and since 0.
 so do `ps.quantile_summary` and `ps.quantile_predict`. **`epsilon`** (0.11.0) smooths
 the IRLS weights `1 / max(|r|, epsilon)` of the warm start; the simplex polish then
 reaches the exact LP optimum, so it rarely changes the result.
+
+### Inference, prediction intervals and the quantile process (0.11.0)
+
+```python
+m = Quantile(tau=0.5).fit(X, y)
+inf = m.inference(X, y, se="nid", level=0.95)  # se: "nid" | "iid" | "boot"
+# dict: estimate, std_error, statistic, p_value, conf_low, conf_high (intercept first),
+#       covariance, df_residual, bandwidth, sparsity, n_boot, se, tau, level
+p = m.predict_interval(X_new, level=0.95)     # dict: fit, se, lower, upper
+proc = m.process(X, y, taus=[0.1, 0.25, 0.5, 0.75, 0.9], se="nid")
+# dict: taus and len(taus) x k arrays estimate, std_error, ..., conf_high
+Quantile.hall_sheather_bandwidth(tau=0.5, n=100)  # 0.2093... (quantreg bandwidth.rq)
+```
+
+`inference` reproduces `quantreg::summary.rq(se = ...)` (anofox-regression
+`FittedQuantile::inference`): `"iid"` is `τ(1−τ) s² (XᵀX)⁻¹` with the sparsity `s` from the
+ordered residuals, `"nid"` the Hendricks–Koenker sandwich with the Hall–Sheather bandwidth,
+`"boot"` an `(x, y)`-pair bootstrap with `n_boot=200` resamples from `seed=0` (reproducible;
+the draws differ from R's, so only the size of the SEs matches R). `statistic = estimate /
+std_error`, p-values are two-sided from Student's t with `n − k` d.f. and the limits are
+`estimate ± t · std_error`. Pass the data the model was fitted on; weighted or L1-penalized
+(`alpha > 0`) fits raise `ValueError`. `predict_interval` uses the covariance of the last
+`inference` call (`quantreg::predict.rq(interval = "confidence")`; there is no prediction
+interval) and raises until `inference` has run. `process` refits at each `τ`
+(`rq(y ~ x, tau = taus)`) with this model's `with_intercept`. Validated against quantreg 6.1
+(`summary.rq`, `predict.rq`, `rq(tau = 1:9/10)`) at 1e-8. The expressions are
+`ps.quantile_summary(se=)`, `ps.quantile_predict(interval="confidence")` and
+`ps.quantile_process`.
 
 ---
 

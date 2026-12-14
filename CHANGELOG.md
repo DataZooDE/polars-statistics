@@ -59,12 +59,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ps.anova_table(rank_tolerance=)`; `ps.breusch_pagan(z=...)` (custom auxiliary
   regressors, `bptest(varformula = ~ z)`); `alpha=` on `ps.quantile_summary` /
   `ps.quantile_predict`; `interval=` / `level=` on `ps.lm_dynamic_predict`.
+- Regression: quantile regression inference (quantreg `summary.rq` / `predict.rq`):
+  `Quantile.inference(X, y, se="nid" | "iid" | "boot", level=)`, `Quantile.predict_interval`,
+  `Quantile.process(X, y, taus)` (regression-quantile process) and
+  `Quantile.hall_sheather_bandwidth(tau, n)`; `se=` / `n_boot=` / `seed=` on
+  `ps.quantile_summary` (default output unchanged), `interval="confidence"` / `level=` / `se=`
+  on `ps.quantile_predict` and the new `ps.quantile_process` expression.
+- Regression: `na_action=` (`"omit"` default, `"exclude"`, `"fail"`, `"pass"`; R `na.action`) on
+  `OLS`, `WLS`, `Ridge`, `ElasticNet`, `Logistic`, `Probit`, `Cloglog`, `Poisson`,
+  `NegativeBinomial`, `Gamma` and `Tweedie`, with `na_action` / `n_na_removed` getters;
+  `"exclude"` pads residuals and fitted values with NaN as `na.exclude`. `residuals` and
+  `fitted_values` getters on `Ridge`, `ElasticNet` and the classic GLM classes.
 - Regression (Rust API): additive `ridge_fit_with`, `elastic_net_fit_with`,
   `ridge_summary_fit_with`, `elastic_net_summary_fit_with`, `ridge_predict_fit_with`,
   `elastic_net_predict_fit_with`, `quantile_summary_fit_with`, `quantile_predict_fit_with`,
   `lm_dynamic_predict_fit_with`, `penalized_glm_predict_fit_with`, `anova_table_fit_with`,
-  `nested_f_test_indices_fit`, `breusch_pagan_z_fit` and `variance_decomposition_fit`, with
-  new kwargs structs; `PenalizedGlmKwargs` keeps its 0.10 field set (the predict-only
+  `nested_f_test_indices_fit`, `breusch_pagan_z_fit`, `variance_decomposition_fit`,
+  `quantile_summary_fit_se` and `quantile_process_fit`, with new kwargs structs; `PenalizedGlmKwargs` keeps its 0.10 field set (the predict-only
   `interval` moved to `PenalizedGlmPredictKwargs`).
 
 ### Fixed

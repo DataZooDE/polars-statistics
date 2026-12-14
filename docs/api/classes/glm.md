@@ -84,6 +84,13 @@ The `*_predict` expressions take `se=True` for the same standard error as a trai
 the covariance — R `glm(family = quasipoisson)` (same coefficients); the value used is
 the `dispersion` getter (1 by default). Validated against R `glm` to 1e-6.
 
+### Missing values (`na_action`, 0.11.0)
+
+Every classic GLM class takes `na_action=` (`"omit"` default, `"exclude"`, `"fail"`,
+`"pass"`; R `na.action`) and has `na_action`, `n_na_removed`, `residuals` (response) and
+`fitted_values` getters; under `"exclude"` the residual accessors are NaN-padded to the
+input rows. See [Missing values: `na_action`](linear.md#missing-values-na_action-0110).
+
 ### Offsets, prior weights, covariance and residuals (0.11.0)
 
 Every classic GLM class (`Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`,
