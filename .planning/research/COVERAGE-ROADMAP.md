@@ -9,7 +9,27 @@
 
 Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regression, as defined in the audits.
 
-## Naming issue to resolve in v0.11.0
+## Status
+
+- **v0.11.0 — done** (#70, #71, #72; docs refresh in the v0.11.0 docs PR): S-A, S-D, R-F1,
+  R-F2, R-F4, R-F6 (except `calibrate_cph`) and R-F17. The kappa naming issue below is
+  resolved: `statistic` is now the z value and the SE moved to a new `se` field.
+  Left open, per the PR reports:
+  - **Moved to a later milestone:** `calibrate_cph` (R-F9, v0.14 with validate/calibrate);
+    `kaplan_meier` extras (entry, weights, cluster, strata, robust SE).
+  - **Upstream-only or missing upstream:** GLM partial residuals (upstream supports them
+    for penalized-GLM fits only); `press` on GLMs (NaN upstream); PSpline `eval` /
+    `mean_se` (private upstream; `predict_interval` covers them); quantile and isotonic
+    predict intervals (NaN upstream); `na_action` on `LogisticRegression`; NaN-row
+    dropping when weights or an offset are set; the Cohen's kappa SE, which differs from
+    `psych::cohen.kappa` (exposed as-is, strict xfail, to be filed upstream).
+  - **Not done:** `vcov_type` on the `penalized_glm` / `aft` fit expressions and on
+    `aft_predict_*` (no SE in those outputs); Huber summary/predict expressions; expression
+    kwargs for OLS `rank_tolerance` and LmDynamic `auto_span` (classes only).
+  - **Won't do:** `bootstrap_ci` with a custom statistic and `PermutationEngine` (a Rust
+    closure can't cross the Polars plugin boundary); `rank` (Polars `rank("average")`).
+
+## Naming issue to resolve in v0.11.0 (resolved)
 
 `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef` return the **standard
 error** in the field named `statistic`, and they drop the upstream z value and confidence
