@@ -446,12 +446,7 @@ pub fn epps_singleton_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
         .collect();
     let t: Option<Vec<f64>> = match inputs.get(2) {
         Some(s) if !s.dtype().is_null() => match s.list()?.get_as_series(0) {
-            Some(inner) => Some(
-                super::inputs::as_f64(&inner)?
-                    .into_iter()
-                    .flatten()
-                    .collect(),
-            ),
+            Some(inner) => Some(super::inputs::as_f64(&inner)?.iter().flatten().collect()),
             None => None,
         },
         _ => None,

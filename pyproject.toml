@@ -73,7 +73,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Typing :: Typed",
 ]
-dependencies = ["polars>=1.0.0"]
+dependencies = ["polars>=1.10,<3"]
 
 [project.optional-dependencies]
 numpy = ["numpy>=1.21"]
