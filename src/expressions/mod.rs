@@ -6,6 +6,7 @@
 mod aft;
 mod categorical;
 mod correlation;
+mod cox;
 mod distributional;
 mod forecast;
 mod inputs;
@@ -29,6 +30,8 @@ pub use aft::*;
 pub use categorical::*;
 #[allow(unused_imports)]
 pub use correlation::*;
+#[allow(unused_imports)]
+pub use cox::*;
 #[allow(unused_imports)]
 pub use distributional::*;
 #[allow(unused_imports)]

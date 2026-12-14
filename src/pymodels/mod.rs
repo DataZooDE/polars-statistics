@@ -51,6 +51,7 @@ mod py_wls;
 
 // Survival models
 mod py_aft;
+mod py_cox;
 
 // Statistical test models
 mod py_brown_forsythe;
@@ -100,6 +101,7 @@ pub use py_wls::PyWLS;
 
 // Survival model exports
 pub use py_aft::PyAFT;
+pub use py_cox::PyCoxPH;
 
 // Statistical test model exports
 pub use py_brown_forsythe::PyBrownForsythe;
