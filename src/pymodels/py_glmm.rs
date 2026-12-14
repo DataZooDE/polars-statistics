@@ -31,6 +31,14 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of EM/PIRLS iterations.
 /// tol : float, default 1e-8
 ///     Convergence tolerance.
+/// n_agq : int, default 0
+///     Integration of the random effects for non-Gaussian families, as
+///     lme4's ``nAGQ``: ``0`` Laplace with the PIRLS fixed effects
+///     (``glmer(nAGQ = 0)``); ``1`` Laplace with the fixed effects optimised
+///     jointly with θ (``glmer``'s default; Hessian-based standard errors);
+///     ``> 1`` adaptive Gauss–Hermite quadrature with that many nodes (single
+///     scalar random intercept only). Single grouping factor only; ignored by
+///     the Gaussian family.
 ///
 /// Examples
 /// --------
@@ -65,6 +73,9 @@ pub struct PyGLMM {
     tol: f64,
     /// Compute Satterthwaite degrees of freedom (Gaussian fits only).
     satterthwaite: bool,
+    /// lme4 `nAGQ`: 0 (PIRLS Laplace), 1 (joint Laplace), >1 (adaptive
+    /// Gauss–Hermite quadrature, scalar random intercept only).
+    n_agq: usize,
     fitted: Option<FittedGlmm>,
 }
 
@@ -78,7 +89,7 @@ impl PyGLMM {
     /// :attr:`satterthwaite_df` and :meth:`inference`.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=true, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, satterthwaite=false))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=true, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, satterthwaite=false, n_agq=0))]
     fn gaussian(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -91,6 +102,7 @@ impl PyGLMM {
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
         satterthwaite: bool,
+        n_agq: usize,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
@@ -108,13 +120,14 @@ impl PyGLMM {
             tol,
         )?;
         model.satterthwaite = satterthwaite;
+        model.n_agq = n_agq;
         Ok(model)
     }
 
     /// Construct a Poisson GLMM.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, n_agq=0))]
     fn poisson(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -126,6 +139,7 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        n_agq: usize,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
@@ -142,12 +156,13 @@ impl PyGLMM {
             max_iter,
             tol,
         )
+        .map(|m| m.with_n_agq(n_agq))
     }
 
     /// Construct a Binomial (logistic) GLMM.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, n_agq=0))]
     fn binomial(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -159,6 +174,7 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        n_agq: usize,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
@@ -175,6 +191,7 @@ impl PyGLMM {
             max_iter,
             tol,
         )
+        .map(|m| m.with_n_agq(n_agq))
     }
 
     /// Construct a negative-binomial (NB2) GLMM with the log link,
@@ -191,7 +208,7 @@ impl PyGLMM {
     ///     When omitted (default), theta is estimated from the data.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (nb_theta=None, add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (nb_theta=None, add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, n_agq=0))]
     fn negative_binomial(
         py: Python<'_>,
         nb_theta: Option<f64>,
@@ -204,6 +221,7 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        n_agq: usize,
     ) -> PyResult<Self> {
         if let Some(t) = nb_theta {
             if !t.is_finite() || t <= 0.0 {
@@ -227,13 +245,14 @@ impl PyGLMM {
             max_iter,
             tol,
         )
+        .map(|m| m.with_n_agq(n_agq))
     }
 
     /// Construct a Gamma GLMM with the log link (`y > 0`), matching
     /// `lme4::glmer(family = Gamma(link = "log"), nAGQ = 0)`.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, n_agq=0))]
     fn gamma(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -245,6 +264,7 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        n_agq: usize,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
@@ -261,6 +281,7 @@ impl PyGLMM {
             max_iter,
             tol,
         )
+        .map(|m| m.with_n_agq(n_agq))
     }
 
     /// Construct a Tweedie (compound Poisson-gamma) GLMM with variance power
@@ -273,7 +294,7 @@ impl PyGLMM {
     ///     Tweedie variance power. Must satisfy `1 < power < 2`.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (power=1.5, add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (power=1.5, add_intercept=None, with_intercept=None, reml=false, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, n_agq=0))]
     fn tweedie(
         py: Python<'_>,
         power: f64,
@@ -286,6 +307,7 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        n_agq: usize,
     ) -> PyResult<Self> {
         if !(power.is_finite() && power > 1.0 && power < 2.0) {
             return Err(PyValueError::new_err(format!(
@@ -307,6 +329,7 @@ impl PyGLMM {
             max_iter,
             tol,
         )
+        .map(|m| m.with_n_agq(n_agq))
     }
 
     /// Fit the GLMM with a single grouping factor.
@@ -889,6 +912,203 @@ impl PyGLMM {
         ))
     }
 
+    /// Number of estimated parameters (``df`` of lme4's ``logLik``): fixed
+    /// effects, random-effects covariance parameters and the dispersion
+    /// where the family has one.
+    #[getter]
+    fn n_parameters(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.n_parameters())
+    }
+
+    /// Number of observations the model was fitted on.
+    #[getter]
+    fn n_observations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.n_observations())
+    }
+
+    /// Akaike information criterion ``2k − 2 log L`` (R ``AIC`` of an lme4 fit).
+    #[getter]
+    fn aic(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.aic())
+    }
+
+    /// Bayesian information criterion ``k log n − 2 log L`` (R ``BIC``).
+    #[getter]
+    fn bic(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.bic())
+    }
+
+    /// Residual degrees of freedom ``n − k`` (lme4 ``df.residual()``).
+    #[getter]
+    fn df_residual(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.df_residual())
+    }
+
+    /// Random-intercept standard deviation ``σ_b = √Σ[0][0]``.
+    #[getter]
+    fn sd_random(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.sd_random())
+    }
+
+    /// Random-intercept variance ``σ_b² = Σ[0][0]``.
+    #[getter]
+    fn var_random(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.var_random())
+    }
+
+    /// Conditional fitted values ``g⁻¹(x'β + z'b + offset)`` of the training
+    /// data on the response scale (lme4 ``fitted()``).
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.fitted_values().iter().copied(),
+        ))
+    }
+
+    /// Population-level fitted values ``g⁻¹(x'β + offset)`` (random effects at
+    /// zero; lme4 ``predict(re.form = NA)`` on the training data).
+    #[getter]
+    fn fitted_population<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.fitted_population().iter().copied(),
+        ))
+    }
+
+    /// Response residuals ``y − fitted`` (lme4 ``residuals(type = "response")``).
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.residuals().into_numpy(py))
+    }
+
+    /// Pearson residuals ``(y − μ)/√V(μ)`` (lme4 ``residuals(type = "pearson")``;
+    /// not divided by σ).
+    #[getter]
+    fn pearson_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.pearson_residuals().iter().copied(),
+        ))
+    }
+
+    /// Normal intervals ``b ∓ z·se`` for every group's BLUPs (as
+    /// ``broom.mixed::tidy(m, effects = "ran_vals", conf.int = TRUE)``).
+    ///
+    /// Parameters
+    /// ----------
+    /// level : float, default 0.95
+    ///     Interval level in (0, 1).
+    ///
+    /// Returns
+    /// -------
+    /// tuple of numpy.ndarray
+    ///     ``(lower, upper)``, each ``(n_groups, q)`` in the layout of
+    ///     :attr:`random_effects_matrix`.
+    #[pyo3(signature = (level=0.95))]
+    fn random_effects_conf_int<'py>(
+        &self,
+        py: Python<'py>,
+        level: f64,
+    ) -> PyResult<ArrayPair<'py>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        check_level(level)?;
+        let (lo, hi) = fitted.random_effects_conf_int(level);
+        Ok((
+            crate::pymodels::surface::rows_to_numpy(py, &lo),
+            crate::pymodels::surface::rows_to_numpy(py, &hi),
+        ))
+    }
+
+    /// :meth:`random_effects_conf_int` for grouping factor ``f`` of a
+    /// crossed / nested fit; ``None`` for a single-factor fit or an
+    /// out-of-range ``f``.
+    #[pyo3(signature = (f, level=0.95))]
+    fn factor_random_effects_conf_int<'py>(
+        &self,
+        py: Python<'py>,
+        f: usize,
+        level: f64,
+    ) -> PyResult<Option<ArrayPair<'py>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        check_level(level)?;
+        Ok(fitted
+            .factor_random_effects_conf_int(f, level)
+            .map(|(lo, hi)| {
+                (
+                    crate::pymodels::surface::rows_to_numpy(py, &lo),
+                    crate::pymodels::surface::rows_to_numpy(py, &hi),
+                )
+            }))
+    }
+
+    /// Conditional standard errors of the BLUPs of grouping factor ``f``
+    /// (``n_levels × q_f``); ``None`` for a single-factor fit or an
+    /// out-of-range ``f``.
+    fn factor_random_effects_se_matrix<'py>(
+        &self,
+        py: Python<'py>,
+        f: usize,
+    ) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted
+            .factor_random_effects_se_matrix(f)
+            .map(|m| crate::pymodels::surface::rows_to_numpy(py, m)))
+    }
+
     /// Fixed-effect inference table.
     ///
     /// Parameters
@@ -977,6 +1197,20 @@ impl PyGLMM {
     }
 }
 
+/// `(lower, upper)` interval bounds as 2-D numpy arrays.
+type ArrayPair<'py> = (Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>);
+
+/// Reject an interval level outside (0, 1).
+fn check_level(level: f64) -> PyResult<()> {
+    if level > 0.0 && level < 1.0 {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err(format!(
+            "level must be in (0, 1), got {level}"
+        )))
+    }
+}
+
 impl PyGLMM {
     /// Shared factory-construction path for all six family staticmethods:
     /// validates the random-effects structure options once (`random_slopes`
@@ -1030,8 +1264,15 @@ impl PyGLMM {
             max_iter,
             tol,
             satterthwaite: false,
+            n_agq: 0,
             fitted: None,
         })
+    }
+
+    /// Set lme4's `nAGQ` (see the `n_agq` field).
+    fn with_n_agq(mut self, n_agq: usize) -> Self {
+        self.n_agq = n_agq;
+        self
     }
 
     /// Build the upstream `GlmmRegressorBuilder` from the current family and
@@ -1053,7 +1294,8 @@ impl PyGLMM {
         .max_iterations(self.max_iter)
         .tolerance(self.tol)
         .theta_max(self.theta_max)
-        .satterthwaite(self.satterthwaite);
+        .satterthwaite(self.satterthwaite)
+        .n_agq(self.n_agq);
 
         if let Some(per) = &self.random_slopes_per_factor {
             builder = builder.random_slopes_per_factor(per.clone());
