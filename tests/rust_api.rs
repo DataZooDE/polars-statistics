@@ -4916,3 +4916,117 @@ fn v012_model_family_fits() {
     assert!(struct_f64_field(&r, "acme").is_finite());
     assert_eq!(mediate_summary_fit(&med_inputs, &mk).unwrap().len(), 1);
 }
+
+// =============================================================================
+// Univariate drift (anofox_statistics::drift)
+// =============================================================================
+
+fn field_f64(out: &Series, name: &str) -> f64 {
+    out.struct_()
+        .unwrap()
+        .field_by_name(name)
+        .unwrap()
+        .f64()
+        .unwrap()
+        .get(0)
+        .unwrap()
+}
+
+#[test]
+fn drift_fits() {
+    let r: Vec<f64> = (0..60).map(|i| (i % 10) as f64).collect();
+    let c: Vec<f64> = (0..40).map(|i| (i % 10) as f64 + (i % 3) as f64).collect();
+    let div_inputs = |binning: &str| {
+        vec![
+            series_f64("r", &r),
+            series_f64("c", &c),
+            scalar_str("binning", binning),
+            scalar_u32("n_bins", 5),
+            scalar_f64_null("zero_fill"),
+            scalar_f64_null("base"),
+            scalar_bool_null("categorical"),
+            scalar_bool("proportions", false),
+        ]
+    };
+    for fit in [
+        psi_fit,
+        kl_divergence_fit,
+        jensen_shannon_fit,
+        hellinger_fit,
+    ] {
+        for binning in ["auto", "sturges", "quantile", "categorical"] {
+            let out = fit(&div_inputs(binning)).expect("divergence fit failed");
+            assert!(field_f64(&out, "statistic") >= 0.0);
+        }
+        // Trailing inputs may be omitted.
+        let out = fit(&[series_f64("r", &r), series_f64("c", &c)]).unwrap();
+        assert!(field_f64(&out, "statistic") >= 0.0);
+    }
+    assert!(psi_fit(&div_inputs("nope")).is_err());
+
+    // Pre-binned proportions.
+    let props = vec![
+        series_f64("p", &[0.5, 0.5]),
+        series_f64("q", &[0.25, 0.75]),
+        scalar_str("binning", "auto"),
+        scalar_u32("n_bins", 10),
+        scalar_f64_null("zero_fill"),
+        scalar_f64("base", 2.0),
+        scalar_bool_null("categorical"),
+        scalar_bool("proportions", true),
+    ];
+    let js = jensen_shannon_fit(&props).unwrap();
+    let (d, s) = (field_f64(&js, "divergence"), field_f64(&js, "statistic"));
+    assert!((s * s - d).abs() < 1e-15);
+
+    // Labels.
+    let lr = series_str("r", &["a", "a", "b", "c"]);
+    let lc = series_str("c", &["a", "b", "b", "b", "d"]);
+    let out = psi_fit(&[lr.clone(), lc.clone()]).unwrap();
+    assert!(field_f64(&out, "statistic") > 0.0);
+    let out = binned_proportions_fit(&[lr.clone(), lc.clone()]).unwrap();
+    let labels = out.struct_().unwrap().field_by_name("labels").unwrap();
+    assert_eq!(labels.list().unwrap().get_as_series(0).unwrap().len(), 4);
+
+    let out = tvd_test_fit(&[
+        lr.clone(),
+        lc.clone(),
+        scalar_u32("n_perm", 99),
+        scalar_u64("seed", 1),
+    ])
+    .unwrap();
+    assert!(field_f64(&out, "p_value") > 0.0);
+    let out = drift_z_test_fit(&[lr.clone(), lc.clone(), scalar_str("alt", "less")]).unwrap();
+    assert!(field_f64(&out, "p_value") <= 1.0);
+    for fit in [chisq_drift_fit, g_drift_fit] {
+        let out = fit(&[series_f64("r", &r), series_f64("c", &c)]).unwrap();
+        assert!(field_f64(&out, "df") > 0.0);
+    }
+
+    // column_drift: automatic test, explicit test, numeric-only test on labels.
+    let out = column_drift_fit(&[series_f64("r", &r), series_f64("c", &c)]).unwrap();
+    let test = out.struct_().unwrap().field_by_name("test").unwrap();
+    assert_eq!(test.str().unwrap().get(0), Some("ks"));
+    let out = column_drift_fit(&[
+        series_f64("r", &r),
+        series_f64("c", &c),
+        scalar_str("test", "wasserstein"),
+        scalar_f64("threshold", 0.5),
+    ])
+    .unwrap();
+    assert!(field_f64(&out, "score") > 0.0);
+    assert!(column_drift_fit(&[lr.clone(), lc.clone(), scalar_str("test", "ks")]).is_err());
+    assert!(column_drift_fit(&[lr, lc, scalar_str("test", "bogus")]).is_err());
+
+    let out = dataset_drift_fit(&[
+        series_bool("d", &[true, false, true]),
+        scalar_f64("share", 0.5),
+    ])
+    .unwrap();
+    assert!((field_f64(&out, "share_drifted") - 2.0 / 3.0).abs() < 1e-15);
+
+    let out = energy_distance_1d_fit(&[series_f64("r", &r), series_f64("c", &c)]).unwrap();
+    assert!(field_f64(&out, "distance") > 0.0);
+    let out = empirical_mmd_bandwidth_fit(&[series_f64("r", &r)]).unwrap();
+    assert!(field_f64(&out, "bandwidth") > 0.0);
+}
