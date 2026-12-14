@@ -7,31 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Engine and stack upgrade: `anofox-statistics` 0.4.7 → 0.10.1 and `anofox-regression`
+0.5.22 → 0.12.2, built against polars 0.55 / pyo3 0.29. The release exposes the new
+statistics and regression surface of both crates and adopts their R-matching fixes,
+which change some outputs; see "Behaviour changes" before upgrading.
+
 ### Added
 
-New statistics surface from anofox-statistics 0.10.1 (Phase 21). Each function is
-R-validated against the upstream reference fixtures of anofox-statistics `v0.10.1`
-(`tests/test_stats_surface_v010.py`).
+#### Statistics surface (anofox-statistics 0.10.1)
+
+Each function is R-validated against the upstream reference fixtures of
+anofox-statistics `v0.10.1` (`tests/test_stats_surface_v010.py`).
 
 - **`ps.ttest_1samp(x, mu, alternative, conf_level)`:** one-sample t-test returning
   `statistic`, `df`, `p_value`, `estimate`, `ci_lower`, `ci_upper` and `cohens_d`
   (R `t.test`).
-- **`ps.p_adjust(..., n=)`:** the total number of hypotheses, R `p.adjust(p, method, n)`.
-- **`ps.pairwise_t_test(..., conf_level=)`:** the level of `ci_lower` / `ci_upper`
-  (R `emmeans` / `t.test`).
-- **`ps.spa_test` / `ps.mspe_adjusted`:** new trailing field `p_value_lower`
-  (Hansen's SPA_l).
-- **`ps.model_confidence_set`:** new trailing fields `mcs_p_values` (per model) and
-  `elimination_order`, and a `bootstrap_method` option (`"stationary"` default,
-  `"moving_block"`, `"circular"`, `"iid"`); `"moving_block"` reproduces R
-  `MCS::MCSprocedure(k = block_length)`.
-- **`ps.mmd_test(..., bandwidth=)`:** `"median"` (default, the median heuristic as
-  before) or a fixed Gaussian bandwidth; new trailing output field `bandwidth`.
-- **`ps.bootstrap_mean_ci(..., method=)` / `ps.bootstrap_ci(..., method=, block_length=)`:**
-  IID, stationary, circular-block or moving-block resampling (R `boot::tsboot`). The
-  defaults give identical results to earlier releases.
-- **`MovingBlockBootstrap`:** a moving (non-circular) block bootstrap class next to
-  `StationaryBootstrap` and `CircularBlockBootstrap`.
 - **Distribution tests:** `ps.ks_test_2sample` (R `ks.test`, exact and asymptotic),
   `ps.ad_test_ksamp` (k samples, R `kSamples::ad.test`), `ps.cvm_test_2sample`
   (exact and asymptotic Cramér-von Mises) and `ps.epps_singleton_test` (scipy
@@ -39,14 +29,33 @@ R-validated against the upstream reference fixtures of anofox-statistics `v0.10.
 - **Time-series diagnostics:** `ps.acf`, `ps.pacf` (R `acf` / `pacf`), `ps.ljung_box`,
   `ps.box_pierce` (R `Box.test` with `lag` and `fitdf`) and `ps.durbin_watson_test`
   (R `lmtest::dwtest`, exact p-value by Imhof's method).
-- Matching `*_fit` functions for Rust callers (`ttest_1samp_fit`,
+- **Block bootstrap:** `ps.bootstrap_mean_ci(..., method=)` and
+  `ps.bootstrap_ci(..., method=, block_length=)` offer IID, stationary,
+  circular-block or moving-block resampling (R `boot::tsboot`). The defaults give
+  identical results to earlier releases. New `MovingBlockBootstrap` class, a moving
+  (non-circular) block bootstrap next to `StationaryBootstrap` and
+  `CircularBlockBootstrap`.
+- **`ps.model_confidence_set`:** new trailing fields `mcs_p_values` (per model) and
+  `elimination_order`, and a `bootstrap_method` option (`"stationary"` default,
+  `"moving_block"`, `"circular"`, `"iid"`); `"moving_block"` reproduces R
+  `MCS::MCSprocedure(k = block_length)`.
+- **`ps.spa_test` / `ps.mspe_adjusted`:** new trailing field `p_value_lower`
+  (Hansen's SPA_l).
+- **`ps.mmd_test(..., bandwidth=)`:** `"median"` (default, the median heuristic as
+  before) or a fixed Gaussian bandwidth; new trailing output field `bandwidth`.
+- **`ps.p_adjust(..., n=)`:** the total number of hypotheses, R `p.adjust(p, method, n)`.
+- **`ps.pairwise_t_test(..., conf_level=)`:** the level of `ci_lower` / `ci_upper`
+  (R `emmeans` / `t.test`).
+- **Rust API (rlib):** matching `*_fit` functions (`ttest_1samp_fit`,
   `model_confidence_set_with_method_fit`, `ks_test_2sample_fit`, `ad_test_ksamp_fit`,
   `cvm_test_2sample_fit`, `epps_singleton_test_fit`, `acf_fit`, `pacf_fit`,
   `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`). The existing
   `p_adjust_fit`, `pairwise_t_test_fit`, `mmd_test_fit`, `bootstrap_mean_ci_fit` and
   `bootstrap_ci_fit` accept the new options as optional trailing inputs.
 
-The anofox-regression 0.12 inference, diagnostics and model-option surface. Every
+#### Regression surface (anofox-regression 0.12.2)
+
+The inference, diagnostics and model-option surface of anofox-regression 0.12. Every
 addition is validated against R / scikit-learn references (anofox-regression `v0.12.2`
 fixtures vendored byte-identically under `tests/fixtures/anofox_regression_v0_12_2/`,
 plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
@@ -74,14 +83,18 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
 - **`augment` leave-one-out fields:** `ps.augment` and every PyModel `.augment()` append
   `loo_residual`, `loo_fitted` (exact, OLS/WLS) and `approx_loo_fitted`,
   `approx_loo_residual` (one-step, GLMs) after the existing seven fields.
-- **Model options:** `weights=` in `Poisson.fit` / `Gamma.fit` / `Tweedie.fit` (R
-  `glm(weights = )`) and `Quantile.fit`; `Poisson(estimate_dispersion=True)`
-  (quasi-Poisson) with a `dispersion` getter; `Quantile(alpha=...)` and
-  `ps.quantile(..., alpha=...)` (L1, sklearn `QuantileRegressor`);
-  `Huber(scale="joint")` and `ps.huber(..., scale="joint")` (sklearn `HuberRegressor`);
-  `Ridge(conditioning_aware=(lambda_small, cond_threshold))` with an `effective_lambda`
-  getter; `TheilSen(compute_inference=True, ci_method="auto"|"exact"|"bootstrap")`
-  confidence intervals (Sen 1968 / `trend::sens.slope`, or pairs bootstrap).
+- **Model options:**
+  - `weights=` in `Poisson.fit` / `Gamma.fit` / `Tweedie.fit` (R `glm(weights = )`)
+    and `Quantile.fit`.
+  - `Poisson(estimate_dispersion=True)` (quasi-Poisson) with a `dispersion` getter.
+  - `Quantile(alpha=...)` and `ps.quantile(..., alpha=...)` (L1, sklearn
+    `QuantileRegressor`).
+  - `Huber(scale="joint")` and `ps.huber(..., scale="joint")` (sklearn
+    `HuberRegressor`).
+  - `Ridge(conditioning_aware=(lambda_small, cond_threshold))` with an
+    `effective_lambda` getter.
+  - `TheilSen(compute_inference=True, ci_method="auto"|"exact"|"bootstrap")`
+    confidence intervals (Sen 1968 / `trend::sens.slope`, or pairs bootstrap).
 - **GLMM:** `GLMM.gaussian(satterthwaite=True)`, `satterthwaite_df`, `vcov`,
   `inference(ddf="wald"|"satterthwaite", level)`, `random_effects_se`,
   `random_effects_se_matrix` (lmerTest / lme4).
@@ -95,6 +108,15 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
 
 ### Changed
 
+- **Engines:**
+  - `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in
+    polars-statistics; the outputs listed under "Behaviour changes" now match R more
+    closely.
+  - `anofox-regression` upgraded 0.5.22 → 0.12.2. No Python API changes except the
+    defaults below. The upstream fixes listed under "Behaviour changes" now reach
+    every affected model. The upstream 0.9 API changes (`*Regressor` renames,
+    `IterativeFit`, `#[non_exhaustive]` types, structured errors) are internal to the
+    wrapper.
 - **Polars / PyO3 stack:** built against polars 0.55, pyo3-polars 0.28, pyo3 0.29 and
   numpy 0.29 (was 0.52 / 0.25 / 0.26 / 0.26). pyo3 0.30 is not possible yet because
   pyo3-polars 0.28 pins 0.29. No API change. Rust users of the rlib need `polars` 0.55.
@@ -105,12 +127,6 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
 - **Rust:** declares `rust-version = "1.87"` (required by anofox-regression 0.12). The
   unused `rand`, `rand_chacha`, `polars-arrow` and `thiserror` dependencies are removed.
   faer stays at 0.23 and statrs at 0.18, because the anofox crates still require them.
-- `anofox-statistics` upgraded 0.4.7 → 0.10.1. No API changes in polars-statistics;
-  the outputs listed under "Behaviour changes" now match R more closely.
-- `anofox-regression` upgraded 0.5.22 → 0.12.2. No Python API changes except the
-  defaults below. The upstream fixes listed under "Behaviour changes" now reach every
-  affected model. The upstream 0.9 API changes (`*Regressor` renames, `IterativeFit`,
-  `#[non_exhaustive]` types, structured errors) are internal to the wrapper.
 - **Defaults:**
   - `NegativeBinomial`, `Probit`, `Cloglog` and `Tweedie` (and its variants) now
     default to `tol=1e-8`, R's `glm.control` epsilon and the upstream default. It
@@ -119,20 +135,24 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
     default. It was 64, which made fits with 7 or more predictors fail, since every
     predictor subset is a candidate.
 - **Rust API (rlib):** removed `expressions::penalized_glm_covariance_scale`.
-  Upstream `vcov` already includes the dispersion, so the helper would apply it twice.
+  Upstream `vcov` already includes the dispersion, so the helper would apply it twice
+  (see `PenalizedGLM` under "Behaviour changes").
 
 ### Behaviour changes
 
-Every changed output is locked by an R-reference test
-(`tests/test_upstream_statistics_v010_parity.py`, `tests/test_posthoc.py`), using the
-upstream R fixtures from anofox-statistics `v0.10.1`.
+Outputs that differ from 0.9.0 for the same input. Every changed statistics output is
+locked by an R-reference test (`tests/test_upstream_statistics_v010_parity.py`,
+`tests/test_posthoc.py`) using the upstream R fixtures from anofox-statistics
+`v0.10.1`; each regression fix is validated against R or scikit-learn upstream.
 
-- **`ps.spa_test` / `ps.mspe_adjusted`:** `statistic` is Hansen's (2005) studentized
-  statistic, about √n smaller than before. `p_value_consistent` and `p_value_upper`
-  were **swapped** in earlier releases and are now correct
+#### Hypothesis tests, ANOVA and post-hoc (anofox-statistics 0.4.7 → 0.10.1)
+
+- **`ps.spa_test` / `ps.mspe_adjusted` (bug fix):** `p_value_consistent` and
+  `p_value_upper` were **swapped** in earlier releases and are now correct
   (`p_value_consistent <= p_value_upper`). They are Hansen's bootstrap p-values,
-  matching base-R Hansen (2005) within Monte-Carlo error. `n_bootstrap = 0`, fewer
-  than 2 observations or a non-positive `block_length` now give NaN.
+  matching base-R Hansen (2005) within Monte-Carlo error. `statistic` is Hansen's
+  (2005) studentized statistic, about √n smaller than before. `n_bootstrap = 0`,
+  fewer than 2 observations or a non-positive `block_length` now give NaN.
 - **`ps.model_confidence_set`:** follows Hansen, Lunde & Nason (2011) as
   `MCS::MCSprocedure`. One set of bootstrap indices is shared across elimination
   steps, MCS p-values are running maxima, the `(c + 1) / (B + 1)` correction is
@@ -142,6 +162,11 @@ upstream R fixtures from anofox-statistics `v0.10.1`.
   `group2 - group1` instead of NaN. Pooled tests use R `emmeans` and Welch tests use
   `t.test`. The intervals are per-comparison for `p_adjust="none"` and
   Bonferroni-adjusted otherwise. One-sided alternatives give an infinite bound.
+- **`ps.repeated_measures_anova`:** `hf_epsilon` is Lecoutre's corrected
+  Huynh–Feldt estimate, capped at 1 and no longer floored at `gg_epsilon`, as
+  `afex` / `car`. `hf_p_value` changes with it. `mauchly_p_value` gains the
+  second-order term of `stats::mauchly.test`, which only affects 4 or more
+  conditions.
 - **`ps.icc`, ICC(2,1) and ICC(2,k):** `ci_lower` / `ci_upper` use the
   Shrout–Fleiss / McGraw–Wong interval with Satterthwaite df, as `psych::ICC`. The
   other four types are unchanged.
@@ -151,62 +176,62 @@ upstream R fixtures from anofox-statistics `v0.10.1`.
 - **`ps.semi_partial_cor` with two or more covariates:** `y` is residualized on all
   covariates jointly, as `ppcor::spcor.test`. Previously it used one covariate at a
   time. Results with a single covariate are unchanged.
-- **`ps.repeated_measures_anova`:** `hf_epsilon` is Lecoutre's corrected
-  Huynh–Feldt estimate, capped at 1 and no longer floored at `gg_epsilon`, as
-  `afex` / `car`. `hf_p_value` changes with it. `mauchly_p_value` gains the
-  second-order term of `stats::mauchly.test`, which only affects 4 or more
-  conditions.
 - **Exact one-sided rank tests:** `ps.wilcoxon_signed_rank` / `ps.mann_whitney_u`
   with `exact=True` and `alternative="greater"` no longer round small upper tails to
   exactly 0 from about n = 60. They now match `wilcox.test(exact = TRUE)`.
+
+#### Regression (anofox-regression 0.5.22 → 0.12.2)
+
+- **`ElasticNet` / `ps.elastic_net` (bug fix):** previously returned a
+  soft-thresholded ridge fit. It now returns the elastic-net solution by coordinate
+  descent, so the coefficients change for every fit with `alpha > 0` and
+  `lambda > 0`.
+- **`Poisson`:** standard errors use dispersion 1, as `glm(family = poisson)`.
+  Previously overdispersed fits used quasi-Poisson SEs; the new
+  `Poisson(estimate_dispersion=True)` gives quasi-Poisson SEs explicitly.
+- **GLMs:**
+  - IRLS converges to `1e-8`, R's default, so default fits change in the 5th–6th
+    significant digit (see also the `tol` defaults under "Changed").
+  - Collinear columns are aliased.
+  - The null deviance honours offset, intercept and prior weights.
+  - The binomial log-likelihood, AIC and BIC with trial weights include the
+    binomial coefficient.
+  - Weighted binomial residuals use the prior weights.
+  - L2-penalised logistic SEs include the penalty.
+- **`PenalizedGLM`:** `vcov` applied the dispersion φ twice for Gamma, Tweedie and
+  quasi-Poisson; it now matches `vcov(glm)` and the reported standard errors.
+  `model_info["model_type"]` is now `"glm"` instead of `"penalized_glm"`; family
+  and link are unchanged.
+- **`PSpline`** is `mgcv`'s `bs = "ps"` smooth, so fitted values change.
+- **`BLS` / NNLS** are correct with non-zero bounds, unbounded coefficients or an
+  intercept (BVLS).
+- **PLS** `explained_variance_ratio` is no longer always `1/ncomp`.
+- **Quantile regression** `pseudo_r_squared` uses the weights and the correct null
+  model.
+- **WLS** with zero weights uses the right residual df.
+- **Diagnostics:** generalized VIF is the Fox–Monette GVIF, and the condition-number
+  severity labels use the Belsley–Kuh–Welsch scale-free index.
+- **`RANSAC`** tie-breaking and **`TheilSen`** subsampling follow scikit-learn.
+- **Inference:** standard errors and intervals use a QR of the design, and p-values
+  below ~1e-16 no longer underflow to 0.
+- **`ALM`** follows `greybox::alm`. That covers standard errors for every
+  distribution, AIC/AICc/BIC parameter counts, the MSE / MAE / HAM / ROLE losses,
+  and Box–Cox, Beta and Student-t optima. `Aid` scores candidates by maximum
+  likelihood.
+- **`LmDynamic`:** real LOWESS smoothing, all predictors considered (previously only
+  the first six), weights as `greybox::lmDynamic` (see also the `max_models` default
+  under "Changed").
+- **`BayesianRidge` / `ARD`** follow scikit-learn exactly. The `LARS` information
+  criteria, the LassoLars drop rule (0.10) and the GLMM θ estimate are refined.
+
+#### Missing and non-finite input
+
 - **PyModels and NaN input:** a `fit` whose `X` or `y` contains NaN now drops those
   rows, as R's `na.omit`. Previously OLS / GLMs raised and Ridge returned NaN
   coefficients. `n_observations`, `residuals` and `fitted_values` cover the complete
-  cases only, and `predict` returns NaN for rows with NaN. Infinite values still raise.
-  The Polars expressions are unchanged and keep following `null_policy`.
-- **Regression: anofox-regression 0.5.22 → 0.12.2.** These upstream fixes, each
-  validated against R or scikit-learn upstream, change outputs:
-  - `ElasticNet` / `ps.elastic_net`: previously returned a soft-thresholded ridge
-    fit. It now returns the elastic-net solution by coordinate descent, so the
-    coefficients change for every fit with `alpha > 0` and `lambda > 0`.
-  - `Poisson` standard errors use dispersion 1, as `glm(family = poisson)`.
-    Previously overdispersed fits used quasi-Poisson SEs.
-  - GLMs:
-    - IRLS converges to `1e-8`, R's default, so default fits change in the 5th–6th
-      significant digit.
-    - Collinear columns are aliased.
-    - The null deviance honours offset, intercept and prior weights.
-    - The binomial log-likelihood, AIC and BIC with trial weights include the
-      binomial coefficient.
-    - Weighted binomial residuals use the prior weights.
-    - L2-penalised logistic SEs include the penalty.
-  - `PenalizedGLM.vcov`: the dispersion φ was applied twice for Gamma, Tweedie and
-    quasi-Poisson. It now matches `vcov(glm)` and the reported standard errors.
-    `model_info["model_type"]` is now `"glm"` instead of `"penalized_glm"`; family
-    and link are unchanged.
-  - `PSpline` is `mgcv`'s `bs = "ps"` smooth, so fitted values change.
-  - `BLS` / NNLS are correct with non-zero bounds, unbounded coefficients or an
-    intercept (BVLS).
-  - PLS `explained_variance_ratio` is no longer always `1/ncomp`.
-  - Quantile regression `pseudo_r_squared` uses the weights and the correct null
-    model.
-  - WLS with zero weights uses the right residual df.
-  - Generalized VIF is the Fox–Monette GVIF.
-  - The condition-number severity labels use the Belsley–Kuh–Welsch scale-free
-    index.
-  - `RANSAC` tie-breaking and `TheilSen` subsampling follow scikit-learn.
-  - Standard errors and intervals use a QR of the design, and p-values below
-    ~1e-16 no longer underflow to 0.
-  - `ALM` follows `greybox::alm`. That covers standard errors for every
-    distribution, AIC/AICc/BIC parameter counts, the MSE / MAE / HAM / ROLE losses,
-    and Box–Cox, Beta and Student-t optima. `Aid` scores candidates by maximum
-    likelihood.
-  - `LmDynamic`: real LOWESS smoothing, all predictors considered (previously only
-    the first six), weights as `greybox::lmDynamic`.
-  - `BayesianRidge` / `ARD` follow scikit-learn exactly. The `LARS` information
-    criteria, the LassoLars drop rule (0.10) and the GLMM θ estimate are refined.
-  - Infinite inputs are rejected upstream; the expressions already drop non-finite
-    rows.
+  cases only, and `predict` returns NaN for rows with NaN. Infinite values still
+  raise; they are rejected upstream. The Polars expressions are unchanged: they keep
+  following `null_policy` and already drop non-finite rows.
 
 ## [0.9.0] - 2026-11-11
 
