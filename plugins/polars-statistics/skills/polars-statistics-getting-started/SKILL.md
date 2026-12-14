@@ -214,6 +214,7 @@ Every PyModel class shares this interface:
 | Count data | `ps.poisson("y","x")` / `ps.negative_binomial("y","x")` | `Poisson`, `NegativeBinomial` | NB for overdispersion |
 | Count data with exposure / prior-regularised GLM | `ps.penalized_glm("y","x", family="poisson", offset="log_exposure")` | `PenalizedGLM` | priors as tuples, e.g. `priors=[None, ("normal", 0.0, 1.0)]`; see polars-statistics-regression |
 | Survival / time-to-event with censoring | `ps.aft("time","event","x")` | `AFT` | `distribution=` weibull / lognormal / loglogistic / exponential; see polars-statistics-regression |
+| Survival curve, or compare survival between groups (no covariates) | `ps.kaplan_meier("time","event")` / `ps.log_rank("time","event","arm")` | — | R `survfit` / `survdiff` (0.11.0); see polars-statistics-hypothesis-tests |
 | Binary outcome | `ps.logistic("y","x")` | `Logistic`, `LogisticRegression` | `Logistic`=lower-level; `LogisticRegression`=sklearn-style |
 | Flexible GLM (25 families) | `ps.alm("y","x", distribution="normal")` | `ALM` | Augmented Linear Model |
 | Mixed effects | — | `GLMM()` | not available as expression |

@@ -1,17 +1,17 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
 version: "0.10.0"
 user-invocable: false
 ---
 
 ## Overview
 
-polars-statistics exposes 68 hypothesis-test expression functions across ten families plus
+polars-statistics exposes 70 hypothesis-test expression functions across eleven families plus
 10 PyModel test classes and the `MovingBlockBootstrap` resampler (count: every public
 function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `correlation.py`,
-`categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, and
-`forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
+`categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, `survival.py`,
+and `forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
 and private `_`-prefixed helpers). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
@@ -36,6 +36,7 @@ Route here when the user asks to:
 - Test for normality or distributional fit (`shapiro_wilk`, `dagostino`)
 - Test whether two or more samples share a distribution (`ks_test_2sample`, `ad_test_ksamp`, `cvm_test_2sample`, `epps_singleton_test`)
 - Check a series or regression residuals for autocorrelation (`acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test`)
+- Estimate a survival curve or compare survival between groups without a model (`kaplan_meier`, `log_rank`)
 - Compare forecast accuracy (`diebold_mariano`, `clark_west`, `spa_test`, `mspe_adjusted`, `model_confidence_set`, `permutation_t_test`)
 - Compute correlation with significance (Pearson, Spearman, Kendall, distance, partial, semi-partial, ICC)
 - Test proportions or contingency tables (`binom_test`, `chisq_test`, `fisher_exact`, `mcnemar_test`, etc.)
@@ -46,12 +47,13 @@ Route here when the user asks to:
 - Test for normality via Jarque-Bera (`jarque_bera`)
 - Build a bootstrap confidence interval for a mean, median, or standard deviation, IID or block bootstrap for dependent data (`bootstrap_mean_ci`, `bootstrap_ci`, `MovingBlockBootstrap`)
 - Get a conditional (R `fisher.test`-style) odds ratio (`fisher_exact_conditional`)
-- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, block bootstrap, forecast comparison, Model Confidence Set
+- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set
 
 **Do NOT route here for:**
 - ANOVA (one-way, two-way, repeated-measures) -> polars-statistics-anova
 - Regression models -> polars-statistics-regression
 - Fitting the regression whose residuals you test (OLS etc.) -> polars-statistics-regression
+- Survival regression with covariates (AFT models) -> polars-statistics-regression
 
 ---
 
@@ -659,6 +661,35 @@ Notes:
 
 ---
 
+### Group L — Survival Analysis (`exprs/survival.py`, new in 0.11.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.kaplan_meier(time, event, conf_type="log", conf_level=0.95)
+ps.log_rank(time, event, group)
+```
+
+| Function | R reference | Output fields |
+|----------|-------------|---------------|
+| `kaplan_meier` | `survfit(Surv(time, event) ~ 1, conf.type, conf.int)` | parallel lists, one entry per distinct time: `time`, `n_risk`, `n_event`, `n_censor` (list[u32]), `survival`, `std_err`, `ci_lower`, `ci_upper` (list[f64]); then `n` (u32) and `std_err_log` (list[f64], SE of `log S(t)`, R `fit$std.err`) |
+| `log_rank` | `survdiff(Surv(time, event) ~ group)` | `statistic` (chi-squared), `df`, `p_value`, then per-group parallel lists `groups` (list[str], sorted labels), `n` (list[u32]), `observed`, `expected` (list[f64]) |
+
+Notes:
+- `event` is boolean or 1 (event) / 0 (right-censored); any other value raises
+  `ComputeError` at evaluation. Rows with a null or non-finite time, a null event (or a
+  null group for `log_rank`) are dropped.
+- `conf_type`: `"log"` (R's default), `"log-log"` or `"plain"`. `std_err` is the SE of
+  `S(t)` (R `summary(fit)$std.err`); the intervals use `std_err_log`. Once `S(t) = 0` the
+  bounds and `std_err` are NaN.
+- `log_rank` casts the group to String and orders groups by sorted label (`"10"` before
+  `"2"`). `df` counts groups with a positive expected count, minus one. Fewer than 2 groups
+  give NaN statistics and empty lists.
+- Both work in `group_by(...).agg(...)` (one curve / test per group); `kaplan_meier` also
+  works in `over` (the group's curve on every row). For covariate-adjusted survival use
+  `ps.aft` (polars-statistics-regression).
+
+---
+
 ### Group H — PyModel Test Classes
 
 These parallel the expression functions but operate on NumPy arrays directly.
@@ -1184,6 +1215,41 @@ assert row["mcs_p_values"][row["elimination_order"][0]] == row["step_p_values"][
 # Diebold-Mariano on forecast errors (not losses)
 errs = pl.DataFrame({"e1": rng.normal(0, 1.0, n), "e2": rng.normal(0, 1.2, n)})
 print(errs.select(ps.diebold_mariano("e1", "e2").alias("dm")).unnest("dm"))  # statistic, p_value
+```
+
+---
+
+### Example 14: Kaplan-Meier curve and log-rank test (0.11.0)
+
+```python
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "time":  [6, 6, 6, 7, 10, 13, 16, 22, 23, 1, 1, 2, 2, 3, 4, 4, 5, 5, 8],
+    "event": [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+    "arm":   ["drug"] * 9 + ["placebo"] * 10,
+})
+
+# One survival curve per arm; explode the parallel list fields for one row per time
+curves = (
+    df.group_by("arm", maintain_order=True)
+    .agg(ps.kaplan_meier("time", "event").alias("km"))
+    .unnest("km")
+    .drop("n")
+    .explode(["time", "n_risk", "n_event", "n_censor", "survival",
+              "std_err", "ci_lower", "ci_upper", "std_err_log"])
+)
+print(curves.select("arm", "time", "n_risk", "survival", "ci_lower", "ci_upper"))
+drug = curves.filter(pl.col("arm") == "drug")
+assert drug["time"].to_list() == [6.0, 7.0, 10.0, 13.0, 16.0, 22.0, 23.0]
+assert abs(drug["survival"][0] - 6 / 9) < 1e-12   # 3 events among 9 at risk
+
+# Log-rank test (R survdiff): chi-squared, df, p-value and per-group O / E
+lr = df.select(ps.log_rank("time", "event", "arm").alias("lr")).unnest("lr")
+assert lr["groups"][0].to_list() == ["drug", "placebo"]
+assert lr["df"][0] == 1.0 and lr["p_value"][0] < 0.05
+print(lr.explode(["groups", "n", "observed", "expected"]))
 ```
 
 ---

@@ -75,6 +75,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returning `distance`, `distance_normed` (distance over the population SD of `x`,
   evidently's drift score) and a permutation `p_value`. Validated against the upstream
   R reference (`transport`, `twosamples::wass_test`).
+- Statistics: new `kaplan_meier(time, event, conf_type="log", conf_level=0.95)`, the
+  Kaplan-Meier curve with Greenwood standard errors (R `survival::survfit`). Returns a
+  struct of parallel list fields, one entry per distinct time (`time`, `n_risk`,
+  `n_event`, `n_censor`, `survival`, `std_err`, `ci_lower`, `ci_upper`), then `n` and
+  `std_err_log`; `conf_type` is `"log"`, `"log-log"` or `"plain"`. `event` is boolean or
+  1/0. Works in `select`, `group_by().agg()` and `over`.
+- Statistics: new `log_rank(time, event, group)`, the k-group log-rank test (R
+  `survival::survdiff`): `statistic` (chi-squared), `df`, `p_value` and the per-group
+  lists `groups` (labels cast to String, sorted), `n`, `observed` and `expected`. Both
+  survival functions are validated against the upstream R reference and local `survfit` /
+  `survdiff` references (conf levels 0.99 / 0.8, string groups, ties, a group with zero
+  expected events).
 - Statistics: all new fields are appended after the existing ones; no existing field
   was renamed or reordered.
 

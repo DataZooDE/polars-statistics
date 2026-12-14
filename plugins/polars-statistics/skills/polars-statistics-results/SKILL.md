@@ -287,6 +287,8 @@ if m.is_fitted():                 # safe guard
 | `epps_singleton_test` (0.10.0) | `statistic` (`W`), `p_value`, `df` (`UInt32`, rank of the covariance) |
 | `acf`, `pacf` (0.10.0) | `lags` (`List[UInt32]`), `values` (`List[Float64]`), `conf_bound` (`qnorm(0.975)/sqrt(n)`), `n` — `acf` lags start at 0 (`values[0] == 1`), `pacf` lags start at 1 |
 | `ljung_box`, `box_pierce` (0.10.0) | `statistic`, `df`, `p_value` |
+| `kaplan_meier` (0.11.0) | `time` (`List[Float64]`), `n_risk`, `n_event`, `n_censor` (`List[UInt32]`), `survival`, `std_err`, `ci_lower`, `ci_upper` (`List[Float64]`), `n` (`UInt32`), `std_err_log` (`List[Float64]`) — parallel lists, one entry per distinct time; explode all list fields together |
+| `log_rank` (0.11.0) | `statistic` (chi-squared), `df`, `p_value`, `groups` (`List[String]`, sorted labels), `n` (`List[UInt32]`), `observed`, `expected` (`List[Float64]`) |
 | `durbin_watson_test` (0.10.0) | `statistic`, `p_value` |
 | `breusch_pagan`, `white_test` (0.10.0) | `statistic`, `df`, `p_value` |
 | `nested_f_test` (0.10.0) | `f_statistic`, `df1`, `df2`, `p_value`, `rss_reduced`, `rss_full`, `adj_r_squared_reduced`, `adj_r_squared_full`, `n_observations` |
@@ -317,7 +319,7 @@ if m.is_fitted():                 # safe guard
 `fitted_prediction`, `fitted_lower`, `fitted_upper` (plus `fitted_se` with `se=True`).
 
 **List-valued fields (`anova_table`, `acf`, `pacf`, `detect_separation`,
-`model_confidence_set`):** these return one Struct row whose fields are lists. Unnest, then
+`model_confidence_set`, `kaplan_meier`, `log_rank`):** these return one Struct row whose fields are lists. Unnest, then
 explode the parallel list columns together:
 
 ```python

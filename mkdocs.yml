@@ -74,6 +74,7 @@ nav:
       - Correlation Tests: api/tests/correlation.md
       - Forecast Comparison: api/tests/forecast.md
       - Time-Series Diagnostics: api/tests/timeseries.md
+      - Survival Analysis: api/tests/survival.md
       - Categorical Tests: api/tests/categorical.md
       - TOST Equivalence: api/tests/tost.md
       - Effect Sizes & Bootstrap CIs: api/tests/effect-sizes.md

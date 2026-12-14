@@ -544,6 +544,49 @@ Struct {
 
 ---
 
+## Kaplan-Meier Output
+
+Returned by `kaplan_meier`. See [Survival Analysis](tests/survival.md).
+
+```
+Struct {
+    time: List[Float64],         # distinct observed times, increasing
+    n_risk: List[UInt32],        # number at risk just before each time
+    n_event: List[UInt32],       # events at each time
+    n_censor: List[UInt32],      # censorings at each time
+    survival: List[Float64],     # Kaplan-Meier S(t)
+    std_err: List[Float64],      # Greenwood SE of S(t); NaN once S(t) = 0
+    ci_lower: List[Float64],     # pointwise bound (NaN where R gives NA)
+    ci_upper: List[Float64],
+    n: UInt32,                   # observations used; null when there are none
+    std_err_log: List[Float64],  # SE of log S(t) (R fit$std.err); inf once S(t) = 0
+}
+```
+
+The list fields are parallel (one entry per distinct time). No usable rows give empty lists.
+
+---
+
+## Log-Rank Output
+
+Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).
+
+```
+Struct {
+    statistic: Float64,          # chi-squared
+    df: Float64,                 # groups with expected > 0, minus one
+    p_value: Float64,
+    groups: List[String],        # sorted labels
+    n: List[UInt32],             # observations per group
+    observed: List[Float64],     # events per group
+    expected: List[Float64],     # expected events per group under H0
+}
+```
+
+Fewer than 2 groups give NaN statistics and empty lists.
+
+---
+
 ## SPA Output
 
 Returned by `spa_test` and `mspe_adjusted`. See [Forecast Comparison](tests/forecast.md#spa_test).

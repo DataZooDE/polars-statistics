@@ -136,6 +136,7 @@ Full exposure of `anofox-statistics` 0.4.7 and `anofox-regression`
   - [Correlation Tests](#correlation-tests)
   - [Categorical Tests](#categorical-tests)
   - [TOST Equivalence Tests](#tost-equivalence-tests)
+  - [Survival Analysis](#survival-analysis)
 - [Regression Models](#regression-models)
   - [Linear Models](#linear-models)
   - [Diagnostics](#diagnostics)
@@ -1118,6 +1119,37 @@ ps.tost_yuen(
 ```
 
 **Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+
+[↑ Back to top](#table-of-contents)
+
+---
+
+### Survival Analysis
+
+Kaplan-Meier curves and the k-group log-rank test (new in 0.11.0). `event` is boolean or
+1 (event) / 0 (censored). Full reference: [Survival Analysis](api/tests/survival.md).
+
+#### `kaplan_meier`
+
+R `survfit(Surv(time, event) ~ 1, conf.type, conf.int)`.
+
+```python
+ps.kaplan_meier(time, event, conf_type: str = "log", conf_level: float = 0.95) -> pl.Expr
+```
+
+**Returns:** `Struct{time, n_risk, n_event, n_censor, survival, std_err, ci_lower, ci_upper: List, n: UInt32, std_err_log: List}`
+(parallel lists, one entry per distinct time). `conf_type` is `"log"`, `"log-log"` or `"plain"`.
+
+#### `log_rank`
+
+R `survdiff(Surv(time, event) ~ group)`.
+
+```python
+ps.log_rank(time, event, group) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, df: Float64, p_value: Float64, groups: List(String), n: List(UInt32), observed: List(Float64), expected: List(Float64)}`
+(per-group lists in sorted-label order).
 
 [↑ Back to top](#table-of-contents)
 
