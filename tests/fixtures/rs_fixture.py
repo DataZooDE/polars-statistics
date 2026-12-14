@@ -2,7 +2,8 @@
 
 The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
-plus ``tests/r_validation_pspline.rs``), pinned by the SHA-256 digests in
+plus ``tests/r_validation_pspline.rs`` and ``tests/r_validation_210_part15.rs``),
+pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
 Python values, so the numbers are read from the upstream text rather than
@@ -53,6 +54,9 @@ SHA256 = {
     ),
     "tests/fixtures/quantile_l1_validation.rs": (
         "da48d611c3b82ea91b784bee1f4cee8966c7797c8f45362c7a33feec9fb4c3c8"
+    ),
+    "tests/r_validation_210_part15.rs": (
+        "8af2f1d80f6d1f025dd220a8d51a08e78273ffed35873c1b659c912a579966b9"
     ),
     "tests/r_validation_pspline.rs": (
         "2bf1c066ec9d41536264b44adbd662df8be5c4dd16609b333a0d0f66b37223eb"
