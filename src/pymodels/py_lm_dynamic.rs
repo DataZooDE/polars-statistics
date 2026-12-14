@@ -48,6 +48,12 @@ fn parse_ic(s: &str) -> PyResult<InformationCriterion> {
 ///     Whether to include an intercept term.
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals.
+/// auto_span : bool, default False
+///     Choose the LOWESS span by minimising greybox's criterion
+///     ``Σₘ mean_t(w̃ₜₘ) · mean_t(pICₜₘ)`` over ``[2/n, 1]`` (greybox
+///     ``lmDynamic(f = NULL)``; anofox-regression
+///     ``LmDynamicRegressorBuilder::auto_span``). Overrides ``lowess_span``;
+///     the chosen span is :attr:`span`.
 #[pyclass(name = "LmDynamic")]
 pub struct PyLmDynamic {
     ic: String,
@@ -56,6 +62,7 @@ pub struct PyLmDynamic {
     max_models: Option<usize>,
     with_intercept: bool,
     confidence_level: f64,
+    auto_span: bool,
     fitted: Option<FittedLmDynamic>,
 }
 
@@ -65,8 +72,8 @@ impl PyLmDynamic {
     // `Some(..)` defaults render as `...` in the auto-generated text
     // signature, so spell the real defaults out explicitly (None stays valid).
     #[pyo3(
-        signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(4096), add_intercept=None, with_intercept=None, confidence_level=0.95),
-        text_signature = "(ic=\"aicc\", distribution=\"normal\", lowess_span=0.3, max_models=4096, add_intercept=None, with_intercept=None, confidence_level=0.95)"
+        signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(4096), add_intercept=None, with_intercept=None, confidence_level=0.95, auto_span=false),
+        text_signature = "(ic=\"aicc\", distribution=\"normal\", lowess_span=0.3, max_models=4096, add_intercept=None, with_intercept=None, confidence_level=0.95, auto_span=False)"
     )]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -78,6 +85,7 @@ impl PyLmDynamic {
         add_intercept: Option<bool>,
         with_intercept: Option<bool>,
         confidence_level: f64,
+        auto_span: bool,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
@@ -88,6 +96,7 @@ impl PyLmDynamic {
             max_models,
             with_intercept,
             confidence_level,
+            auto_span,
             fitted: None,
         })
     }
@@ -118,7 +127,9 @@ impl PyLmDynamic {
             .with_intercept(slf.with_intercept)
             .confidence_level(slf.confidence_level);
 
-        if let Some(span) = slf.lowess_span {
+        if slf.auto_span {
+            builder = builder.auto_span();
+        } else if let Some(span) = slf.lowess_span {
             builder = builder.lowess_span(span);
         } else {
             builder = builder.no_smoothing();
@@ -430,6 +441,105 @@ impl PyLmDynamic {
         Ok((&fitted.result().residuals).into_numpy(py))
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Distribution of the fit, e.g. ``"normal"``.
+    #[getter]
+    fn distribution(&self) -> PyResult<String> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LmDynamic"))?;
+        Ok(crate::pymodels::py_lm_dynamic::snake_case(&format!(
+            "{:?}",
+            fitted.distribution()
+        )))
+    }
+
+    /// Candidate models, in the column order of :meth:`model_weights`: one
+    /// ``(included_vars, n_params)`` tuple per model (0-based predictor
+    /// indices; ``n_params`` counts the intercept).
+    #[getter]
+    fn model_specs(&self) -> PyResult<Vec<(Vec<usize>, usize)>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LmDynamic"))?;
+        Ok(fitted
+            .model_specs()
+            .iter()
+            .map(|m| (m.included_vars.clone(), m.n_params))
+            .collect())
+    }
+
+    /// LOWESS span used to smooth the weights (the chosen one with
+    /// ``auto_span=True``), ``None`` without smoothing.
+    #[getter]
+    fn span(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LmDynamic"))?;
+        Ok(fitted.span())
+    }
+
+    /// greybox's span criterion ``Σₘ mean_t(w̃ₜₘ) · mean_t(pICₜₘ)`` with the
+    /// weights smoothed at span ``f`` (``auto_span`` minimises it).
+    fn span_criterion(&self, f: f64) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LmDynamic"))?;
+        Ok(fitted.span_criterion(f))
+    }
+
+    /// Predictions with intervals from the time-averaged model
+    /// (anofox-regression ``FittedLmDynamic::predict_with_interval``).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    /// level : float, default 0.95
+    /// interval : {"confidence", "prediction"}, default "prediction"
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se``, ``lower``, ``upper`` (arrays).
+    #[pyo3(signature = (x, level=0.95, interval="prediction"))]
+    fn predict_interval<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        level: f64,
+        interval: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        use pyo3::types::PyDictMethods;
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LmDynamic"))?;
+        if !(level > 0.0 && level < 1.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "level must be in (0, 1), got {level}"
+            )));
+        }
+        let kind = match interval.to_ascii_lowercase().as_str() {
+            "confidence" => anofox_regression::IntervalType::Confidence,
+            "prediction" => anofox_regression::IntervalType::Prediction,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "unknown interval '{other}' (expected 'confidence' or 'prediction')"
+                )))
+            }
+        };
+        let r = fitted.predict_with_interval(&x.to_faer(), Some(kind), level);
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("fit", (&r.fit).into_numpy(py))?;
+        d.set_item("se", (&r.se).into_numpy(py))?;
+        d.set_item("lower", (&r.lower).into_numpy(py))?;
+        d.set_item("upper", (&r.upper).into_numpy(py))?;
+        Ok(d)
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
@@ -455,4 +565,20 @@ impl PyLmDynamic {
     fn summary(slf: &Bound<'_, Self>) -> PyResult<String> {
         crate::pymodels::ergonomics::generic_summary(slf.as_any())
     }
+}
+
+/// `AsymmetricLaplace` -> `asymmetric_laplace`.
+pub(crate) fn snake_case(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, c) in name.chars().enumerate() {
+        if c.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

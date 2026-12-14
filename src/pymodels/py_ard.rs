@@ -328,6 +328,58 @@ impl PyARD {
         Ok(dict)
     }
 
+    /// 0-based indices of the features kept (``λ_j < threshold_lambda``).
+    #[getter]
+    fn kept_features(&self) -> PyResult<Vec<usize>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        Ok(fitted.kept_features().to_vec())
+    }
+
+    /// Posterior covariance over the kept features, ``k x k`` (sklearn ``sigma_``).
+    #[getter]
+    fn sigma<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        Ok(fitted.sigma().into_numpy(py))
+    }
+
+    /// Posterior variance of every coefficient (length ``p``; 0 for pruned
+    /// features).
+    #[getter]
+    fn sigma_diag<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        Ok(fitted.sigma_diag().into_numpy(py))
+    }
+
+    /// Whether the evidence maximisation met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the evidence maximisation used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

@@ -394,6 +394,38 @@ impl PyHuber {
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// IRLS weights at the solution, ``w_i = min(1, epsilon / |r_i / scale|)``
+    /// (R ``MASS::rlm(psi = psi.huber)$w``).
+    #[getter]
+    fn weights<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Huber"))?;
+        Ok(fitted.weights().into_numpy(py))
+    }
+
+    /// Whether the IRLS met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Huber"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the IRLS used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Huber"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

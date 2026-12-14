@@ -24,6 +24,10 @@ use crate::utils::{IntoNumpy, ToFaer};
 /// alias_tolerance : float, default 1e-7
 ///     Relative tolerance of R `lm`'s rank-deficiency (aliasing) test. See
 ///     ``OLS``'s parameter of the same name.
+/// solve_method : str or None, default None
+///     Solver for the weighted normal equations: ``"qr"`` (default),
+///     ``"svd"`` or ``"cholesky"`` (anofox-regression
+///     ``WlsRegressorBuilder::solve_method``).
 ///
 /// Notes
 /// -----
@@ -50,13 +54,15 @@ pub struct PyWLS {
     compute_inference: bool,
     confidence_level: f64,
     alias_tolerance: f64,
+    solve_method: Option<String>,
     fitted: Option<FittedWls>,
 }
 
 #[pymethods]
 impl PyWLS {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, alias_tolerance=1e-7))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, alias_tolerance=1e-7, solve_method=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -64,7 +70,9 @@ impl PyWLS {
         compute_inference: bool,
         confidence_level: f64,
         alias_tolerance: f64,
+        solve_method: Option<String>,
     ) -> PyResult<Self> {
+        crate::pymodels::surface::parse_solve_method(solve_method.as_deref())?;
         if !(alias_tolerance.is_finite() && alias_tolerance >= 0.0) {
             return Err(PyValueError::new_err(format!(
                 "alias_tolerance must be finite and >= 0, got {alias_tolerance}"
@@ -77,6 +85,7 @@ impl PyWLS {
             compute_inference,
             confidence_level,
             alias_tolerance,
+            solve_method,
             fitted: None,
         })
     }
@@ -102,13 +111,18 @@ impl PyWLS {
         let y_col = y.to_faer();
         let w_col = weights.to_faer();
 
-        let model = WlsRegressor::builder()
+        let mut builder = WlsRegressor::builder()
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
             .alias_tolerance(slf.alias_tolerance)
-            .weights(w_col)
-            .build();
+            .weights(w_col);
+        if let Some(solver) =
+            crate::pymodels::surface::parse_solve_method(slf.solve_method.as_deref())?
+        {
+            builder = builder.solve_method(solver);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -712,6 +726,89 @@ impl PyWLS {
         crate::pymodels::surface::press_dict(py, fitted, x, y, None)
     }
 
+    /// Adjusted R² (weighted, R ``summary(lm(weights=))$adj.r.squared``).
+    #[getter]
+    fn adj_r_squared(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().adj_r_squared)
+    }
+
+    /// Residual variance ``σ²`` (weighted RSS / residual d.f.).
+    #[getter]
+    fn mse(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().mse)
+    }
+
+    /// Residual standard error ``σ`` (R ``sigma(lm)``).
+    #[getter]
+    fn rmse(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().rmse)
+    }
+
+    /// F-statistic of the overall regression.
+    #[getter]
+    fn f_statistic(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().f_statistic)
+    }
+
+    /// p-value of the F-statistic.
+    #[getter]
+    fn f_pvalue(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().f_pvalue)
+    }
+
+    /// Akaike information criterion (R ``AIC(lm(weights=))``).
+    #[getter]
+    fn aic(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().aic)
+    }
+
+    /// Bayesian information criterion (R ``BIC(lm(weights=))``).
+    #[getter]
+    fn bic(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().bic)
+    }
+
+    /// Log-likelihood (R ``logLik(lm(weights=))``).
+    #[getter]
+    fn log_likelihood(&self) -> PyResult<f64> {
+        Ok(self.get()?.result().log_likelihood)
+    }
+
+    /// Response residuals ``y - ŷ`` (unweighted, R ``residuals(lm)``).
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        Ok((&self.get()?.result().residuals).into_numpy(py))
+    }
+
+    /// Fitted values ``ŷ``.
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        Ok((&self.get()?.result().fitted_values).into_numpy(py))
+    }
+
+    /// Number of observations used in the fit.
+    #[getter]
+    fn n_observations(&self) -> PyResult<usize> {
+        Ok(self.get()?.result().n_observations)
+    }
+
+    /// Number of estimated parameters (including the intercept).
+    #[getter]
+    fn n_parameters(&self) -> PyResult<usize> {
+        Ok(self.get()?.result().n_parameters)
+    }
+
+    /// The observation weights of the fit (anofox-regression
+    /// ``FittedWls::weights``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of shape (n_samples,)
+    #[getter]
+    fn weights<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        Ok(self.get()?.weights().into_numpy(py))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
@@ -736,5 +833,13 @@ impl PyWLS {
     /// Readable multi-line summary of the results.
     fn summary(slf: &Bound<'_, Self>) -> PyResult<String> {
         crate::pymodels::ergonomics::generic_summary(slf.as_any())
+    }
+}
+
+impl PyWLS {
+    fn get(&self) -> PyResult<&FittedWls> {
+        self.fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("WLS"))
     }
 }

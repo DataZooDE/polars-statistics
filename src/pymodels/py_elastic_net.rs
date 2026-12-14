@@ -3,7 +3,9 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{ElasticNetRegressor, FittedRegressor, Regressor};
+use anofox_regression::solvers::{
+    ElasticNetRegressor, FittedElasticNet, FittedRegressor, Regressor,
+};
 use anofox_regression::{HasModelInfo, ModelInfo};
 
 use crate::utils::{IntoNumpy, ToFaer};
@@ -25,6 +27,11 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of iterations for coordinate descent.
 /// tol : float, default 1e-4
 ///     Tolerance for convergence.
+/// lambda_scaling : {"raw", "glmnet"}, default "raw"
+///     ``"raw"`` uses ``lambda_`` as in the objective above; ``"glmnet"``
+///     solves glmnet's objective ``(1/2n)||y - Xβ||² + λ[(1-α)/2 ||β||² +
+///     α||β||₁]`` directly (as ``glmnet(standardize = FALSE)``;
+///     anofox-regression ``LambdaScaling::Glmnet``).
 #[pyclass(name = "ElasticNet")]
 pub struct PyElasticNet {
     lambda_: f64,
@@ -32,7 +39,8 @@ pub struct PyElasticNet {
     with_intercept: bool,
     max_iter: usize,
     tol: f64,
-    fitted: Option<Box<dyn FittedRegressor + Send + Sync>>,
+    lambda_scaling: String,
+    fitted: Option<FittedElasticNet>,
     /// Captured from the concrete fit at `fit` time — `HasModelInfo` is not a
     /// supertrait of `FittedRegressor`, so it cannot be read back from the
     /// boxed `fitted` field once type-erased.
@@ -42,7 +50,8 @@ pub struct PyElasticNet {
 #[pymethods]
 impl PyElasticNet {
     #[new]
-    #[pyo3(signature = (lambda_=1.0, alpha=0.5, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-4))]
+    #[pyo3(signature = (lambda_=1.0, alpha=0.5, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-4, lambda_scaling="raw"))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         lambda_: f64,
@@ -51,7 +60,9 @@ impl PyElasticNet {
         with_intercept: Option<bool>,
         max_iter: usize,
         tol: f64,
+        lambda_scaling: &str,
     ) -> PyResult<Self> {
+        crate::pymodels::surface::parse_lambda_scaling(lambda_scaling)?;
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -60,6 +71,7 @@ impl PyElasticNet {
             with_intercept,
             max_iter,
             tol,
+            lambda_scaling: lambda_scaling.to_ascii_lowercase(),
             fitted: None,
             model_info: None,
         })
@@ -80,6 +92,9 @@ impl PyElasticNet {
             .with_intercept(slf.with_intercept)
             .max_iterations(slf.max_iter)
             .tolerance(slf.tol)
+            .lambda_scaling(crate::pymodels::surface::parse_lambda_scaling(
+                &slf.lambda_scaling,
+            )?)
             .build();
 
         let fitted = model
@@ -87,7 +102,7 @@ impl PyElasticNet {
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
 
         slf.model_info = Some(fitted.model_info());
-        slf.fitted = Some(Box::new(fitted));
+        slf.fitted = Some(fitted);
         Ok(slf)
     }
 
@@ -167,6 +182,17 @@ impl PyElasticNet {
     #[getter]
     fn alpha_value(&self) -> f64 {
         self.alpha
+    }
+
+    /// Number of non-zero slope coefficients (anofox-regression
+    /// ``FittedElasticNet::n_nonzero``).
+    #[getter]
+    fn n_nonzero(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ElasticNet"))?;
+        Ok(fitted.n_nonzero())
     }
 
     /// Model type, error family (R naming; None for estimators without a

@@ -30,6 +30,12 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     the earlier kept columns, is below `alias_tolerance` times its own
 ///     norm is aliased (NaN coefficient). Default matches R `lm` /
 ///     anofox-regression's `LM_ALIAS_TOLERANCE`.
+/// rank_tolerance : float, default 1e-10
+///     Numerical rank threshold of the SVD / Cholesky solvers (relative to
+///     the largest singular value / pivot) and of the constant-column check
+///     (anofox-regression ``OlsRegressorBuilder::rank_tolerance``). The
+///     R-``lm`` aliasing test of the default QR solver is set by
+///     ``alias_tolerance``.
 ///
 /// Examples
 /// --------
@@ -52,6 +58,7 @@ pub struct PyOLS {
     confidence_level: f64,
     solve_method: Option<String>,
     alias_tolerance: f64,
+    rank_tolerance: f64,
     fitted: Option<FittedOls>,
 }
 
@@ -59,7 +66,7 @@ pub struct PyOLS {
 impl PyOLS {
     /// Create a new OLS model.
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, solve_method=None, alias_tolerance=1e-7))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, solve_method=None, alias_tolerance=1e-7, rank_tolerance=1e-10))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -69,10 +76,16 @@ impl PyOLS {
         confidence_level: f64,
         solve_method: Option<String>,
         alias_tolerance: f64,
+        rank_tolerance: f64,
     ) -> PyResult<Self> {
         if !(alias_tolerance.is_finite() && alias_tolerance >= 0.0) {
             return Err(PyValueError::new_err(format!(
                 "alias_tolerance must be finite and >= 0, got {alias_tolerance}"
+            )));
+        }
+        if !(rank_tolerance.is_finite() && rank_tolerance >= 0.0) {
+            return Err(PyValueError::new_err(format!(
+                "rank_tolerance must be finite and >= 0, got {rank_tolerance}"
             )));
         }
         let with_intercept =
@@ -83,6 +96,7 @@ impl PyOLS {
             confidence_level,
             solve_method,
             alias_tolerance,
+            rank_tolerance,
             fitted: None,
         })
     }
@@ -113,7 +127,8 @@ impl PyOLS {
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
-            .alias_tolerance(slf.alias_tolerance);
+            .alias_tolerance(slf.alias_tolerance)
+            .rank_tolerance(slf.rank_tolerance);
         if let Some(ref solver_str) = slf.solve_method {
             let solver = match solver_str.as_str() {
                 "svd" => SolverType::Svd,
@@ -1010,6 +1025,7 @@ impl PyOLS {
             confidence_level,
             solve_method: None,
             alias_tolerance: anofox_regression::utils::LM_ALIAS_TOLERANCE,
+            rank_tolerance: 1e-10,
             fitted: Some(fitted),
         }
     }

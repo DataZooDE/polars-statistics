@@ -351,6 +351,49 @@ impl PyBayesianRidge {
         Ok(dict)
     }
 
+    /// Posterior covariance of the slope coefficients, ``p x p`` (sklearn
+    /// ``sigma_``).
+    #[getter]
+    fn sigma<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
+        Ok(fitted.sigma().into_numpy(py))
+    }
+
+    /// Log marginal likelihood (evidence) at the converged hyperparameters
+    /// (sklearn's final ``scores_`` entry with ``compute_score=True``).
+    #[getter]
+    fn log_marginal_likelihood(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
+        Ok(fitted.log_marginal_likelihood())
+    }
+
+    /// Whether the evidence maximisation met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the evidence maximisation used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("BayesianRidge"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

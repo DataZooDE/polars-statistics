@@ -33,6 +33,35 @@ pub(crate) fn parse_hc(hc_type: &str) -> PyResult<HcType> {
     }
 }
 
+/// Parse a linear-solver name (case-insensitive): `qr`, `svd`, `cholesky`;
+/// `None` keeps the estimator's default.
+pub(crate) fn parse_solve_method(
+    s: Option<&str>,
+) -> PyResult<Option<anofox_regression::SolverType>> {
+    use anofox_regression::SolverType;
+    match s.map(str::to_ascii_lowercase).as_deref() {
+        None => Ok(None),
+        Some("qr") => Ok(Some(SolverType::Qr)),
+        Some("svd") => Ok(Some(SolverType::Svd)),
+        Some("cholesky") => Ok(Some(SolverType::Cholesky)),
+        Some(other) => Err(PyValueError::new_err(format!(
+            "unknown solve_method '{other}' (expected 'qr', 'svd' or 'cholesky')"
+        ))),
+    }
+}
+
+/// Parse a lambda-scaling name: `raw` (default) or `glmnet`.
+pub(crate) fn parse_lambda_scaling(s: &str) -> PyResult<anofox_regression::LambdaScaling> {
+    use anofox_regression::LambdaScaling;
+    match s.to_ascii_lowercase().as_str() {
+        "raw" => Ok(LambdaScaling::Raw),
+        "glmnet" => Ok(LambdaScaling::Glmnet),
+        other => Err(PyValueError::new_err(format!(
+            "unknown lambda_scaling '{other}' (expected 'raw' or 'glmnet')"
+        ))),
+    }
+}
+
 /// Build [`PredictSeOptions`] from the Python keyword arguments.
 pub(crate) fn predict_se_options(
     level: f64,

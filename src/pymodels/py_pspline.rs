@@ -250,6 +250,114 @@ impl PyPSpline {
         Ok(fitted.result().rmse)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// The ``p + 4`` knots of the cubic B-spline basis (three beyond each end
+    /// of the widened data range).
+    #[getter]
+    fn knots<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        Ok(faer::Col::from_fn(fitted.knots().len(), |i| fitted.knots()[i]).into_numpy(py))
+    }
+
+    /// Bayesian posterior covariance of the B-spline coefficients,
+    /// ``σ² (BᵀB + λ DᵀD)⁻¹`` (mgcv's ``Vp``), ``p x p``.
+    #[getter]
+    fn covariance<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        Ok((&fitted.covariance()).into_numpy(py))
+    }
+
+    /// Predictions with pointwise intervals (anofox-regression
+    /// ``predict_with_interval``): ``se`` is the Bayesian posterior SE of the
+    /// mean (mgcv ``predict.gam(se.fit = TRUE)``) for ``"confidence"``, and
+    /// adds ``sigma2`` for ``"prediction"``; the intervals use a t quantile
+    /// with ``n - edf`` d.f.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : numpy.ndarray of shape (n_samples,) or (n_samples, 1)
+    /// level : float, default 0.95
+    /// interval : {"confidence", "prediction"}, default "confidence"
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se``, ``lower``, ``upper`` (arrays).
+    #[pyo3(signature = (x, level=0.95, interval="confidence"))]
+    fn predict_interval<'py>(
+        &self,
+        py: Python<'py>,
+        x: &Bound<'py, PyAny>,
+        level: f64,
+        interval: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        use pyo3::types::PyDictMethods;
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        if !(level > 0.0 && level < 1.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "level must be in (0, 1), got {level}"
+            )));
+        }
+        let kind = match interval.to_ascii_lowercase().as_str() {
+            "confidence" => anofox_regression::IntervalType::Confidence,
+            "prediction" => anofox_regression::IntervalType::Prediction,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "unknown interval '{other}' (expected 'confidence' or 'prediction')"
+                )))
+            }
+        };
+        let x = pspline_x(x)?;
+        let r = fitted.predict_with_interval(&x.to_faer(), Some(kind), level);
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("fit", (&r.fit).into_numpy(py))?;
+        d.set_item("se", (&r.se).into_numpy(py))?;
+        d.set_item("lower", (&r.lower).into_numpy(py))?;
+        d.set_item("upper", (&r.upper).into_numpy(py))?;
+        Ok(d)
+    }
+
+    /// Rebuild a fitted P-spline from its parts (anofox-regression
+    /// ``FittedPSpline::from_parts``): ``knots`` (``p + 4`` strictly
+    /// increasing), ``coefficients`` (``p >= 4``), the positive definite
+    /// ``p x p`` ``covariance``, ``sigma2 > 0``, ``0 < edf < n_observations``.
+    /// The fit statistics (R², log-likelihood, ``lambda_``) of the result are
+    /// NaN.
+    #[staticmethod]
+    fn from_parts<'py>(
+        knots: Vec<f64>,
+        coefficients: Vec<f64>,
+        covariance: PyReadonlyArray2<'py, f64>,
+        sigma2: f64,
+        edf: f64,
+        n_observations: usize,
+    ) -> PyResult<Self> {
+        let p = coefficients.len();
+        let fitted = FittedPSpline::from_parts(
+            knots,
+            coefficients,
+            &covariance.to_faer(),
+            sigma2,
+            edf,
+            n_observations,
+        )
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        Ok(Self {
+            n_basis: p,
+            penalty_order: 2,
+            lambda: None,
+            fitted: Some(fitted),
+        })
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

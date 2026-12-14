@@ -30,6 +30,10 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     ``QuantileRegressor(alpha=...)`` objective, solved exactly as a linear
 ///     program (penalized slopes can be exactly 0). ``0`` is the unpenalized
 ///     ``quantreg::rq`` fit.
+/// epsilon : float, default 1e-6
+///     Smoothing constant of the IRLS weights ``1 / max(|r|, epsilon)`` used
+///     to warm-start the exact simplex solution (anofox-regression
+///     ``QuantileRegressorBuilder::epsilon``).
 ///
 /// Examples
 /// --------
@@ -51,6 +55,7 @@ pub struct PyQuantile {
     max_iterations: usize,
     tolerance: f64,
     alpha: f64,
+    epsilon: f64,
     fitted: Option<FittedQuantile>,
 }
 
@@ -58,7 +63,7 @@ pub struct PyQuantile {
 impl PyQuantile {
     /// Create a new Quantile regression model.
     #[new]
-    #[pyo3(signature = (tau=0.5, add_intercept=None, with_intercept=None, max_iterations=100, tolerance=1e-6, alpha=0.0))]
+    #[pyo3(signature = (tau=0.5, add_intercept=None, with_intercept=None, max_iterations=100, tolerance=1e-6, alpha=0.0, epsilon=1e-6))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -68,7 +73,13 @@ impl PyQuantile {
         max_iterations: usize,
         tolerance: f64,
         alpha: f64,
+        epsilon: f64,
     ) -> PyResult<Self> {
+        if !(epsilon.is_finite() && epsilon > 0.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "epsilon must be finite and > 0, got {epsilon}"
+            )));
+        }
         if !(alpha.is_finite() && alpha >= 0.0) {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "alpha must be finite and >= 0, got {alpha}"
@@ -82,6 +93,7 @@ impl PyQuantile {
             max_iterations,
             tolerance,
             alpha,
+            epsilon,
             fitted: None,
         })
     }
@@ -118,7 +130,8 @@ impl PyQuantile {
             .with_intercept(slf.with_intercept)
             .max_iterations(slf.max_iterations)
             .tolerance(slf.tolerance)
-            .alpha(slf.alpha);
+            .alpha(slf.alpha)
+            .epsilon(slf.epsilon);
         if let Some(w) = w_col {
             builder = builder.weights(w);
         }
@@ -322,6 +335,27 @@ impl PyQuantile {
         Ok(summary)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Whether the IRLS / simplex fit met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Quantile"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the IRLS / simplex fit used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Quantile"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

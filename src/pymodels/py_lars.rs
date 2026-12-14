@@ -240,6 +240,32 @@ impl PyLARS {
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Coefficient path on the original predictor scale: one row per path
+    /// step (step 0 = all zeros), one column per predictor (R ``lars(...)$beta``,
+    /// sklearn ``coef_path_.T``).
+    #[getter]
+    fn coefs_path<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LARS"))?;
+        let rows = fitted.coefs_path();
+        let p = rows.first().map_or(0, Vec::len);
+        let m = faer::Mat::from_fn(rows.len(), p, |i, j| rows[i][j]);
+        Ok((&m).into_numpy(py))
+    }
+
+    /// 0-based column indices of the predictors active at the end of the path,
+    /// in the order they (last) entered (sklearn ``active_``).
+    #[getter]
+    fn active(&self) -> PyResult<Vec<usize>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LARS"))?;
+        Ok(fitted.active().to_vec())
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
