@@ -872,6 +872,50 @@ Struct { r2, r2_adj, r2_ess, r2_adj_ess: Float64 }   # r2_ess / r2_adj_ess null 
 
 ---
 
+## Drift Outputs
+
+Returned by the functions on [Data Drift](tests/drift.md).
+
+```
+# psi / kl_divergence / jensen_shannon / hellinger
+Struct { statistic: Float64, divergence: Float64, n_bins: UInt32, n_reference: UInt32,
+         n_current: UInt32 }
+# divergence: the Jensen-Shannon divergence (jensen_shannon only, NaN otherwise);
+# n_reference / n_current are null with proportions=True
+
+# binned_proportions (parallel lists, one entry per bin)
+Struct { labels: List[String], reference: List[Float64], current: List[Float64] }
+# labels: the categories, empty for histogram bins
+
+# tvd_test
+Struct { statistic, p_value: Float64, n_categories, n_permutations, n_reference,
+         n_current: UInt32 }
+
+# drift_z_test
+Struct { statistic, p_value, estimate_reference, estimate_current: Float64,
+         n_categories, n_reference, n_current: UInt32 }
+
+# chisq_drift / g_drift (parallel lists, one entry per category)
+Struct { statistic, df, p_value: Float64, categories: List[String],
+         expected: List[Float64], residuals: List[Float64] }
+
+# column_drift
+Struct { test: String, score: Float64, threshold: Float64, drifted: Boolean }
+
+# dataset_drift
+Struct { n_columns: UInt32, n_drifted: UInt32, share_drifted: Float64,
+         dataset_drift: Boolean }
+
+# energy_distance_1d / empirical_mmd_bandwidth
+Struct { distance: Float64 }
+Struct { bandwidth: Float64 }
+```
+
+`drift_report` returns a DataFrame with columns `column`, `test`, `score`, `threshold`
+and `drifted`. Invalid data gives NaN statistics, empty lists and a null `drifted`.
+
+---
+
 ## Log-Rank Output
 
 Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).

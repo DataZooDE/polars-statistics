@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Drift: binned divergences between a reference and a current sample — `psi`,
+  `kl_divergence`, `jensen_shannon` (distance plus divergence) and `hellinger` — on numeric
+  samples (evidently's `auto` bins, Sturges, reference-quantile or per-value bins), label
+  columns, or pre-binned proportions (`proportions=True`), with evidently's or a constant
+  zero fill and a log base; `binned_proportions` returns the common bins.
+- Drift: category drift tests `tvd_test` (permutation p-value), `drift_z_test`
+  (`prop.test`), `chisq_drift` and `g_drift` (goodness of fit against the reference
+  proportions, with expected counts and residuals).
+- Drift: `column_drift`, evidently's per-column decision with all 18 tests
+  (`ks`, `anderson`, `cramer_von_mises`, `es`, `mannw`, `t_test`, `ed`, `empirical_mmd`,
+  `wasserstein`, `psi`, `kl_div`, `jensenshannon`, `hellinger`, `chisquare`, `g_test`, `z`,
+  `fisher_exact`, `TVD`), its default thresholds and its automatic test choice;
+  `dataset_drift` (share of drifted columns) and the Python helper `drift_report`, which
+  compares two frames column by column.
+- Drift: `energy_distance_1d` (scipy's energy distance) and `empirical_mmd_bandwidth`.
+- Drift: every function takes two null-padded columns or one long-form column with an
+  `is_reference=` mask, so `group_by(feature)` after an unpivot checks all features at
+  once. Validated against the upstream `drift_reference.csv` fixture (philentropy,
+  transport, `prop.test`, `chisq.test`, scipy). New docs page *Data Drift*.
+
 - Models: cumulative link models for ordered outcomes, as `rms::orm` / `lrm` /
   `MASS::polr` — the `Ordinal` class and the `ordinal`, `ordinal_summary`,
   `ordinal_predict` (mean, linear predictor, quantile with limits), `ordinal_predict_proba`

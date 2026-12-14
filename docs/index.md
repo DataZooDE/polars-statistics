@@ -9,6 +9,7 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 - **Native Polars Expressions** — Full support for `group_by`, `over`, and lazy evaluation
 - **Statistical Tests** — Parametric, non-parametric, distributional (incl. Wasserstein and MMD), correlation, categorical, time-series (ACF/PACF, Ljung-Box, Durbin-Watson), survival (Kaplan–Meier, log-rank), forecast comparison, and TOST equivalence tests
 - **Model Evaluation** — ROC / PR / calibration curves, AUC, Brier and log-loss, classification / regression / ranking metric suites, and Harrell's accuracy indexes (concordance, `lrm_stats`, `val_prob`)
+- **Data Drift** — PSI, Kullback-Leibler, Jensen-Shannon and Hellinger divergences, category drift tests, and evidently's per-column and dataset drift decisions
 - **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions), survival (Cox PH, AFT)
 - **Formula Syntax** — R-style formulas with polynomial and interaction effects
 - **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
