@@ -9,9 +9,17 @@
 
 Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regression, as defined in the audits.
 
-## Fix first (bug)
+## Naming issue to resolve in v0.11.0
 
-`cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef` return the standard error in their `statistic` field. Their z values and confidence intervals are dropped. This is wrong output, so ship it as a **0.10.x patch** before the feature milestones.
+`cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef` return the **standard
+error** in the field named `statistic`, and they drop the upstream z value and confidence
+interval. This is documented (`struct{estimate, statistic (se), p_value}`), so it is not
+silently wrong output, but the name is misleading. Fix it in v0.11.0 (family S-A):
+- add trailing `se`, `z` and `ci_lower` / `ci_upper` fields;
+- then either make `statistic` the z value (a documented behaviour change), or keep it and
+  deprecate it.
+
+Decide which when planning v0.11.0.
 
 ## Milestones
 
