@@ -28,6 +28,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   corrected degrees of freedom (`gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`)
   and `condition_means` / `subject_means` (List(Float64), sorted-label order).
   Validated against `aov(Error())`, `mauchly.test` and `car::Anova`.
+- Statistics: `kruskal_wallis` and the `KruskalWallis` class return `df` (k - 1), as R
+  `kruskal.test`.
+- Statistics: the `brunner_munzel` expression returns `df`, `estimate` (P(X < Y) +
+  0.5 P(X = Y)), `ci_lower` and `ci_upper` (NaN unless `alpha` is given), as the
+  `BrunnerMunzel` class. Validated against `lawstat::brunner.munzel.test`.
+- Statistics: `dagostino` and the `DAgostino` class return the component z-scores
+  `z_skewness` and `z_kurtosis`. Validated against `moments::agostino.test` /
+  `moments::anscombe.test`.
+- Statistics: `distance_cor` returns `dcov`, `dvar_x` and `dvar_y` (V-statistics, as R
+  `energy::dcov`). Its docs now state that `ci_lower` / `ci_upper` are always NaN and
+  that `n_permutations=0` gives a placeholder `p_value` of 1.0, not a test result.
+- Statistics: all ten `tost_*` expressions return the two one-sided tests
+  (`lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`) and `df`
+  (NaN for the proportion, Wilcoxon and bootstrap TOSTs). Validated against
+  `t.test` / `wilcox.test` with shifted `mu` and the Fisher-z / Wald-z formulas.
 - Statistics: all new fields are appended after the existing ones; no existing field
   was renamed or reordered.
 

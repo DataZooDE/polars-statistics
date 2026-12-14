@@ -441,7 +441,9 @@ Struct {
 }
 ```
 
-Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci_upper`.
+Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci_upper`
+(since 0.11.0: `kruskal_wallis` adds `df`; `brunner_munzel` adds `df`, `estimate`, `ci_lower`,
+`ci_upper`; `dagostino` adds `z_skewness`, `z_kurtosis`).
 
 ---
 
@@ -796,6 +798,11 @@ Struct {
 }
 ```
 
+`distance_cor` appends `dcov`, `dvar_x`, `dvar_y` (Float64, since 0.11.0: the V-statistic distance
+covariance and variances, as R `energy::dcov`). Its `ci_lower`/`ci_upper` are always `NaN`, and
+with `n_permutations=0` its `p_value` is a `1.0` placeholder, not a test result — see
+[`distance_cor`](tests/correlation.md#distance_cor).
+
 ---
 
 ## TOST Equivalence Output
@@ -813,8 +820,15 @@ Struct {
     equivalent: Boolean,
     alpha: Float64,
     n: UInt32,
+    lower_statistic: Float64,   # test of H0: effect <= bound_lower (0.11.0)
+    lower_p_value: Float64,
+    upper_statistic: Float64,   # test of H0: effect >= bound_upper (0.11.0)
+    upper_p_value: Float64,
+    df: Float64,                # NaN for proportion, Wilcoxon and bootstrap TOST (0.11.0)
 }
 ```
+
+See [TOST Return Structure](tests/tost.md#return-structure) for the statistic and `df` of each test.
 
 ---
 

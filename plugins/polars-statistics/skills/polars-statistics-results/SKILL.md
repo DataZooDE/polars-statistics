@@ -262,10 +262,12 @@ if m.is_fitted():                 # safe guard
 | `brown_forsythe` | `statistic`, `p_value`, `df1`, `df2` (trailing since 0.11.0) |
 | `yuen_test` | `statistic`, `p_value`, `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`, `ci_lower`, `ci_upper` (trailing since 0.11.0; two-sided CI) |
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` (`estimate`/`ci_lower`/`ci_upper` are `NaN` unless `conf_level` is given) |
-| `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
-| `shapiro_wilk`, `dagostino` | `statistic`, `p_value` |
+| `kruskal_wallis` | `statistic`, `p_value`, `df` (trailing since 0.11.0) |
+| `brunner_munzel` | `statistic`, `p_value`, `df`, `estimate`, `ci_lower`, `ci_upper` (trailing since 0.11.0; CI `NaN` unless `alpha` is given) |
+| `shapiro_wilk` | `statistic`, `p_value` |
+| `dagostino` | `statistic`, `p_value`, `z_skewness`, `z_kurtosis` (trailing since 0.11.0) |
 | `pearson`, `spearman`, `kendall` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
+| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n`, `dcov`, `dvar_x`, `dvar_y` (last three trailing since 0.11.0; CI always `NaN`; `n_permutations=0` gives a placeholder `p_value` of 1.0) |
 | `icc` | `icc`, `f_value`, `df1`, `df2`, `p_value`, `ci_lower`, `ci_upper`, `n_subjects`, `n_raters` |
 | `binom_test`, `prop_test_one`, `prop_test_two` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
 | `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
@@ -288,7 +290,7 @@ if m.is_fitted():                 # safe guard
 | `detect_separation` (0.10.0) | `separated` (`Boolean`), `infinite` (`List[Float64]`, intercept first; `±inf` for diverging coefficients, else 0), `direction` (`List[Float64]`, separating direction; all 0 without separation) |
 | `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx`, `p_value_lower` (trailing since 0.10.0, Hansen's SPA_l) |
 | `model_confidence_set` | `included_models` (`List[UInt32]`), `mcs_p_value`, `mcs_p_values` (`List[Float64]`, per model), `elimination_order` (`List[UInt32]`, worst first) — the last two trailing since 0.10.0 |
-| TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n` |
+| TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`, then (0.11.0) `lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`, `df` (`NaN` for proportion, Wilcoxon and bootstrap TOST) |
 | `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups`, then (0.11.0) `group_sizes` (`List[UInt32]`), `group_means` (`List[Float64]`), `grand_mean`, `ss_total` |
 | `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n`, then (0.11.0) `levels_a`, `levels_b`, `total_ss`, `total_df`, `total_ms`, `cell_means` (`List[List[Float64]]`, rows = levels of A), `marginal_means_a`, `marginal_means_b` (`List[Float64]`) |
 | `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean`, then (0.11.0) `subjects_ss`, `subjects_df`, `subjects_ms`, `mauchly_chi_square`, `mauchly_df`, `gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`, `condition_means`, `subject_means` (`List[Float64]`) |

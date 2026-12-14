@@ -151,7 +151,11 @@ ps.brunner_munzel(x, y, alternative="two-sided", alpha=None)
 | Function | Fields |
 |----------|--------|
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` |
-| `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
+| `kruskal_wallis` | `statistic`, `p_value`, `df` (trailing since 0.11.0; `k - 1`) |
+| `brunner_munzel` | `statistic`, `p_value`, `df`, `estimate`, `ci_lower`, `ci_upper` (trailing since 0.11.0) |
+
+`brunner_munzel`: `df` is the Welch-Satterthwaite df, `estimate` is P(X < Y) + 0.5 P(X = Y) and
+`ci_lower`/`ci_upper` the two-sided `1 - alpha` CI for it (`NaN` when `alpha=None`, the default).
 
 `estimate` is the Hodges-Lehmann location-shift estimate; `estimate`/`ci_lower`/`ci_upper` are
 `NaN` unless `conf_level` is given, matching R's `wilcox.test`, which only reports
@@ -176,7 +180,9 @@ ps.jarque_bera(x)
   0.4.3, `n <= 11` p-values are computed from the R-exact small-sample distribution
   (previously an asymptotic approximation for all `n`).
 - `dagostino`: D'Agostino-Pearson K² omnibus test combining skewness and kurtosis.
-  Requires `n >= 20`. Returns `struct{statistic: f64, p_value: f64}`.
+  Requires `n >= 20`. Returns `struct{statistic: f64, p_value: f64, z_skewness: f64,
+  z_kurtosis: f64}` (z-scores trailing since 0.11.0; R `moments::agostino.test` /
+  `anscombe.test`; `statistic = z_skewness² + z_kurtosis²`).
 - `jarque_bera`: asymptotic chi-squared(2) test on sample skewness and excess kurtosis,
   matching R `tseries::jarque.bera.test`. Returns
   `struct{statistic: f64, p_value: f64, skewness: f64, kurtosis: f64, n: u32}`. Requires
@@ -256,9 +262,13 @@ ps.icc(*rater_cols, icc_type="icc2")
 |----------|--------|
 | `pearson`, `spearman` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
 | `kendall` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
+| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n`, `dcov`, `dvar_x`, `dvar_y` (last three trailing since 0.11.0) |
 | `partial_cor`, `semi_partial_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
 | `icc` | `icc`, `f_value`, `df1`, `df2`, `p_value`, `ci_lower`, `ci_upper`, `n_subjects`, `n_raters` |
+
+`distance_cor`: `dcov`, `dvar_x`, `dvar_y` are the V-statistic distance covariance / variances
+(square roots, as R `energy::dcov`); `ci_lower`/`ci_upper` are always `NaN` placeholders. With
+`n_permutations=0` the `p_value` is exactly `1.0` — a placeholder, not a test result.
 
 **ICC gotcha — separate rater columns required:**
 Pass each rater as a separate positional column argument. Rows represent subjects.
@@ -440,10 +450,17 @@ ps.tost_yuen(x, y, trim=0.2, bounds_type="symmetric", delta=0.5, lower=-0.5, upp
 | `alpha` | all | significance level | `0.05` |
 
 **Output struct fields (all TOST functions):**
-`estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`
+`estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`,
+then (0.11.0) `lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`, `df`
 
 - `equivalent`: boolean — `True` if TOST concludes equivalence at level `alpha`.
 - `tost_p_value`: the larger of the two one-sided p-values (equivalence requires both less than `alpha`).
+- `lower_*`: one-sided test of H0: effect <= `bound_lower`; `upper_*`: H0: effect >= `bound_upper`.
+  t statistics for the t-test and Yuen TOSTs, Fisher z for `tost_correlation`, Wald z for the
+  proportion TOSTs, V / W for the Wilcoxon TOSTs; `tost_bootstrap` has no statistic (both equal
+  `estimate`).
+- `df`: t degrees of freedom (`n - 3` for `tost_correlation`); `NaN` for the proportion, Wilcoxon
+  and bootstrap TOSTs.
 
 ---
 

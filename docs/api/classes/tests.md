@@ -163,6 +163,9 @@ test = KruskalWallis()
 test.fit(g1, g2, g3)  # 3+ groups
 ```
 
+**Attributes (after `fit`):** `statistic` (tie-corrected H), `p_value`, `df` (k − 1 for k groups;
+added in 0.11.0), as R `kruskal.test`.
+
 ### BrunnerMunzel
 
 Brunner-Munzel test for stochastic equality.
@@ -172,9 +175,14 @@ from polars_statistics import BrunnerMunzel
 
 test = BrunnerMunzel(
     alternative: str = "two-sided",
+    alpha: float | None = None,  # CI level 1 - alpha; None = no CI
 )
 test.fit(x, y)
 ```
+
+**Attributes (after `fit`):** `statistic`, `p_value`, `df`, `estimate` (P(X < Y) + 0.5 P(X = Y)),
+`conf_int` (`[lower, upper]` or `None`). The `brunner_munzel` expression returns the same values,
+with `conf_int` split into `ci_lower` / `ci_upper` (since 0.11.0).
 
 ---
 
@@ -201,6 +209,10 @@ from polars_statistics import DAgostino
 test = DAgostino()
 test.fit(x)
 ```
+
+**Attributes (after `fit`):** `statistic` (K²), `p_value`, and the component z-scores
+`z_skewness` (D'Agostino 1970, R `moments::agostino.test`) and `z_kurtosis` (Anscombe & Glynn
+1983, R `moments::anscombe.test`), added in 0.11.0; `statistic = z_skewness² + z_kurtosis²`.
 
 ---
 
