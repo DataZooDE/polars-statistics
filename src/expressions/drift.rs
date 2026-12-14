@@ -256,7 +256,7 @@ fn divergence_fit(measure: Measure, inputs: &[Series]) -> PolarsResult<Series> {
         let (Some(p), Some(q)) = (p, q) else {
             return divergence_series(f64::NAN, None, None, None, None);
         };
-        let k = Some(p.len()).filter(|_| p.len() == q.len());
+        let k = (p.len() == q.len()).then_some(p.len());
         let (stat, div) = match measure {
             Measure::Psi => (psi_from_proportions(&p, &q, fill).ok(), None),
             Measure::Kl => (
