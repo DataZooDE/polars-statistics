@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Evaluation: binary classification scores `auc` (struct with `dxy`, class counts and the
+  exact random-classifier `p_value`; case weights switch to `Hmisc::somers2`),
+  `brier_score` (weighted: the rms Brier) and `log_loss`, validated against pROC and
+  scikit-learn (anofox-statistics 0.10.1 `classification`).
+- Evaluation: curves `roc_curve` (`drop_intermediate=`), `pr_curve` and
+  `calibration_curve` (`n_bins=`, Wilson `conf_level=`) as parallel list fields, and the
+  elementwise AUC null distribution `auc_null_quantile` (R `qwilcox`) / `auc_null_p_value`.
+  Binary labels are boolean or 0 / 1, or any encoding with `pos_label=`.
+- Evaluation: metric suites `confusion_matrix`, `classification_metrics`
+  (`average="binary" | "macro" | "micro" | "weighted"`, `pos_label=`, `zero_division=`),
+  `regression_metrics`, `ndcg_at_k` and `ranking_metrics` (NDCG, MAP, MRR, precision,
+  recall, hit rate at k), validated against scikit-learn, yardstick and evidently
+  (anofox-statistics 0.10.1 `metrics`).
+- Evaluation: Harrell's predictive accuracy indexes from anofox-regression 0.12.2
+  `diagnostics::accuracy`: `concordance` (C, Dxy, gamma, tau-a, pair counts; weights),
+  `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`,
+  `r2_measures` and `nagelkerke_r2`, validated against Hmisc, rms and survival.
+  New page: [Model Evaluation](docs/api/tests/evaluation.md).
+
 ## [0.11.0] - 2026-12-14
 
 ### Added
