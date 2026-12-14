@@ -33,6 +33,12 @@ SHA256 = {
     "tests/fixtures/covariance_012_validation.rs": (
         "dc2f7570f1d5ae6b6833ca5d50b90eafe6c375f7f1f91e4f9a0ddf5e4a40f1af"
     ),
+    "tests/fixtures/glm_vcov_validation.rs": (
+        "c4b645cba604c6da204da6517b40099d66185bb757d0cdb32cfbfd285cf7ed08"
+    ),
+    "tests/fixtures/glmm_nagq_validation.rs": (
+        "6e0f791d95b9e64352cd60ce6d9872195ac8aac82fe3ff645dcbd9161bb4d318"
+    ),
     "tests/fixtures/glm_weights_validation.rs": (
         "07ebf70122b3030f121cb8e3321eecb6801f6af7d4b1a888e703fbfa1646b0da"
     ),
