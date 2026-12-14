@@ -30,6 +30,14 @@ quantiles = model.predict_quantile(x, p=0.9) # p-quantile of the survival time
 medians = model.predict_median(x)            # predict_quantile(x, p=0.5)
 survival = model.predict_survival(x, t=5.0)  # S(t | x) = P(T > t | x)
 cdf = model.predict_cdf(x, t=5.0)            # F(t | x) = 1 - S(t | x)
+
+# 0.11.0: whole curves, residuals and score contributions
+curves = model.survival_curve(x, times=[1, 2, 5])   # (n_rows, n_times) — psurvreg(lower.tail = FALSE)
+qs = model.quantiles(x, probs=[0.1, 0.5, 0.9])       # (n_rows, n_probs) — predict(type = "quantile")
+z = model.standardized_residuals(x, time)            # (log t − η)/σ
+cs = model.cox_snell_residuals(x, time)              # −log S(t | x)
+S = model.score_contributions(x, time, event)        # (n, k) score rows, order of model.vcov
+robust = model.vcov @ S.T @ S @ model.vcov           # = survreg(robust = TRUE)$var
 ```
 
 **`distribution`:** `"lognormal"`/`"log_normal"`/`"log-normal"` and

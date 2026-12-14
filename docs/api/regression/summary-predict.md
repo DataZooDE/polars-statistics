@@ -143,9 +143,9 @@ All models have prediction functions:
 
 Formula variants also available: `ps.ols_formula_predict(formula, ...)`, etc.
 
-**`penalized_glm_predict`/`aft_predict_*` have no analytic intervals** — `lower`/`upper` are
-always `NaN`; neither `FittedPenalizedGlm` nor `FittedAft` has an interval-prediction method
-upstream. See [Penalized GLM](penalized-glm.md#penalized_glm_predict) and
+**`aft_predict_*` have no analytic intervals** — `lower`/`upper` are always `NaN`
+(`FittedAft` has no interval-prediction method upstream). `penalized_glm_predict` fills them
+only with `interval="confidence"` (0.11.0; Wald intervals from the `vcov_type` covariance). See [Penalized GLM](penalized-glm.md#penalized_glm_predict) and
 [Survival Regression (AFT)](survival.md#aft_predict_quantile) for the full parameter lists
 (`predict_type`/`null_policy` for the former; `p`/`t`/`null_policy` for the latter's four variants).
 
@@ -156,13 +156,17 @@ upstream. See [Penalized GLM](penalized-glm.md#penalized_glm_predict) and
 | `quantile_predict` | Quantile regression intervals require bootstrap (not yet wired through). |
 | `isotonic_predict` | Step-function fit with no parametric uncertainty estimate. |
 | `lm_dynamic_predict` | Predictions use time-averaged coefficients from the dynamic model. |
-| `penalized_glm_predict` | `FittedPenalizedGlm` has no interval-prediction method upstream. |
+| `penalized_glm_predict` | Unless `interval="confidence"` (0.11.0). |
 | `aft_predict_quantile`/`_median`/`_survival`/`_cdf` | `FittedAft` has no interval-prediction method upstream. |
 
 **`ridge_predict`'s intervals use the sandwich variance factor** (anofox-regression
 0.5.14 #37): `interval="confidence"`/`"prediction"` widths are computed from the
 ridge sandwich covariance (`A @ X'X @ A'`), which is narrower than the pre-0.8.0
 interval width for `lambda_ > 0`.
+
+**`negative_binomial_predict(se=True)` (0.11.0)** appends `{name}_se` like the other GLM
+predict functions (R `predict.glm(se.fit = TRUE)` of a `MASS::glm.nb` fit). `gamma_predict`
+(0.11.0) has the `poisson_predict` signature plus `link_power`.
 
 **`negative_binomial_predict`/`negative_binomial_summary` accept
 `estimate_dispersion`** (default `False`) — see the Summary Functions note above.

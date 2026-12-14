@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Regression: `vcov()` (R `vcov(glm)`) on `Logistic`, `Probit`, `Cloglog`, `Poisson`,
+  `NegativeBinomial`, `Gamma`, `Tweedie` and `LogisticRegression`.
+- Regression: `offset=` in `fit` and in `predict` / `predict_proba` / `predict_linear` /
+  `predict_eta` of every classic GLM class; binomial prior `weights=` on `Logistic`,
+  `Probit` and `Cloglog` (R `glm(cbind(s, f) ~ x)`); `error_on_non_convergence=` on all seven
+  classes; `family`, `prior_weights`, `converged`, `pearson_residuals`,
+  `deviance_residuals` and `working_residuals` getters where missing.
+- Regression: `Poisson(link="identity" | "sqrt")`, `Gamma(link_power=)`,
+  `NegativeBinomial(theta_max_iter=, theta_tolerance=)` plus `predict_linear` and
+  `overdispersion_ratio`, `predict_linear` on `Probit` / `Cloglog`, `predict_eta` on
+  `Tweedie`.
+- Regression: `ps.gamma`, `ps.gamma_summary` and `ps.gamma_predict` expressions (mirroring
+  `ps.poisson*`); `link_power=` on `ps.tweedie`, `tweedie_summary` and `tweedie_predict`;
+  `se=` on `ps.negative_binomial_predict`; `compute_inference=` / `confidence_level=` on
+  `ps.logistic_regression` (trailing Wald inference fields); `interval="confidence"`,
+  `level=` and `vcov_type=` on `ps.penalized_glm_predict`.
+- Regression: `GLMM` `n_agq=` (lme4 `nAGQ`: joint Laplace and adaptive Gauss–Hermite
+  quadrature), `aic`, `bic`, `n_parameters`, `n_observations`, `df_residual`,
+  `sd_random`, `var_random`, `fitted_values`, `fitted_population`, `residuals`,
+  `pearson_residuals`, `random_effects_conf_int`, `factor_random_effects_conf_int` and
+  `factor_random_effects_se_matrix`.
+- Regression: `PenalizedGLM.augment`, `PenalizedGLM.predict_se` (with offset) and
+  `PenalizedGLM.partial_residuals` (R `residuals(glm, type = "partial")`).
+- Regression: `AFT.survival_curve(x, times)`, `AFT.quantiles(x, probs)` (whole curves per
+  row), `standardized_residuals`, `cox_snell_residuals` and `score_contributions`.
+
 ### Fixed
 
 - `summary()`, `to_dict()` and `__repr__` of every model and test class now list

@@ -46,8 +46,8 @@ Probit/Cloglog/NegativeBinomial/Tweedie/Gamma gained these two kwargs in 0.8.0 (
 Poisson, and LogisticRegression already had them).
 
 **`.augment(x, y, residual_type=None)`:** `Logistic`, `Poisson`, `Probit`, `Cloglog`,
-`LogisticRegression`, `NegativeBinomial`, `Tweedie`, and `Gamma` (not `PenalizedGLM`, `GLMM`,
-or `PSpline`) expose R `broom::augment`-style per-observation diagnostics (`fitted`,
+`LogisticRegression`, `NegativeBinomial`, `Tweedie`, `Gamma` and (0.11.0) `PenalizedGLM`
+(not `GLMM` or `PSpline`) expose R `broom::augment`-style per-observation diagnostics (`fitted`,
 `residual`, `std_residual`, `stud_residual`, `leverage`, `cooks_d`, `dffits`, plus a trailing
 `resid_type` key) as a `dict` of numpy arrays — see
 [`ps.augment`](../regression/diagnostics.md#augment-per-observation-diagnostics) for the full
@@ -83,6 +83,43 @@ The `*_predict` expressions take `se=True` for the same standard error as a trai
 `estimate_dispersion=False`: `True` estimates the dispersion as Pearson χ²/df and scales
 the covariance — R `glm(family = quasipoisson)` (same coefficients); the value used is
 the `dispersion` getter (1 by default). Validated against R `glm` to 1e-6.
+
+### Offsets, prior weights, covariance and residuals (0.11.0)
+
+Every classic GLM class (`Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`,
+`Gamma`, `Tweedie`) accepts a per-row **offset** on the linear predictor,
+`η = Xβ + offset` (R `glm(y ~ x + offset(o))`; e.g. `log(exposure)` for rates), and the
+binomial classes now also accept **prior weights** (`weights` = numbers of trials with `y`
+a proportion is R `glm(cbind(s, f) ~ x)`):
+
+```python
+model.fit(X, y, weights=None, offset=None)   # NegativeBinomial: fit(X, y, offset=None)
+model.predict(X_new, offset=new_offset)      # mean; offset omitted means 0
+model.predict_proba(X_new, offset=...)       # Logistic / Probit / Cloglog
+model.predict_linear(X_new, offset=...)      # Xβ + offset (Logistic/Probit/Cloglog/Poisson/NegativeBinomial)
+model.predict_eta(X_new, offset=...)         # Gamma / Tweedie
+
+model.vcov()              # (p+1, p+1) φ̂ (XᵀWX)⁻¹, intercept first — R vcov(glm); None without inference
+model.family              # {"name": ..., "link": ..., + theta / var_power / link_power}
+model.prior_weights       # np.ndarray | None (not NegativeBinomial)
+model.converged           # bool
+model.pearson_residuals   # √w (y − μ)/√V(μ)  — R residuals(type = "pearson")
+model.deviance_residuals  # R residuals(type = "deviance")
+model.working_residuals   # (y − μ) g'(μ)     — R residuals(type = "working")
+```
+
+`LogisticRegression` also has `vcov()`. New constructor options:
+
+| Class | Option | Meaning |
+|---|---|---|
+| all seven | `error_on_non_convergence=True` | `False` keeps the last IRLS iterate and sets `converged=False` instead of raising |
+| `Poisson` | `link="log"` | `"identity"` / `"sqrt"` (R `poisson(link = )`) |
+| `Gamma` | `link_power=None` | power link `η = μ^q`: `0` log (default), `-1` inverse (canonical), `1` identity |
+| `NegativeBinomial` | `theta_max_iter=None`, `theta_tolerance=None` | θ-estimation controls (upstream defaults 25, 1e-6) |
+
+`NegativeBinomial` also has `overdispersion_ratio` (`1 + μ̄/θ`). Validated against R
+`glm` / `MASS::glm.nb` / `statmod::tweedie` (offset + weights, every link) to 1e-6
+(`glm.nb` 1e-5) and against upstream `r_validation_glm_vcov` for `vcov()`.
 
 **`model_info` (0.8.0):** every class on this page (`Logistic`, `Poisson`, `Probit`, `Cloglog`,
 `NegativeBinomial`, `Tweedie`, `Gamma`, `LogisticRegression`, `PenalizedGLM`, `GLMM`, `PSpline`)
@@ -458,6 +495,20 @@ model.fitted_values           # np.ndarray — fitted means over the rows used
 model.valid_rows               # list[int] — indices into the original rows that were used
 ```
 
+### Diagnostics and prediction SEs (0.11.0)
+
+```python
+model.augment(x, y, residual_type=None)      # broom::augment dict, as the GLM classes
+model.predict_se(x_new, offset=None, level=0.95, interval="confidence", scale="response")
+model.partial_residuals(x, y)                # R residuals(glm, type = "partial")
+```
+
+`augment` needs an unpenalized fit (`lambda_=0`, flat priors); `predict_se` uses the
+`vcov_type` covariance and needs `compute_inference=True`. Validated against R
+`glm` (`rstandard`, `rstudent`, `hatvalues`, `cooks.distance`, `predict.glm(se.fit = TRUE)`
+with an offset, `residuals(type = "partial")` for Poisson+offset, binomial, Gamma and
+`MASS::glm.nb`).
+
 ### Example
 
 ```python
@@ -504,6 +555,7 @@ model = GLMM.gaussian(
     random_slopes_per_factor: dict | None = None,    # per-factor random slopes (crossed fits)
     theta_max: float = 1000.0,       # upper bound for the variance-component search
     satterthwaite: bool = False,     # gaussian() only: lmerTest Satterthwaite df
+    n_agq: int = 0,                  # non-Gaussian: lme4 nAGQ (0, 1, or >1 quadrature nodes)
 )
 model.fit(x, y, group, offset=None)              # group: 1D array of group labels (int or str)
 model.fit_crossed(x, y, groups, offset=None)      # groups: list of 1D arrays, one per factor
@@ -528,6 +580,19 @@ model.satterthwaite_df           # np.ndarray | None — GLMM.gaussian(satterthw
 model.inference(ddf="wald", level=0.95)   # dict: std_errors, statistics, df, p_values,
                                           #       conf_low, conf_high
 model.random_effects_se          # conditional SE of each random-intercept BLUP
+
+# Fit criteria, fitted values and residuals (0.11.0)
+model.aic, model.bic             # R AIC() / BIC() of the lme4 fit
+model.n_parameters               # df of lme4's logLik
+model.n_observations, model.df_residual
+model.sd_random, model.var_random            # random-intercept SD / variance
+model.fitted_values              # conditional, g⁻¹(x'β + z'b + offset) — lme4 fitted()
+model.fitted_population          # g⁻¹(x'β + offset), random effects at 0
+model.residuals                  # y − fitted — residuals(type = "response")
+model.pearson_residuals          # (y − μ)/√V(μ) (not divided by σ)
+lo, hi = model.random_effects_conf_int(level=0.95)       # (n_groups, q) BLUP intervals
+model.factor_random_effects_conf_int(f, level=0.95)      # crossed fits; None otherwise
+model.factor_random_effects_se_matrix(f)
 model.random_effects_se_matrix   # (n_groups, q) conditional SEs of all BLUPs
 ```
 

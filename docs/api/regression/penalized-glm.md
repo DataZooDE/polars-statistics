@@ -292,15 +292,23 @@ ps.penalized_glm_predict(
     predict_type: Literal["response", "link"] = "response",
     null_policy: Literal["drop", "drop_y_zero_x"] = "drop",
     name: str | None = None,
+    interval: Literal["confidence"] | None = None,          # 0.11.0
+    level: float = 0.95,                                     # 0.11.0
+    vcov_type: Literal["laplace", "sandwich", "naive"] = "laplace",  # 0.11.0
 ) -> pl.Expr
 ```
+
+**Intervals (0.11.0):** `interval="confidence"` fills `{name}_lower` / `{name}_upper` with
+Wald intervals `linkinv(η ∓ z·se_link)` on the `predict_type` scale at `level`
+(default 0.95), using the `vcov_type` covariance (`"laplace"` default, `"sandwich"`,
+`"naive"`) — R `predict.glm(se.fit = TRUE)` for an unpenalized fit, offsets included.
+Without `interval` they stay `NaN`.
 
 Refits per group/`.over()` partition with the same options used for `penalized_glm`, then
 predicts on every row. `predict_type="response"` applies the family's inverse link to the linear
 predictor plus offset; `predict_type="link"` returns the linear predictor plus offset directly.
 
-`lower`/`upper` are always `NaN` — `FittedPenalizedGlm` has no interval-prediction method
-upstream (documented opt-out). A null `offset` value always yields a `NaN` prediction,
+`lower`/`upper` are `NaN` unless `interval="confidence"`. A null `offset` value always yields a `NaN` prediction,
 regardless of `null_policy`.
 
 **Returns:** `Struct` with `{name}_prediction`/`{name}_lower`/`{name}_upper` (default

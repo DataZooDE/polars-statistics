@@ -418,7 +418,40 @@ GLM intervals use the normal quantile), `residual_scale` (`None` for GLMs), `lev
 `scale="response"` maps the link-scale interval through the inverse link (so it stays inside
 `[0, 1]` for binomial models) and gives `se_fit` by the delta method.
 `interval="prediction"` raises `ValueError` for every GLM (linear models only).
-`LogisticRegression` and `PenalizedGLM` do not have `predict_se`.
+`LogisticRegression` does not have `predict_se`; `PenalizedGLM` has it since 0.11.0.
+
+**Offsets, weights, vcov and residuals (0.11.0), every classic GLM class (`Logistic`,
+`Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie`):**
+`.fit(x, y, weights=None, offset=None)` (NegativeBinomial: no `weights`; binomial
+`weights` = numbers of trials with `y` a proportion, R `glm(cbind(s, f) ~ x)`);
+`predict` / `predict_proba` / `predict_linear` / `predict_eta` take `offset=` for the new
+rows (omitted = 0, NOT the training offset); `.vcov()` is a METHOD (R `vcov(glm)`,
+intercept first, `None` without inference) — also on `LogisticRegression`; getters
+`family` (dict: `name`, `link`, plus `theta` / `var_power` / `link_power`),
+`prior_weights`, `converged`, `pearson_residuals`, `deviance_residuals`,
+`working_residuals`; constructor `error_on_non_convergence=True` (`False` keeps the last
+iterate with `converged=False`). Plus `Poisson(link="log"|"identity"|"sqrt")`,
+`Gamma(link_power=None)` (0 = log default, -1 = inverse), `NegativeBinomial(theta_max_iter=,
+theta_tolerance=)`, `.predict_linear` and `.overdispersion_ratio`, `Tweedie.predict_eta`.
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(0)
+x = rng.normal(size=(200, 2))
+exposure = rng.uniform(0.5, 2.0, 200)
+y = rng.poisson(np.exp(0.3 + 0.5 * x[:, 0]) * exposure).astype(float)
+
+m = ps.Poisson().fit(x, y, offset=np.log(exposure))      # rate model
+print(m.vcov().shape, m.family)                           # (3, 3) {'name': 'poisson', 'link': 'log'}
+rates = m.predict(x[:5], offset=np.zeros(5))              # expected count per unit exposure
+
+df = pl.DataFrame({"cost": np.exp(0.5 + 0.3 * x[:, 0]) * rng.gamma(4, 0.25, 200),
+                   "x1": x[:, 0], "x2": x[:, 1]})
+print(df.select(ps.gamma_summary("cost", "x1", "x2").alias("s")).explode("s").unnest("s"))
+```
 
 ```python
 # verify: skip -- PyModel class reference (constructor type annotations and indented method chaining are illustrative, not valid Python)
@@ -590,6 +623,9 @@ PenalizedGLM(
   .fit(x, y, offset=None) -> PenalizedGLM   # offset: array on the link scale, or None (= 0.0)
   .predict(x, offset=None) -> np.ndarray
   .predict_linear(x) -> np.ndarray
+  .augment(x, y, residual_type=None) -> dict       # (0.11.0) unpenalized fits only; x without offset
+  .predict_se(x, offset=None, level=0.95, interval="confidence", scale="response") -> dict   # (0.11.0)
+  .partial_residuals(x, y) -> dict                  # (0.11.0) R residuals(glm, type="partial")
   .coefficients, .intercept, .family, .link
   .deviance, .null_deviance, .pseudo_r_squared, .log_likelihood, .aic, .bic
   .dispersion, .theta, .accuracy, .converged, .iterations, .n_observations
@@ -656,6 +692,15 @@ GLMM()
   .factor_random_cov(f) -> np.ndarray | None
   .factor_random_sd(f) -> np.ndarray | None
   .factor_random_effects_matrix(f) -> np.ndarray | None
+  # (0.11.0) every factory also takes n_agq: int = 0 (lme4 nAGQ; 0 = PIRLS Laplace,
+  #   glmer(nAGQ=0); 1 = joint Laplace, glmer's DEFAULT; >1 = adaptive Gauss-Hermite,
+  #   scalar random intercept + single factor only). Use n_agq=1 to reproduce glmer().
+  .aic, .bic, .n_parameters, .n_observations, .df_residual   # lme4 AIC/BIC/logLik df/df.residual
+  .sd_random, .var_random                    # random-INTERCEPT SD / variance only
+  .fitted_values, .fitted_population         # conditional vs random-effects-at-zero fits
+  .residuals, .pearson_residuals             # response / Pearson (NOT divided by sigma, unlike lme4 LMM)
+  .random_effects_conf_int(level=0.95) -> (lower, upper)   # (n_groups, q) BLUP intervals
+  .factor_random_effects_conf_int(f, level=0.95), .factor_random_effects_se_matrix(f)
 
 ALM(
     distribution: str = "normal",
@@ -791,6 +836,11 @@ AFT(
   .predict_survival(x, t) -> np.ndarray  # S(t|x) = P(T > t | x); t required, keyword-only on the expression
   .predict_cdf(x, t) -> np.ndarray       # F(t|x) = 1 - S(t|x)
   .predict_linear(x) -> np.ndarray
+  # (0.11.0) whole curves: one ROW per x row
+  .survival_curve(x, times: list) -> np.ndarray   # (n_rows, n_times)
+  .quantiles(x, probs: list) -> np.ndarray        # (n_rows, n_probs)
+  .standardized_residuals(x, time), .cox_snell_residuals(x, time)
+  .score_contributions(x, time, event) -> np.ndarray   # (n, k), order of .vcov; robust = V S'S V
   .coefficients, .intercept, .scale, .distribution
   .log_likelihood, .null_log_likelihood, .aic, .bic
   .converged, .iterations, .n_observations, .n_events, .n_censored
@@ -826,10 +876,13 @@ ps.isotonic(y, x, increasing=True)      # NOTE: single x column (not *x)
 
 # GLMs
 ps.logistic(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
-ps.logistic_regression(y, *x, penalty="l2", C=1.0, threshold=0.5, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8)
+ps.logistic_regression(y, *x, penalty="l2", C=1.0, threshold=0.5, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, compute_inference=False, confidence_level=0.95)
+# (0.11.0) trailing fields std_errors, z_values, p_values, conf_interval_lower/upper (slope lists),
+# intercept_std_error, intercept_p_value -- empty/NaN unless compute_inference=True
 ps.poisson(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.negative_binomial(y, *x, theta=None, lambda_=0.0, add_intercept=None, with_intercept=None, estimate_dispersion=False)
-ps.tweedie(y, *x, var_power=1.5, lambda_=0.0, add_intercept=None, with_intercept=None)
+ps.tweedie(y, *x, var_power=1.5, lambda_=0.0, add_intercept=None, with_intercept=None, link_power=None)   # link_power (0.11.0): None = canonical 1 - var_power
+ps.gamma(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None, link_power=0.0)   # (0.11.0) = tweedie(var_power=2), log link default; + gamma_summary, gamma_predict
 ps.probit(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.cloglog(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.penalized_glm(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, offset=None, add_intercept=True, max_iter=100, tol=1e-8)
@@ -916,7 +969,7 @@ All `*_predict` variants return per-row struct: `{<prefix>_prediction, <prefix>_
 | `level` | float | 0.95 | CI level |
 | `null_policy` | str | `"drop"` | `"drop"` \| `"drop_y_zero_x"` |
 | `name` | str\|None | None | output prefix (default = model name) |
-| `se` | bool | False | (0.10.0) append a trailing `<prefix>_se` field — `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` only |
+| `se` | bool | False | (0.10.0) append a trailing `<prefix>_se` field — `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict`, (0.11.0) `negative_binomial_predict`, `gamma_predict` only |
 
 **`se=True` (0.10.0):** the struct becomes `{<prefix>_prediction, <prefix>_lower, <prefix>_upper,
 <prefix>_se}` — e.g. `ols_se`, or `m_se` with `name="m"`. It is the standard error of the fitted
@@ -940,15 +993,17 @@ ps.isotonic_predict(y, x, increasing=True, null_policy="drop", name=None)   # si
 
 ps.logistic_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
 ps.poisson_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
-ps.negative_binomial_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, estimate_dispersion=False)
+ps.negative_binomial_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, estimate_dispersion=False, se=False)   # se (0.11.0)
 # Note: negative_binomial_predict does not expose theta= (unlike negative_binomial fit which
 # accepts theta=). The predict variant estimates theta internally from the data.
-ps.tweedie_predict(y, *x, var_power=1.5, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
+ps.tweedie_predict(y, *x, var_power=1.5, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False, link_power=None)
+ps.gamma_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False, link_power=0.0)   # (0.11.0) prefix "gamma"
 ps.probit_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
 ps.cloglog_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
 ps.alm_predict(y, *x, distribution="normal", add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
 
-ps.penalized_glm_predict(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, offset=None, add_intercept=True, max_iter=100, tol=1e-8, predict_type="response", null_policy="drop", name=None)
+ps.penalized_glm_predict(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, offset=None, add_intercept=True, max_iter=100, tol=1e-8, predict_type="response", null_policy="drop", name=None, interval=None, level=0.95, vcov_type="laplace")
+# (0.11.0) interval="confidence" fills lower/upper (Wald, vcov_type covariance); otherwise NaN
 # Note: predict_type="response" applies the family's inverse link (+ offset); predict_type="link"
 # returns the linear predictor + offset directly. lower/upper are always NaN (no
 # interval-prediction method upstream). A null offset always yields a NaN prediction, regardless
