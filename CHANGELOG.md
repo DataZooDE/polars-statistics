@@ -89,8 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - New `kaplan_meier(time, event, conf_type="log", conf_level=0.95)`, the Kaplan–Meier
     curve with Greenwood standard errors (R `survival::survfit`). Returns a struct of
     parallel list fields, one entry per distinct time (`time`, `n_risk`, `n_event`,
-    `n_censor`, `survival`, `std_err`, `ci_lower`, `ci_upper`), then `n` and
-    `std_err_log`; `conf_type` is `"log"`, `"log-log"` or `"plain"`. `event` is boolean
+    `n_censor`, `survival`, `std_err`, `ci_lower`, `ci_upper`), then the scalar `n` and
+    the per-time list `std_err_log`; `conf_type` is `"log"`, `"log-log"` or `"plain"`. `event` is boolean
     or 1/0. Works in `select`, `group_by().agg()` and `over`.
   - New `log_rank(time, event, group)`, the k-group log-rank test (R
     `survival::survdiff`): `statistic` (chi-squared), `df`, `p_value` and the per-group
