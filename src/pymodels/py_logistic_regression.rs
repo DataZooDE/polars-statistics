@@ -58,7 +58,7 @@ fn parse_penalty(spec: &str, c: f64) -> PyResult<Penalty> {
 impl PyLogisticRegression {
     #[new]
     #[pyo3(signature = (
-        penalty="l2".to_string(),
+        penalty="l2",
         C=1.0,
         threshold=0.5,
         add_intercept=None, with_intercept=None,
@@ -70,7 +70,7 @@ impl PyLogisticRegression {
     #[allow(clippy::too_many_arguments, non_snake_case)]
     fn new(
         py: Python<'_>,
-        penalty: String,
+        penalty: &str,
         C: f64,
         threshold: f64,
         add_intercept: Option<bool>,
@@ -88,7 +88,7 @@ impl PyLogisticRegression {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
-            penalty,
+            penalty: penalty.to_string(),
             c: C,
             threshold,
             with_intercept,
