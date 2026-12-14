@@ -40,7 +40,7 @@ Route here when the user asks to:
 - Compute correlation with significance (Pearson, Spearman, Kendall, distance, partial, semi-partial, ICC)
 - Test proportions or contingency tables (`binom_test`, `chisq_test`, `fisher_exact`, `mcnemar_test`, etc.)
 - Measure agreement (`cohen_kappa`, `cramers_v`, `phi_coefficient`)
-- Compare distributions with a modern kernel method (`mmd_test`, `energy_distance`, `energy_distance_nd`)
+- Compare distributions with a modern kernel method (`mmd_test`, `mmd_test_nd`, `energy_distance`, `energy_distance_nd`) or measure their distance (`wasserstein_distance`, `wasserstein_test`)
 - Run equivalence or TOST tests (`tost_t_test_one_sample`, `tost_bootstrap`, etc.)
 - Compute an effect size (`cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u`)
 - Test for normality via Jarque-Bera (`jarque_bera`)
@@ -372,11 +372,21 @@ Pass an explicit `expected` column for non-uniform expected frequencies.
 | Function | Fields |
 |----------|--------|
 | `binom_test`, `prop_test_one`, `prop_test_two` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
+| `chisq_test` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[list[f64]]`, one inner list per table row; Pearson residuals `(o - e) / sqrt(e)`; 0.11.0) |
+| `g_test` | `statistic`, `p_value`, `df`, `n`, `expected` (`list[list[f64]]`, 0.11.0) |
+| `chisq_goodness_of_fit` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[f64]`, per category, 0.11.0) |
+| `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
 | `fisher_exact` | `statistic` (sample odds ratio `ad/bc`), `p_value`, `ci_lower`, `ci_upper` (Woolf interval) |
 | `fisher_exact_conditional` | `statistic` (conditional MLE odds ratio), `p_value`, `ci_lower`, `ci_upper` (exact conditional interval) |
 | `mcnemar_exact` | `statistic`, `p_value` |
-| `phi_coefficient`, `cramers_v`, `cohen_kappa`, `contingency_coef` | `estimate`, `statistic`, `p_value` |
+| `cohen_kappa` | `estimate` (kappa), `statistic` (z = kappa / se), `p_value`, `se`, `ci_lower`, `ci_upper` (95% Wald) |
+| `phi_coefficient`, `cramers_v`, `contingency_coef` | `estimate`, then `statistic`, `p_value`, `se`, `ci_lower`, `ci_upper` — all NaN (upstream has no test for these) |
+
+**Changed in 0.11.0:** the association measures' `statistic` used to hold the standard
+error; it now holds the z statistic and the SE is in `se`. Read `se` for the SE. The kappa
+SE is upstream's approximation (it differs from `psych::cohen.kappa`'s Fleiss-Cohen-Everitt
+SE), so treat kappa's `statistic`, `p_value` and interval as approximate. For the test of
+independence behind V, phi or C use `chisq_test`.
 
 ---
 
@@ -386,7 +396,12 @@ Pass an explicit `expected` column for non-uniform expected frequencies.
 # verify: skip -- function signature reference (not runnable Python; x_cols: list, y_cols: list use type annotation syntax)
 ps.energy_distance(x, y, n_permutations=999, seed=None)
 ps.energy_distance_nd(x_cols: list, y_cols: list, n_permutations=999, seed=None)
-ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
+ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median",
+            kernel="gaussian", degree=2, scale=1.0, offset=1.0)
+ps.mmd_test_nd(x_cols: list, y_cols: list, n_permutations=999, seed=None, bandwidth="median",
+               kernel="gaussian", degree=2, scale=1.0, offset=1.0)
+ps.wasserstein_distance(x, y, p=1.0)
+ps.wasserstein_test(x, y, p=1.0, n_permutations=999, seed=None)
 ```
 
 **Parameters:**
@@ -395,7 +410,10 @@ ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
 |-----------|------|-------|---------|
 | `n_permutations` | int | permutation iterations for p-value | `999` |
 | `seed` | int or None | RNG seed for reproducibility | `None` |
-| `bandwidth` (`mmd_test`) | `"median"` or float | Gaussian kernel bandwidth `h`; `"median"` = median heuristic `max(median(dist(c(x, y))), 0.01)` (the pre-0.10 behaviour), a positive float fixes it | `"median"` |
+| `bandwidth` (`mmd_test*`) | `"median"` or float | Gaussian / Laplacian kernel bandwidth `h`; `"median"` = median heuristic `max(median(dist(c(x, y))), 0.01)` (n-d: `dist(rbind(X, Y))`), a positive float fixes it | `"median"` |
+| `kernel` (`mmd_test*`, 0.11.0) | str | `"gaussian"` `exp(-d^2/(2h^2))`, `"laplacian"` `exp(-d_1/h)`, `"linear"` `a.b`, `"polynomial"` `(scale a.b + offset)^degree` | `"gaussian"` |
+| `degree`, `scale`, `offset` | int, float, float | polynomial-kernel options | `2`, `1.0`, `1.0` |
+| `p` (`wasserstein_*`) | float >= 1 | order of the Wasserstein distance | `1.0` |
 | `x_cols` | list | column names for sample X (multivariate) | — |
 | `y_cols` | list | column names for sample Y (multivariate) | — |
 
@@ -407,9 +425,17 @@ ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
 - `mmd_test`: Maximum Mean Discrepancy test using a Gaussian kernel. More sensitive than
   energy distance for high-dimensional or scale-matched distributions. A `bandwidth` that is
   neither `"median"` nor a positive finite number raises `ValueError`.
+- `mmd_test_nd` (0.11.0): multivariate MMD on the rows of `x_cols` / `y_cols` (same
+  column rules as `energy_distance_nd`).
+- `wasserstein_distance` (0.11.0): p-Wasserstein distance, R `transport::wasserstein1d`.
+  `wasserstein_test` adds `distance_normed` (`distance / max(sd(x), 0.001)`, population SD of
+  the reference `x`; evidently's drift score) and a permutation `p_value`
+  (`n_permutations=0` skips it: NaN). `p < 1` raises `ValueError`.
 - `energy_distance` and `energy_distance_nd` return `struct{statistic: f64, p_value: f64}`;
-  `mmd_test` returns `struct{statistic: f64, p_value: f64, bandwidth: f64}` (since 0.10.0;
-  `bandwidth` is the value actually used, so you can read off the median heuristic).
+  `mmd_test` / `mmd_test_nd` return `struct{statistic: f64, p_value: f64, bandwidth: f64}`
+  (`bandwidth` is the value actually used, NaN for the linear and polynomial kernels);
+  `wasserstein_distance` returns `struct{distance}`, `wasserstein_test`
+  `struct{distance, distance_normed, p_value}`.
 
 ---
 
@@ -872,7 +898,9 @@ import polars_statistics as ps
 # 2x2 contingency table flattened row-major: [[10, 20], [30, 40]]
 df = pl.DataFrame({"counts": [10, 20, 30, 40]})
 result = df.select(ps.chisq_test("counts", n_rows=2, n_cols=2).alias("chi"))
-print(result.unnest("chi"))  # statistic, p_value, df, n
+print(result.unnest("chi"))  # statistic, p_value, df, n, expected, residuals
+cells = result["chi"].struct.field("residuals")[0].to_list()  # Pearson residual per cell
+assert len(cells) == 2 and len(cells[0]) == 2
 
 # Fisher's exact test for small cell counts (scalar API, no DataFrame needed)
 result_fe = pl.select(ps.fisher_exact(10, 2, 3, 15, alternative="two-sided").alias("fe"))
@@ -901,6 +929,34 @@ print(result.unnest("mmd"))  # statistic, p_value, bandwidth (median heuristic)
 # Fixed kernel bandwidth instead of the median heuristic (0.10.0)
 fixed = df.select(ps.mmd_test("sample_a", "sample_b", seed=42, bandwidth=0.5).alias("mmd"))
 assert fixed["mmd"].struct.field("bandwidth")[0] == 0.5
+
+# Other kernels (0.11.0); linear/polynomial have no bandwidth (NaN)
+lap = df.select(ps.mmd_test("sample_a", "sample_b", seed=42, kernel="laplacian").alias("m"))
+poly = df.select(
+    ps.mmd_test("sample_a", "sample_b", seed=42, kernel="polynomial", degree=3).alias("m")
+)
+
+# Wasserstein distance and its permutation test (0.11.0)
+w = df.select(ps.wasserstein_test("sample_a", "sample_b", seed=42).alias("w")).unnest("w")
+print(w)  # distance, distance_normed, p_value
+```
+
+### Example 6b: Multivariate MMD
+
+```python
+import polars as pl
+import polars_statistics as ps
+import numpy as np
+
+rng = np.random.default_rng(1)
+df = pl.DataFrame({
+    "x1": rng.normal(0, 1, 40).tolist(), "x2": rng.normal(0, 1, 40).tolist(),
+    "y1": rng.normal(0.8, 1, 40).tolist(), "y2": rng.normal(0, 1, 40).tolist(),
+})
+res = df.select(
+    ps.mmd_test_nd(["x1", "x2"], ["y1", "y2"], n_permutations=199, seed=7).alias("r")
+).unnest("r")
+print(res)  # statistic, p_value, bandwidth (median euclidean distance of pooled rows)
 ```
 
 ### Example 7: TOST equivalence test

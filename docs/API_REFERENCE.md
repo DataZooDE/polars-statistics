@@ -502,7 +502,8 @@ ps.energy_distance(
 
 #### `mmd_test`
 
-Maximum Mean Discrepancy (MMD) test with Gaussian kernel.
+Maximum Mean Discrepancy (MMD) test with a Gaussian (default), Laplacian, linear or
+polynomial kernel (`kernel=` and its options are new in 0.11.0).
 
 ```python
 ps.mmd_test(
@@ -510,10 +511,46 @@ ps.mmd_test(
     y: Union[pl.Expr, str],
     n_permutations: int = 999,
     seed: int | None = None,
+    bandwidth: float | str = "median",
+    kernel: str = "gaussian",  # "gaussian", "laplacian", "linear", "polynomial"
+    degree: int = 2,
+    scale: float = 1.0,
+    offset: float = 1.0,
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, bandwidth: Float64}`
+
+---
+
+#### `mmd_test_nd`
+
+Multivariate MMD test (new in 0.11.0): `mmd_test` on rows of `x_cols` / `y_cols`.
+
+```python
+ps.mmd_test_nd(
+    x_cols: list, y_cols: list,
+    n_permutations: int = 999, seed: int | None = None,
+    bandwidth: float | str = "median", kernel: str = "gaussian",
+    degree: int = 2, scale: float = 1.0, offset: float = 1.0,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, p_value: Float64, bandwidth: Float64}`
+
+---
+
+#### `wasserstein_distance` / `wasserstein_test`
+
+p-Wasserstein distance and its permutation test (new in 0.11.0).
+
+```python
+ps.wasserstein_distance(x, y, p: float = 1.0) -> pl.Expr
+ps.wasserstein_test(x, y, p: float = 1.0, n_permutations: int = 999, seed: int | None = None)
+```
+
+**Returns:** `Struct{distance: Float64}` /
+`Struct{distance: Float64, distance_normed: Float64, p_value: Float64}`
 
 ---
 
@@ -703,7 +740,7 @@ ps.chisq_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(List(Float64)), residuals: List(List(Float64))}` (`expected` / `residuals` since 0.11.0)
 
 ---
 
@@ -718,7 +755,7 @@ ps.chisq_goodness_of_fit(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(Float64), residuals: List(Float64)}` (`expected` / `residuals` since 0.11.0)
 
 ---
 
@@ -734,7 +771,7 @@ ps.g_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(List(Float64))}` (`expected` since 0.11.0)
 
 ---
 
@@ -820,7 +857,8 @@ ps.cohen_kappa(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64 (kappa), statistic: Float64 (se), p_value: Float64}`
+**Returns:** `Struct{estimate: Float64 (kappa), statistic: Float64 (z), p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}`
+(changed in 0.11.0: `statistic` used to hold the SE, now in `se`)
 
 ---
 
@@ -836,7 +874,7 @@ ps.cramers_v(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}` (only `estimate` is filled; the rest are NaN)
 
 ---
 
@@ -850,7 +888,7 @@ ps.phi_coefficient(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}` (only `estimate` is filled; the rest are NaN)
 
 ---
 
@@ -866,7 +904,7 @@ ps.contingency_coef(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}` (only `estimate` is filled; the rest are NaN)
 
 ---
 

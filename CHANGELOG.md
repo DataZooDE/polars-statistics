@@ -53,8 +53,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MovingBlockBootstrap` have `sample_indices(n, length=None)`, returning the
   resampled positions as an int64 array (same random stream as `sample`, so each call
   advances it). Validated against exact block-bootstrap variances and `boot::tsboot`.
+- Statistics: `chisq_test` returns the `expected` counts and the Pearson `residuals`
+  (`(o - e) / sqrt(e)`, never continuity corrected) as `List(List(Float64))` matrices,
+  one inner list per table row; `g_test` returns `expected`; `chisq_goodness_of_fit`
+  returns `expected` and `residuals` per category (`List(Float64)`). Validated against
+  R `chisq.test()$expected` / `$residuals`.
+- Statistics: `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`
+  return `se`, `ci_lower` and `ci_upper` after `p_value`. Only `cohen_kappa` fills them
+  (upstream SE and 95% Wald interval); the other three have no upstream SE or CI, so
+  they are NaN. See the behaviour change below for `statistic`.
+- Statistics: `mmd_test(kernel=)` selects the kernel: `"gaussian"` (default, unchanged),
+  `"laplacian"` (`exp(-|a - b| / bandwidth)`), `"linear"` or `"polynomial"`
+  (`(scale * a * b + offset)^degree`, options `degree=2`, `scale=1.0`, `offset=1.0`).
+  `bandwidth` is NaN for the linear and polynomial kernels.
+- Statistics: new `mmd_test_nd(x_cols, y_cols, ...)`, the multivariate MMD test with the
+  same kernel options and the n-d median-heuristic bandwidth (median euclidean distance
+  of the pooled rows), mirroring `energy_distance_nd`. Validated against the upstream R
+  reference and the unbiased MMD² computed in R for every kernel.
+- Statistics: new `wasserstein_distance(x, y, p=1)` (p-Wasserstein distance, R
+  `transport::wasserstein1d`) and `wasserstein_test(x, y, p=1, n_permutations, seed)`
+  returning `distance`, `distance_normed` (distance over the population SD of `x`,
+  evidently's drift score) and a permutation `p_value`. Validated against the upstream
+  R reference (`transport`, `twosamples::wass_test`).
 - Statistics: all new fields are appended after the existing ones; no existing field
   was renamed or reordered.
+
+### Behaviour changes
+
+- Statistics: in `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`
+  the `statistic` field used to hold the standard error. It now holds the z statistic
+  of the test (`kappa / se` for `cohen_kappa`; NaN for the other three, which have no
+  upstream test statistic), and the SE moved to the new `se` field. Code that read the
+  SE from `statistic` must read `se`. For `cramers_v`, `phi_coefficient` and
+  `contingency_coef` the value was always NaN, so only the meaning changes. The kappa SE
+  is upstream's approximation and differs from `psych::cohen.kappa`'s
+  Fleiss-Cohen-Everitt SE, so kappa's `statistic`, `p_value` and interval are
+  approximate.
 
 ### Fixed
 

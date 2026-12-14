@@ -580,13 +580,35 @@ Struct {
 
 ## MMD Output
 
-Returned by `mmd_test`. See [Forecast Comparison](tests/forecast.md#mmd_test).
+Returned by `mmd_test` and `mmd_test_nd` (0.11.0). See
+[Forecast Comparison](tests/forecast.md#mmd_test).
 
 ```
 Struct {
     statistic: Float64,  # unbiased MMD^2
     p_value: Float64,
-    bandwidth: Float64,  # Gaussian kernel bandwidth used, appended in 0.10.0
+    bandwidth: Float64,  # kernel bandwidth used (NaN: linear/polynomial), appended in 0.10.0
+}
+```
+
+---
+
+## Wasserstein Output
+
+Returned by `wasserstein_distance` and `wasserstein_test` (both new in 0.11.0). See
+[Forecast Comparison](tests/forecast.md#wasserstein_distance).
+
+```
+# wasserstein_distance
+Struct {
+    distance: Float64,         # p-Wasserstein distance
+}
+
+# wasserstein_test
+Struct {
+    distance: Float64,
+    distance_normed: Float64,  # distance / max(population sd of x, 0.001)
+    p_value: Float64,          # permutation p-value (NaN when n_permutations=0)
 }
 ```
 
@@ -909,3 +931,45 @@ it is R `fisher.test`'s conditional maximum-likelihood odds ratio with the exact
 conditional interval. `ci_lower`/`ci_upper` were added to `fisher_exact` in 0.8.0 —
 previously the struct had only `statistic`/`p_value`. One-sided `alternative` values
 give a one-sided interval (`"greater"` → `ci_upper = +inf`, `"less"` → `ci_lower = 0.0`).
+
+---
+
+## Contingency Chi-Square Output
+
+Returned by `chisq_test`, `chisq_goodness_of_fit`, `g_test` and `mcnemar_test`. See
+[Categorical Tests](tests/categorical.md).
+
+```
+Struct {
+    statistic: Float64,
+    p_value: Float64,
+    df: Float64,
+    n: UInt32,
+    expected: List(List(Float64)),   # chisq_test, g_test (0.11.0); one list per table row
+    residuals: List(List(Float64)),  # chisq_test only (0.11.0): Pearson (o - e) / sqrt(e)
+}
+```
+
+`chisq_goodness_of_fit` returns `expected` and `residuals` as `List(Float64)` (one value per
+category, 0.11.0). `mcnemar_test` has only the first four fields.
+
+---
+
+## Association Output
+
+Returned by `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`. See
+[Categorical Tests](tests/categorical.md#agreement-and-association-measures).
+
+```
+Struct {
+    estimate: Float64,   # kappa, V, phi or C
+    statistic: Float64,  # z statistic (cohen_kappa); NaN for the other three
+    p_value: Float64,    # two-sided normal p-value of z (cohen_kappa); NaN otherwise
+    se: Float64,         # 0.11.0; cohen_kappa only, NaN otherwise
+    ci_lower: Float64,   # 0.11.0; 95% Wald interval, cohen_kappa only
+    ci_upper: Float64,   # 0.11.0
+}
+```
+
+Changed in 0.11.0: `statistic` used to hold the standard error; it now holds z and the SE
+moved to `se`.

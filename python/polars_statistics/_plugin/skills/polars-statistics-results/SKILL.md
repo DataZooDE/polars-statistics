@@ -270,14 +270,18 @@ if m.is_fitted():                 # safe guard
 | `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n`, `dcov`, `dvar_x`, `dvar_y` (last three trailing since 0.11.0; CI always `NaN`; `n_permutations=0` gives a placeholder `p_value` of 1.0) |
 | `icc` | `icc`, `f_value`, `df1`, `df2`, `p_value`, `ci_lower`, `ci_upper`, `n_subjects`, `n_raters` |
 | `binom_test`, `prop_test_one`, `prop_test_two` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
+| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n`; then `expected` (`chisq_test`, `g_test`) and `residuals` (`chisq_test`) as `list[list[f64]]` (0.11.0) |
+| `chisq_goodness_of_fit` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[f64]` per category, trailing since 0.11.0) |
 | `fisher_exact` | `statistic` (sample odds ratio `ad/bc`), `p_value`, `ci_lower`, `ci_upper` (Woolf interval) |
 | `fisher_exact_conditional` | `statistic` (conditional MLE odds ratio), `p_value`, `ci_lower`, `ci_upper` (exact conditional interval) |
+| `cohen_kappa`, `cramers_v`, `phi_coefficient`, `contingency_coef` | `estimate`, `statistic` (z; **was the SE before 0.11.0**), `p_value`, `se`, `ci_lower`, `ci_upper` (last three trailing since 0.11.0). Only `cohen_kappa` fills the test fields; the other three are NaN apart from `estimate` |
 | `cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u` | `estimate` |
 | `jarque_bera` | `statistic`, `p_value`, `skewness`, `kurtosis`, `n` |
 | `bootstrap_mean_ci`, `bootstrap_ci` | `estimate`, `se`, `ci_lower`, `ci_upper`, `conf_level`, `n_bootstrap` |
 | `energy_distance` | `statistic`, `p_value` |
-| `mmd_test` | `statistic`, `p_value`, `bandwidth` (trailing since 0.10.0: the Gaussian bandwidth actually used) |
+| `mmd_test`, `mmd_test_nd` | `statistic`, `p_value`, `bandwidth` (trailing since 0.10.0: the kernel bandwidth actually used; NaN for the linear / polynomial kernels) |
+| `wasserstein_distance` | `distance` |
+| `wasserstein_test` | `distance`, `distance_normed`, `p_value` |
 | `ks_test_2sample`, `cvm_test_2sample` (0.10.0) | `statistic`, `p_value`, `exact` (`Boolean`: which p-value was computed) |
 | `ad_test_ksamp` (0.10.0) | `ad` (Anderson-Darling criterion, kSamples `AD`), `statistic` (standardized `T.AD`), `p_value` |
 | `epps_singleton_test` (0.10.0) | `statistic` (`W`), `p_value`, `df` (`UInt32`, rank of the covariance) |
