@@ -102,6 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fleiss-Cohen-Everitt SE, so kappa's `statistic`, `p_value` and interval are
   approximate.
 
+## [0.10.1] - 2026-12-14
+
 ### Fixed
 
 - `summary()`, `to_dict()` and `__repr__` of every model and test class now list
@@ -1053,7 +1055,8 @@ because the new kwargs default to `None` / `"likelihood"`.
   - SIMD-optimized linear algebra via faer
   - Automatic parallelization for group operations
 
-[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.7.0...v0.8.0
