@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Models: cumulative link models for ordered outcomes, as `rms::orm` / `lrm` /
+  `MASS::polr` — the `Ordinal` class and the `ordinal`, `ordinal_summary`,
+  `ordinal_predict` (mean, linear predictor, quantile with limits), `ordinal_predict_proba`
+  and `ordinal_po_test` expressions. Five links (logistic, probit, loglog, cloglog,
+  cauchit), continuous outcomes (`orm`), weights, offsets, a ridge penalty, intercepts in
+  `orm`'s sign convention plus `polr` `thresholds`, `rms::robcov` cluster-robust standard
+  errors (`cluster=` / `cluster_vcov`), `Mean.orm` / `Quantile.orm` with limits, category
+  and exceedance probabilities, the proportional-odds score test and
+  `Ordinal.xmean_ordinaly`. Validated against the upstream `rms` / `MASS` fixtures.
+- Models: the continuation-ratio ordinal model (`rms::cr.setup` + `lrm`) — the
+  `ContinuationRatio` class (cohort-specific slopes, weights, conditional and category
+  probabilities, `cr_setup`) and the `continuation_ratio`, `continuation_ratio_summary`
+  and `continuation_ratio_predict` expressions.
+- Models: multinomial logistic regression with sklearn's elastic-net objective — the
+  `MultinomialLogistic` class and the `multinomial_logistic` / `multinomial_logistic_predict`
+  expressions (coefficient matrix as `List[List[Float64]]`, class probabilities). The
+  unpenalized fit (`C=inf`) is validated against `nnet::multinom`.
+- Models: generalized least squares for longitudinal data, as `nlme::gls` — the `GLS`
+  class and the `gls`, `gls_summary` and `gls_predict` expressions: independent, compound
+  symmetry, AR(1), continuous AR(1), exponential / Gaussian / linear / spherical (with
+  nugget) and unstructured correlation; varIdent / varPower / varExp; REML or ML;
+  `intervals` of the variance–covariance parameters, response / Pearson / normalized
+  residuals, `predict` with standard errors and the semivariogram.
+- Models: causal mediation analysis, as `mediation::mediate` (linear models) — the
+  `Mediation` class and the `mediate` / `mediate_summary` expressions: ACME, ADE, total
+  effect and proportion mediated with bootstrap (percentile / BCa), Sobel or
+  quasi-Bayesian inference.
+- Models: String outcomes of the ordinal / multi-class expressions are coded in sorted
+  order and `pl.Enum` outcomes in category order; the classes take string labels with an
+  optional `levels=` order.
+
 ## [0.11.0] - 2026-12-14
 
 ### Added

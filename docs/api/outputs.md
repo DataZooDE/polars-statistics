@@ -345,6 +345,170 @@ Struct {
 
 ---
 
+## Ordinal Output
+
+Returned by `ordinal`. See [Ordinal & Multi-class Regression](regression/ordinal.md#ordinal).
+Intercepts follow `rms::orm` (`P(Y >= y_{j+1}) = F(alpha_j + x'beta)`); `thresholds` are
+`MASS::polr`'s `zeta = -alpha`.
+
+```
+Struct {
+    labels: List[String],                 # one per level
+    levels: List[Float64],                # values (codes 0..k-1 for String / Enum)
+    counts: List[Float64],                # total weight per level
+    intercepts: List[Float64],            # k - 1, decreasing
+    thresholds: List[Float64],            # -intercepts (MASS::polr zeta)
+    intercept_std_errors: List[Float64],
+    coefficients: List[Float64],
+    std_errors: List[Float64],            # robust when `cluster` is given
+    z_values: List[Float64],
+    p_values: List[Float64],
+    robust_std_errors: List[Float64],     # (intercepts, slopes); empty unless `cluster`
+    log_likelihood: Float64,
+    null_log_likelihood: Float64,
+    lr_chisq: Float64,
+    lr_df: Float64,                       # effective d.f. of the slopes
+    lr_p_value: Float64,
+    aic: Float64,
+    n_observations: UInt32,
+    iterations: UInt32,
+    converged: Boolean,
+}
+```
+
+`ordinal_summary` and `continuation_ratio_summary` use the
+[Inference Summary Output](#inference-summary-output); `ordinal_predict` the prefix-based
+prediction struct.
+
+## Ordinal PO Test Output
+
+Returned by `ordinal_po_test`.
+
+```
+Struct {
+    statistic: Float64,
+    df: UInt32,          # len(columns) * (k - 2)
+    p_value: Float64,
+}
+```
+
+## Class Prediction Output
+
+Returned (per row) by `ordinal_predict_proba`, `continuation_ratio_predict` and
+`multinomial_logistic_predict`.
+
+```
+Struct {
+    {name}_class: String,                  # label of the most probable level / class
+    {name}_probabilities: List[Float64],   # in level / class order
+}
+```
+
+## Continuation-Ratio Output
+
+Returned by `continuation_ratio`. See
+[Continuation-Ratio Model](regression/ordinal.md#continuation-ratio-model).
+
+```
+Struct {
+    labels: List[String],
+    terms: List[String],          # Intercept, cohort=y>=…, x1..xp, x<j>:cohort=y>=…
+    levels: List[Float64],
+    coefficients: List[Float64],
+    std_errors: List[Float64],
+    z_values: List[Float64],
+    p_values: List[Float64],
+    log_likelihood: Float64,
+    aic: Float64,
+    n_observations: UInt32,
+    iterations: UInt32,
+    converged: Boolean,
+}
+```
+
+## Multinomial Logistic Output
+
+Returned by `multinomial_logistic`.
+
+```
+Struct {
+    classes: List[String],               # labels
+    class_values: List[Float64],         # values (codes for String / Enum)
+    coefficients: List[List[Float64]],   # one row per linear predictor (1 for two classes)
+    intercepts: List[Float64],
+    log_likelihood: Float64,
+    objective: Float64,                  # -log_likelihood + penalty
+    accuracy: Float64,                   # training accuracy
+    n_observations: UInt32,
+    iterations: UInt32,
+    converged: Boolean,
+}
+```
+
+## GLS Output
+
+Returned by `gls`. See [Generalized Least Squares](regression/gls.md#gls).
+
+```
+Struct {
+    coefficients: List[Float64],               # intercept first
+    std_errors: List[Float64],
+    t_values: List[Float64],
+    p_values: List[Float64],                   # N - p d.f.
+    conf_interval_lower: List[Float64],
+    conf_interval_upper: List[Float64],
+    correlation_params: List[Float64],
+    correlation_params_lower: List[Float64],   # intervals(fit, which = "var-cov")
+    correlation_params_upper: List[Float64],
+    variance_params: List[Float64],
+    variance_params_lower: List[Float64],
+    variance_params_upper: List[Float64],
+    sigma: Float64,
+    sigma_lower: Float64,
+    sigma_upper: Float64,
+    log_likelihood: Float64,                   # REML or ML
+    aic: Float64,
+    bic: Float64,
+    df_residual: Float64,
+    n_params: UInt32,
+    n_observations: UInt32,
+    n_groups: UInt32,
+    iterations: UInt32,
+    converged: Boolean,
+}
+```
+
+`gls_summary` uses the [Inference Summary Output](#inference-summary-output) and
+`gls_predict` the prefix-based prediction struct.
+
+## Mediation Output
+
+Returned by `mediate`. See [Causal Mediation Analysis](regression/mediation.md).
+
+```
+Struct {
+    # for each effect in acme, ade, total, prop_mediated:
+    {effect}: Float64,               # estimate
+    {effect}_std_error: Float64,
+    {effect}_statistic: Float64,     # Sobel only; NaN for the resampling methods
+    {effect}_p_value: Float64,
+    {effect}_ci_lower: Float64,
+    {effect}_ci_upper: Float64,
+    a: Float64,                      # X in the mediator model
+    b: Float64,                      # M in the outcome model
+    c_prime: Float64,                # X in the outcome model
+    r_squared_mediator: Float64,
+    r_squared_outcome: Float64,
+    n_observations: UInt32,
+    n_sims: UInt32,                  # 0 for Sobel
+}
+```
+
+`mediate_summary` uses the [Inference Summary Output](#inference-summary-output), one row per
+effect.
+
+---
+
 ## ALM Output
 
 Returned by `alm`.
