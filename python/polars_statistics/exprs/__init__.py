@@ -225,6 +225,7 @@ from polars_statistics.exprs.regression import (
     tweedie_formula,
     tweedie_predict,
     tweedie_summary,
+    variance_decomposition,
     vif,
     white_test,
     wls,
@@ -352,6 +353,7 @@ __all__ = [
     "quantile",
     "isotonic",
     "huber",
+    "variance_decomposition",
     "pls",
     # Diagnostics expressions
     "condition_number",

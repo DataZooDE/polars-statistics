@@ -11,11 +11,11 @@ use serde::Deserialize;
 use anofox_regression::diagnostics::{
     augment, augment_with, check_binary_separation, check_count_sparsity, compute_leverage,
     condition_diagnostic, cooks_distance, dffits, estimate_dispersion_deviance,
-    estimate_dispersion_pearson, externally_studentized_residuals, generalized_vif,
+    estimate_dispersion_pearson, externally_studentized_residuals, generalized_vif_terms,
     high_leverage_points, high_vif_predictors, influential_cooks, influential_dffits,
     pearson_chi_squared, residual_outliers, standardized_deviance_residuals,
     standardized_pearson_residuals, standardized_residuals, studentized_residuals,
-    variance_inflation_factor, Augment, ConditionSeverity, ResidualType, SeparationCheck,
+    variance_inflation_factor, Augment, ConditionSeverity, GvifTerm, ResidualType, SeparationCheck,
     SeparationType,
 };
 use anofox_regression::inference::{PredictSeOptions, PredictWithSe};
@@ -28,7 +28,7 @@ use anofox_regression::solvers::{
     RlsRegressor, TweedieRegressor, WlsRegressor,
 };
 use anofox_regression::utils::LM_ALIAS_TOLERANCE;
-use anofox_regression::{HcType, IntervalType, SolverType, TweedieFamily};
+use anofox_regression::{HcType, IntervalType, LambdaScaling, SolverType, TweedieFamily};
 
 /// Result type for build_xy_with_null_policy: (X_fit, y, valid_mask, X_pred)
 type XyNullPolicyResult = (Mat<f64>, Col<f64>, Vec<bool>, Mat<f64>);
@@ -283,6 +283,11 @@ fn gvif_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("gvif".into(), DataType::List(Box::new(DataType::Float64))),
         Field::new("n_groups".into(), DataType::UInt32),
+        Field::new("df".into(), DataType::List(Box::new(DataType::UInt32))),
+        Field::new(
+            "adjusted_gvif".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new("gvif".into(), DataType::Struct(fields)))
 }
@@ -639,10 +644,118 @@ fn pl_ols(inputs: &[Series], kwargs: LinearAliasKwargs) -> PolarsResult<Series> 
     ols_fit_with(inputs, &kwargs)
 }
 
+/// Named kwargs of the ridge / elastic-net fit and summary shims (all
+/// optional; `None` keeps the anofox-regression builder default).
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct PenaltyKwargs {
+    /// `"raw"` (default) or `"glmnet"` (anofox-regression `LambdaScaling`).
+    pub lambda_scaling: Option<String>,
+    /// Elastic net only: maximum coordinate-descent iterations.
+    pub max_iter: Option<usize>,
+    /// Elastic net only: coordinate-descent convergence tolerance.
+    pub tol: Option<f64>,
+}
+
+/// Named kwargs of the ridge / elastic-net / quantile / lm_dynamic predict
+/// shims: the output `prefix` plus optional model options.
+#[derive(Deserialize, Clone, Debug)]
+pub struct PredictOptionsKwargs {
+    /// Prefix for output column names.
+    pub prefix: String,
+    /// Ridge / elastic net: `"raw"` or `"glmnet"`.
+    #[serde(default)]
+    pub lambda_scaling: Option<String>,
+    /// Elastic net: maximum coordinate-descent iterations.
+    #[serde(default)]
+    pub max_iter: Option<usize>,
+    /// Elastic net: convergence tolerance.
+    #[serde(default)]
+    pub tol: Option<f64>,
+    /// Quantile: L1 penalty on the slopes (default 0).
+    #[serde(default)]
+    pub alpha: Option<f64>,
+    /// lm_dynamic: `"confidence"` / `"prediction"` intervals (`None`: NaN).
+    #[serde(default)]
+    pub interval: Option<String>,
+    /// lm_dynamic: interval level (default 0.95).
+    #[serde(default)]
+    pub level: Option<f64>,
+}
+
+impl PredictOptionsKwargs {
+    fn with_prefix(prefix: String) -> Self {
+        Self {
+            prefix,
+            lambda_scaling: None,
+            max_iter: None,
+            tol: None,
+            alpha: None,
+            interval: None,
+            level: None,
+        }
+    }
+}
+
+#[cfg(feature = "python")]
+fn predict_options_output_dtype(
+    input_fields: &[Field],
+    kwargs: PredictOptionsKwargs,
+) -> PolarsResult<Field> {
+    predict_output_dtype_with_prefix(
+        input_fields,
+        PredictKwargs {
+            prefix: kwargs.prefix,
+        },
+    )
+}
+
+/// Parse a `lambda_scaling` kwarg (`None` = `"raw"`).
+fn parse_lambda_scaling(s: Option<&str>) -> PolarsResult<LambdaScaling> {
+    match s.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("raw") => Ok(LambdaScaling::Raw),
+        Some("glmnet") => Ok(LambdaScaling::Glmnet),
+        Some(other) => Err(polars_err!(
+            ComputeError: "unknown lambda_scaling '{}' (expected 'raw' or 'glmnet')",
+            other
+        )),
+    }
+}
+
+/// Elastic-net builder with the [`PenaltyKwargs`] options applied.
+fn elastic_net_builder(
+    lambda: f64,
+    alpha: f64,
+    with_intercept: bool,
+    lambda_scaling: Option<&str>,
+    max_iter: Option<usize>,
+    tol: Option<f64>,
+) -> PolarsResult<ElasticNetRegressor> {
+    let mut b = ElasticNetRegressor::builder()
+        .lambda(lambda)
+        .alpha(alpha)
+        .with_intercept(with_intercept)
+        .lambda_scaling(parse_lambda_scaling(lambda_scaling)?);
+    if let Some(m) = max_iter {
+        b = b.max_iterations(m);
+    }
+    if let Some(t) = tol {
+        b = b.tolerance(t);
+    }
+    Ok(b.build())
+}
+
 /// Ridge fit callable from Rust callers.
 ///
 /// Input contract: `[y, lambda (f64), with_intercept (bool), solve_method (str|null), x_0, ...]`.
 pub fn ridge_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    ridge_fit_with(inputs, &PenaltyKwargs::default())
+}
+
+/// Additive variant of [`ridge_fit`] taking the named [`PenaltyKwargs`]
+/// (`lambda_scaling`). Same positional input contract.
+pub fn ridge_fit_with(inputs: &[Series], kwargs: &PenaltyKwargs) -> PolarsResult<Series> {
+    let scaling = parse_lambda_scaling(kwargs.lambda_scaling.as_deref())?;
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let solve_method = parse_solver_type(inputs[3].str()?.get(0));
@@ -654,7 +767,8 @@ pub fn ridge_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let mut builder = RidgeRegressor::builder()
         .lambda(lambda)
-        .with_intercept(with_intercept);
+        .with_intercept(with_intercept)
+        .lambda_scaling(scaling);
     if let Some(solver) = solve_method {
         builder = builder.solve_method(solver);
     }
@@ -685,26 +799,34 @@ pub fn ridge_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = lambda, inputs[2] = with_intercept, inputs[3] = solve_method (string or null), inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=linear_regression_output_dtype)]
-fn pl_ridge(inputs: &[Series]) -> PolarsResult<Series> {
-    ridge_fit(inputs)
+fn pl_ridge(inputs: &[Series], kwargs: PenaltyKwargs) -> PolarsResult<Series> {
+    ridge_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_elastic_net` expression shim.
 pub fn elastic_net_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    elastic_net_fit_with(inputs, &PenaltyKwargs::default())
+}
+
+/// Additive variant of [`elastic_net_fit`] taking the named [`PenaltyKwargs`]
+/// (`lambda_scaling`, `max_iter`, `tol`). Same positional input contract.
+pub fn elastic_net_fit_with(inputs: &[Series], kwargs: &PenaltyKwargs) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.0);
     let alpha = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[3].bool()?.get(0).unwrap_or(true);
 
+    let model = elastic_net_builder(
+        lambda,
+        alpha,
+        with_intercept,
+        kwargs.lambda_scaling.as_deref(),
+        kwargs.max_iter,
+        kwargs.tol,
+    )?;
     let (x, y) = match build_xy_data(inputs, 0, 4) {
         Ok(data) => data,
         Err(_) => return linear_nan_output(),
     };
-
-    let model = ElasticNetRegressor::builder()
-        .lambda(lambda)
-        .alpha(alpha)
-        .with_intercept(with_intercept)
-        .build();
 
     match model.fit(&x, &y) {
         Ok(fitted) => {
@@ -731,8 +853,8 @@ pub fn elastic_net_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = lambda, inputs[2] = alpha (L1 ratio), inputs[3] = with_intercept, inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=linear_regression_output_dtype)]
-fn pl_elastic_net(inputs: &[Series]) -> PolarsResult<Series> {
-    elastic_net_fit(inputs)
+fn pl_elastic_net(inputs: &[Series], kwargs: PenaltyKwargs) -> PolarsResult<Series> {
+    elastic_net_fit_with(inputs, &kwargs)
 }
 
 /// WLS fit callable from Rust callers (default R-`lm` aliasing tolerance).
@@ -1262,15 +1384,21 @@ pub struct QuantileKwargs {
     pub alpha: f64,
 }
 
+fn check_quantile_alpha(alpha: f64) -> PolarsResult<()> {
+    if alpha.is_finite() && alpha >= 0.0 {
+        Ok(())
+    } else {
+        Err(polars_err!(
+            ComputeError: "quantile: alpha must be finite and >= 0, got {}",
+            alpha
+        ))
+    }
+}
+
 /// Additive variant of [`quantile_fit`] taking the named `alpha` option. Same
 /// positional input contract.
 pub fn quantile_fit_with(inputs: &[Series], kwargs: &QuantileKwargs) -> PolarsResult<Series> {
-    if !(kwargs.alpha.is_finite() && kwargs.alpha >= 0.0) {
-        return Err(polars_err!(
-            ComputeError: "quantile: alpha must be finite and >= 0, got {}",
-            kwargs.alpha
-        ));
-    }
+    check_quantile_alpha(kwargs.alpha)?;
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
 
@@ -1357,6 +1485,16 @@ fn pl_isotonic(inputs: &[Series]) -> PolarsResult<Series> {
 /// Quantile regression has no asymptotic standard errors, so the `std_error`,
 /// `statistic`, and `p_value` columns are filled with NaN.
 pub fn quantile_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    quantile_summary_fit_with(inputs, &QuantileKwargs::default())
+}
+
+/// Additive variant of [`quantile_summary_fit`] taking the named `alpha`
+/// (L1 penalty) option of [`QuantileKwargs`]. Same positional input contract.
+pub fn quantile_summary_fit_with(
+    inputs: &[Series],
+    kwargs: &QuantileKwargs,
+) -> PolarsResult<Series> {
+    check_quantile_alpha(kwargs.alpha)?;
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let n_features = inputs.len() - 3;
@@ -1369,6 +1507,7 @@ pub fn quantile_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let model = QuantileRegressor::builder()
         .tau(tau)
         .with_intercept(with_intercept)
+        .alpha(kwargs.alpha)
         .build();
 
     match model.fit(&x, &y) {
@@ -1390,8 +1529,8 @@ pub fn quantile_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = tau, inputs[2] = with_intercept, inputs[3..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=summary_output_dtype)]
-fn pl_quantile_summary(inputs: &[Series]) -> PolarsResult<Series> {
-    quantile_summary_fit(inputs)
+fn pl_quantile_summary(inputs: &[Series], kwargs: QuantileKwargs) -> PolarsResult<Series> {
+    quantile_summary_fit_with(inputs, &kwargs)
 }
 
 // ============================================================================
@@ -2177,16 +2316,20 @@ fn vif_mask_nan_output() -> PolarsResult<Series> {
     vif_mask_output(vec![], 0, 0)
 }
 
-fn gvif_output(values: Vec<f64>, n_groups: usize) -> PolarsResult<Series> {
-    let inner = Series::new("item".into(), values);
-    let g_s = Series::new("gvif".into(), &[inner]);
-    let ng_s = Series::new("n_groups".into(), &[n_groups as u32]);
-    StructChunked::from_series("gvif".into(), 1, [&g_s, &ng_s].into_iter())
+fn gvif_output(terms: &[GvifTerm]) -> PolarsResult<Series> {
+    let gvif: Vec<f64> = terms.iter().map(|t| t.gvif).collect();
+    let df: Vec<u32> = terms.iter().map(|t| t.df as u32).collect();
+    let adj: Vec<f64> = terms.iter().map(|t| t.adjusted_gvif).collect();
+    let g_s = Series::new("gvif".into(), &[Series::new("item".into(), gvif)]);
+    let ng_s = Series::new("n_groups".into(), &[terms.len() as u32]);
+    let df_s = Series::new("df".into(), &[Series::new("item".into(), df)]);
+    let adj_s = Series::new("adjusted_gvif".into(), &[Series::new("item".into(), adj)]);
+    StructChunked::from_series("gvif".into(), 1, [&g_s, &ng_s, &df_s, &adj_s].into_iter())
         .map(|ca| ca.into_series())
 }
 
 fn gvif_nan_output() -> PolarsResult<Series> {
-    gvif_output(vec![], 0)
+    gvif_output(&[])
 }
 
 fn chi_squared_output(chi_squared: f64, df_resid: usize, n_obs: usize) -> PolarsResult<Series> {
@@ -2309,9 +2452,7 @@ pub fn generalized_vif_fit(inputs: &[Series]) -> PolarsResult<Series> {
         }
     }
 
-    let gvif = generalized_vif(&x, &group_sizes);
-    let n_groups = gvif.len();
-    gvif_output(gvif, n_groups)
+    gvif_output(&generalized_vif_terms(&x, &group_sizes))
 }
 
 #[cfg(feature = "python")]
@@ -3733,6 +3874,13 @@ fn pl_ols_summary(inputs: &[Series], kwargs: LinearAliasKwargs) -> PolarsResult<
 
 /// Public Rust-callable variant. Same input contract as the `pl_ridge_summary` expression shim.
 pub fn ridge_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    ridge_summary_fit_with(inputs, &PenaltyKwargs::default())
+}
+
+/// Additive variant of [`ridge_summary_fit`] taking the named
+/// [`PenaltyKwargs`] (`lambda_scaling`). Same positional input contract.
+pub fn ridge_summary_fit_with(inputs: &[Series], kwargs: &PenaltyKwargs) -> PolarsResult<Series> {
+    let scaling = parse_lambda_scaling(kwargs.lambda_scaling.as_deref())?;
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let solve_method = parse_solver_type(inputs[3].str()?.get(0));
@@ -3745,7 +3893,8 @@ pub fn ridge_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let mut builder = RidgeRegressor::builder()
         .lambda(lambda)
-        .with_intercept(with_intercept);
+        .with_intercept(with_intercept)
+        .lambda_scaling(scaling);
     if let Some(solver) = solve_method {
         builder = builder.solve_method(solver);
     }
@@ -3799,27 +3948,38 @@ pub fn ridge_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = lambda, inputs[2] = with_intercept, inputs[3] = solve_method (string or null), inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=summary_output_dtype)]
-fn pl_ridge_summary(inputs: &[Series]) -> PolarsResult<Series> {
-    ridge_summary_fit(inputs)
+fn pl_ridge_summary(inputs: &[Series], kwargs: PenaltyKwargs) -> PolarsResult<Series> {
+    ridge_summary_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_elastic_net_summary` expression shim.
 pub fn elastic_net_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    elastic_net_summary_fit_with(inputs, &PenaltyKwargs::default())
+}
+
+/// Additive variant of [`elastic_net_summary_fit`] taking the named
+/// [`PenaltyKwargs`]. Same positional input contract.
+pub fn elastic_net_summary_fit_with(
+    inputs: &[Series],
+    kwargs: &PenaltyKwargs,
+) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.0);
     let alpha = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[3].bool()?.get(0).unwrap_or(true);
     let n_features = inputs.len() - 4;
 
+    let model = elastic_net_builder(
+        lambda,
+        alpha,
+        with_intercept,
+        kwargs.lambda_scaling.as_deref(),
+        kwargs.max_iter,
+        kwargs.tol,
+    )?;
     let (x, y) = match build_xy_data(inputs, 0, 4) {
         Ok(data) => data,
         Err(_) => return summary_nan_output(),
     };
-
-    let model = ElasticNetRegressor::builder()
-        .lambda(lambda)
-        .alpha(alpha)
-        .with_intercept(with_intercept)
-        .build();
 
     match model.fit(&x, &y) {
         Ok(fitted) => {
@@ -3869,8 +4029,8 @@ pub fn elastic_net_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = lambda, inputs[2] = alpha, inputs[3] = with_intercept, inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=summary_output_dtype)]
-fn pl_elastic_net_summary(inputs: &[Series]) -> PolarsResult<Series> {
-    elastic_net_summary_fit(inputs)
+fn pl_elastic_net_summary(inputs: &[Series], kwargs: PenaltyKwargs) -> PolarsResult<Series> {
+    elastic_net_summary_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_wls_summary` expression shim.
@@ -5003,6 +5163,16 @@ fn pl_ols_predict(inputs: &[Series], kwargs: LinearPredictSeKwargs) -> PolarsRes
 
 /// Public Rust-callable variant. Same input contract as the `pl_ridge_predict` expression shim.
 pub fn ridge_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    ridge_predict_fit_with(inputs, &PredictOptionsKwargs::with_prefix(kwargs.prefix))
+}
+
+/// Additive variant of [`ridge_predict_fit`] taking [`PredictOptionsKwargs`]
+/// (`lambda_scaling`). Same positional input contract.
+pub fn ridge_predict_fit_with(
+    inputs: &[Series],
+    kwargs: &PredictOptionsKwargs,
+) -> PolarsResult<Series> {
+    let scaling = parse_lambda_scaling(kwargs.lambda_scaling.as_deref())?;
     let with_intercept = inputs[1].bool()?.get(0).unwrap_or(true);
     let solve_method = parse_solver_type(inputs[2].str()?.get(0));
     let interval = inputs[3].str()?.get(0);
@@ -5021,7 +5191,8 @@ pub fn ridge_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResu
 
     let mut builder = RidgeRegressor::builder()
         .lambda(lambda)
-        .with_intercept(with_intercept);
+        .with_intercept(with_intercept)
+        .lambda_scaling(scaling);
     if let Some(solver) = solve_method {
         builder = builder.solve_method(solver);
     }
@@ -5081,13 +5252,23 @@ pub fn ridge_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResu
 /// inputs[0] = y, inputs[1] = with_intercept, inputs[2] = solve_method (string or null),
 /// inputs[3] = interval, inputs[4] = level, inputs[5] = null_policy, inputs[6] = lambda, inputs[7..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_ridge_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    ridge_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_options_output_dtype)]
+fn pl_ridge_predict(inputs: &[Series], kwargs: PredictOptionsKwargs) -> PolarsResult<Series> {
+    ridge_predict_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_elastic_net_predict` expression shim.
 pub fn elastic_net_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    elastic_net_predict_fit_with(inputs, &PredictOptionsKwargs::with_prefix(kwargs.prefix))
+}
+
+/// Additive variant of [`elastic_net_predict_fit`] taking
+/// [`PredictOptionsKwargs`] (`lambda_scaling`, `max_iter`, `tol`). Same
+/// positional input contract.
+pub fn elastic_net_predict_fit_with(
+    inputs: &[Series],
+    kwargs: &PredictOptionsKwargs,
+) -> PolarsResult<Series> {
     let with_intercept = inputs[1].bool()?.get(0).unwrap_or(true);
     let interval = inputs[2].str()?.get(0);
     let level = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.95);
@@ -5098,17 +5279,19 @@ pub fn elastic_net_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> Pola
 
     let n_rows = inputs[0].len();
 
+    let model = elastic_net_builder(
+        lambda,
+        alpha,
+        with_intercept,
+        kwargs.lambda_scaling.as_deref(),
+        kwargs.max_iter,
+        kwargs.tol,
+    )?;
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 7, null_policy)
     {
         Ok(data) => data,
         Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
     };
-
-    let model = ElasticNetRegressor::builder()
-        .lambda(lambda)
-        .alpha(alpha)
-        .with_intercept(with_intercept)
-        .build();
 
     match model.fit(&x_fit, &y) {
         Ok(fitted) => {
@@ -5164,9 +5347,9 @@ pub fn elastic_net_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> Pola
 /// inputs[0] = y, inputs[1] = with_intercept, inputs[2] = interval, inputs[3] = level,
 /// inputs[4] = null_policy, inputs[5] = lambda, inputs[6] = alpha, inputs[7..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_elastic_net_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    elastic_net_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_options_output_dtype)]
+fn pl_elastic_net_predict(inputs: &[Series], kwargs: PredictOptionsKwargs) -> PolarsResult<Series> {
+    elastic_net_predict_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_wls_predict` expression shim.
@@ -5504,6 +5687,18 @@ fn pl_bls_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Seri
 ///
 /// Input contract: `[y, tau (f64), with_intercept (bool), null_policy (str), x_0, ...]`.
 pub fn quantile_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    quantile_predict_fit_with(inputs, &PredictOptionsKwargs::with_prefix(kwargs.prefix))
+}
+
+/// Additive variant of [`quantile_predict_fit`] taking
+/// [`PredictOptionsKwargs`] (`alpha`, the L1 penalty). Same positional input
+/// contract.
+pub fn quantile_predict_fit_with(
+    inputs: &[Series],
+    kwargs: &PredictOptionsKwargs,
+) -> PolarsResult<Series> {
+    let alpha = kwargs.alpha.unwrap_or(0.0);
+    check_quantile_alpha(alpha)?;
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let null_policy = inputs[3].str()?.get(0).unwrap_or("drop");
@@ -5519,6 +5714,7 @@ pub fn quantile_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
     let model = QuantileRegressor::builder()
         .tau(tau)
         .with_intercept(with_intercept)
+        .alpha(alpha)
         .build();
 
     match model.fit(&x_fit, &y) {
@@ -5544,9 +5740,9 @@ pub fn quantile_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
 /// Quantile prediction expression.
 /// inputs[0] = y, inputs[1] = tau, inputs[2] = with_intercept, inputs[3] = null_policy, inputs[4..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_quantile_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    quantile_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_options_output_dtype)]
+fn pl_quantile_predict(inputs: &[Series], kwargs: PredictOptionsKwargs) -> PolarsResult<Series> {
+    quantile_predict_fit_with(inputs, &kwargs)
 }
 
 /// Isotonic prediction. Uses the fitted step function on the single x column.
@@ -6926,6 +7122,29 @@ fn pl_lm_dynamic(inputs: &[Series]) -> PolarsResult<Series> {
 ///                   max_models (u32), with_intercept (bool), null_policy (str), x_0, ...]`.
 /// Interval columns are NaN (no analytic intervals for the time-varying mixture).
 pub fn lm_dynamic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
+    lm_dynamic_predict_fit_with(inputs, &PredictOptionsKwargs::with_prefix(kwargs.prefix))
+}
+
+/// Additive variant of [`lm_dynamic_predict_fit`] taking
+/// [`PredictOptionsKwargs`]: `interval` (`"confidence"` / `"prediction"`)
+/// and `level` fill `lower` / `upper` from anofox-regression
+/// `FittedLmDynamic::predict_with_interval`. Same positional input contract.
+pub fn lm_dynamic_predict_fit_with(
+    inputs: &[Series],
+    kwargs: &PredictOptionsKwargs,
+) -> PolarsResult<Series> {
+    let interval_type = match kwargs.interval.as_deref() {
+        None => None,
+        Some("confidence") => Some(IntervalType::Confidence),
+        Some("prediction") => Some(IntervalType::Prediction),
+        Some(other) => {
+            return Err(polars_err!(
+                ComputeError: "lm_dynamic_predict: interval must be None, 'confidence' or 'prediction' (got '{}')",
+                other
+            ))
+        }
+    };
+    let level = kwargs.level.unwrap_or(0.95);
     let ic_str = inputs[1].str()?.get(0).unwrap_or("aicc");
     let dist_str = inputs[2].str()?.get(0).unwrap_or("normal");
     let lowess_span = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.3);
@@ -6965,18 +7184,20 @@ pub fn lm_dynamic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> Polar
 
     match model.fit(&x_fit, &y) {
         Ok(fitted) => {
-            let pred = fitted.predict(&x_pred);
-            let predictions: Vec<f64> = (0..n_rows)
-                .map(|i| {
-                    if null_policy == "drop" && !valid_mask[i] {
-                        f64::NAN
-                    } else {
-                        pred[i]
-                    }
-                })
-                .collect();
-            let nan = vec![f64::NAN; n_rows];
-            prediction_output_with_prefix(predictions, nan.clone(), nan, prefix)
+            let r = fitted.predict_with_interval(&x_pred, interval_type, level);
+            let keep = |i: usize| !(null_policy == "drop" && !valid_mask[i]);
+            let pick = |v: &Col<f64>| -> Vec<f64> {
+                (0..n_rows)
+                    .map(|i| if keep(i) { v[i] } else { f64::NAN })
+                    .collect()
+            };
+            let predictions = pick(&r.fit);
+            let (lower, upper) = if interval_type.is_some() {
+                (pick(&r.lower), pick(&r.upper))
+            } else {
+                (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
+            };
+            prediction_output_with_prefix(predictions, lower, upper, prefix)
         }
         Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
     }
@@ -6986,7 +7207,7 @@ pub fn lm_dynamic_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> Polar
 /// inputs[0] = y, inputs[1] = ic, inputs[2] = distribution, inputs[3] = lowess_span,
 /// inputs[4] = max_models (u32), inputs[5] = with_intercept, inputs[6] = null_policy, inputs[7..] = x
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_output_dtype_with_prefix)]
-fn pl_lm_dynamic_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
-    lm_dynamic_predict_fit(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=predict_options_output_dtype)]
+fn pl_lm_dynamic_predict(inputs: &[Series], kwargs: PredictOptionsKwargs) -> PolarsResult<Series> {
+    lm_dynamic_predict_fit_with(inputs, &kwargs)
 }

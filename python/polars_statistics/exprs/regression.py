@@ -156,6 +156,23 @@ def ols(
     )
 
 
+def _penalty_kwargs(
+    lambda_scaling: str = "raw", max_iter: int | None = None, tol: float | None = None
+) -> dict:
+    """Kwargs shared by the ridge / elastic-net expressions."""
+    scaling = _check_choice("lambda_scaling", str(lambda_scaling).lower(), ("raw", "glmnet"))
+    out: dict = {"lambda_scaling": scaling}
+    if max_iter is not None:
+        if int(max_iter) < 1:
+            raise ValueError(f"max_iter must be >= 1, got {max_iter}")
+        out["max_iter"] = int(max_iter)
+    if tol is not None:
+        if not float(tol) > 0:
+            raise ValueError(f"tol must be > 0, got {tol}")
+        out["tol"] = float(tol)
+    return out
+
+
 def ridge(
     y: pl.Expr | str,
     *x: pl.Expr | str,
@@ -163,6 +180,7 @@ def ridge(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
     solve_method: str | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
 ) -> pl.Expr:
     """Ridge regression (L2 regularization) as a Polars expression.
 
@@ -178,6 +196,10 @@ def ridge(
         Whether to include an intercept term.
     solve_method : str or None, default None
         Solver for the linear system: "qr" (default), "svd", or "cholesky".
+    lambda_scaling : {"raw", "glmnet"}, default "raw"
+        ``"raw"`` uses ``lambda_`` as is; ``"glmnet"`` puts it on glmnet's
+        scale (``glmnet(standardize = FALSE)``; anofox-regression
+        ``LambdaScaling::Glmnet``).
 
     Returns
     -------
@@ -204,6 +226,7 @@ def ridge(
             pl.lit(solve_method, dtype=pl.String),
             *x_exprs,
         ],
+        kwargs=_penalty_kwargs(lambda_scaling),
         returns_scalar=True,
     )
 
@@ -215,6 +238,9 @@ def elastic_net(
     alpha: float = 0.5,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
+    max_iter: int | None = None,
+    tol: float | None = None,
 ) -> pl.Expr:
     """Elastic Net regression (L1 + L2 regularization) as a Polars expression.
 
@@ -230,6 +256,14 @@ def elastic_net(
         L1 ratio (0 = Ridge, 1 = Lasso).
     add_intercept : bool, default True
         Whether to include an intercept term.
+    lambda_scaling : {"raw", "glmnet"}, default "raw"
+        ``"raw"`` uses ``lambda_`` as is; ``"glmnet"`` puts it on glmnet's
+        scale (``glmnet(standardize = FALSE)``; anofox-regression
+        ``LambdaScaling::Glmnet``).
+    max_iter : int or None, default None
+        Maximum coordinate-descent iterations (None: the engine default, 1000).
+    tol : float or None, default None
+        Coordinate-descent convergence tolerance (None: the engine default).
 
     Returns
     -------
@@ -256,6 +290,7 @@ def elastic_net(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs=_penalty_kwargs(lambda_scaling, max_iter, tol),
         returns_scalar=True,
     )
 
@@ -496,6 +531,9 @@ def lasso(
     lambda_: float = 1.0,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
+    max_iter: int | None = None,
+    tol: float | None = None,
 ) -> pl.Expr:
     """Lasso regression (L1 regularization) as a Polars expression.
 
@@ -511,6 +549,8 @@ def lasso(
         Regularization strength.
     add_intercept : bool, default True
         Whether to include an intercept term.
+    lambda_scaling, max_iter, tol
+        As :func:`elastic_net`.
 
     Returns
     -------
@@ -518,7 +558,16 @@ def lasso(
         Struct containing regression results.
     """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
-    return elastic_net(y, *x, lambda_=lambda_, alpha=1.0, add_intercept=add_intercept)
+    return elastic_net(
+        y,
+        *x,
+        lambda_=lambda_,
+        alpha=1.0,
+        add_intercept=add_intercept,
+        lambda_scaling=lambda_scaling,
+        max_iter=max_iter,
+        tol=tol,
+    )
 
 
 # ============================================================================
@@ -1339,6 +1388,55 @@ def high_vif_predictors(
     )
 
 
+def variance_decomposition(
+    *x: pl.Expr | str,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Belsley-Kuh-Welsch collinearity diagnostics (variance-decomposition proportions).
+
+    The design (with the intercept column when ``add_intercept``) is scaled to
+    unit column length; with its SVD ``X = U D V'`` the proportion of the
+    variance of coefficient ``j`` associated with component ``k`` is
+    ``π_jk = (v_jk² / d_k²) / Σ_k (v_jk² / d_k²)`` (anofox-regression
+    ``variance_decomposition_proportions``). This is the table of R
+    ``olsrr::ols_eigen_cindex`` / ``perturb::colldiag``: two or more
+    coefficients with proportions above 0.5 on a component with a high
+    condition index point to a near dependency. Rows with a null or
+    non-finite value are dropped.
+
+    Parameters
+    ----------
+    *x : pl.Expr or str
+        Design columns (no intercept column).
+    add_intercept : bool, default True
+        Include the intercept column.
+
+    Returns
+    -------
+    pl.Expr
+        Struct with, per component (decreasing singular value), ``eigenvalue``
+        (``d_k²``), ``condition_index`` (``d_max / d_k``), ``proportions``
+        (list of lists: ``proportions[k][j]`` for coefficient ``j``,
+        intercept first) and ``n_observations``.
+
+    Examples
+    --------
+    >>> bkw = df.select(ps.variance_decomposition("wt", "hp", "disp").alias("b"))["b"][0]
+    >>> bkw["condition_index"], bkw["proportions"]
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    if not x:
+        raise ValueError("variance_decomposition: needs at least one x column")
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_variance_decomposition",
+        args=list(_as_float_exprs(x)),
+        kwargs={"with_intercept": bool(add_intercept)},
+        returns_scalar=True,
+    )
+
+
 def generalized_vif(
     *x: pl.Expr | str,
     group_sizes: list[int],
@@ -1363,8 +1461,13 @@ def generalized_vif(
     pl.Expr
         Struct containing:
 
-        - ``gvif``: List[float] — one GVIF value per group
+        - ``gvif``: List[float] — one GVIF value per group (``car::vif``'s
+          ``GVIF`` column)
         - ``n_groups``: number of groups
+        - ``df``: List[int] — columns per group (``Df``)
+        - ``adjusted_gvif``: List[float] — ``GVIF^(1/(2·Df))``, comparable
+          across groups of different sizes (``GVIF^(1/(2*Df))``; ``√VIF`` for
+          a single column)
 
     Notes
     -----
@@ -3373,8 +3476,11 @@ def ridge_summary(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
     solve_method: str | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
 ) -> pl.Expr:
     """Ridge regression coefficient summary in tidy format.
+
+    ``lambda_scaling`` is as in :func:`ridge`.
 
     Notes
     -----
@@ -3404,6 +3510,7 @@ def ridge_summary(
             pl.lit(solve_method, dtype=pl.String),
             *x_exprs,
         ],
+        kwargs=_penalty_kwargs(lambda_scaling),
         returns_scalar=True,
     )
 
@@ -3415,8 +3522,14 @@ def elastic_net_summary(
     alpha: float = 0.5,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
+    max_iter: int | None = None,
+    tol: float | None = None,
 ) -> pl.Expr:
-    """Elastic Net regression coefficient summary in tidy format."""
+    """Elastic Net regression coefficient summary in tidy format.
+
+    ``lambda_scaling``, ``max_iter`` and ``tol`` are as in :func:`elastic_net`.
+    """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     if isinstance(y, str):
         y = pl.col(y)
@@ -3437,6 +3550,7 @@ def elastic_net_summary(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs=_penalty_kwargs(lambda_scaling, max_iter, tol),
         returns_scalar=True,
     )
 
@@ -4077,6 +4191,7 @@ def ridge_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
 ) -> pl.Expr:
     """Ridge regression predictions with optional intervals.
 
@@ -4100,6 +4215,10 @@ def ridge_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "ridge".
+    lambda_scaling : {"raw", "glmnet"}, default "raw"
+        ``"raw"`` uses ``lambda_`` as is; ``"glmnet"`` puts it on glmnet's
+        scale (``glmnet(standardize = FALSE)``; anofox-regression
+        ``LambdaScaling::Glmnet``).
 
     Returns
     -------
@@ -4131,7 +4250,7 @@ def ridge_predict(
             pl.lit(lambda_, dtype=pl.Float64),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, **_penalty_kwargs(lambda_scaling)},
         returns_scalar=False,
     )
 
@@ -4146,6 +4265,9 @@ def elastic_net_predict(
     level: float = 0.95,
     null_policy: str = "drop",
     name: str | None = None,
+    lambda_scaling: Literal["raw", "glmnet"] = "raw",
+    max_iter: int | None = None,
+    tol: float | None = None,
 ) -> pl.Expr:
     """Elastic Net regression predictions with optional intervals.
 
@@ -4169,6 +4291,14 @@ def elastic_net_predict(
         "drop" or "drop_y_zero_x".
     name : str or None, default None
         Custom prefix for output column names. If None, uses "elastic_net".
+    lambda_scaling : {"raw", "glmnet"}, default "raw"
+        ``"raw"`` uses ``lambda_`` as is; ``"glmnet"`` puts it on glmnet's
+        scale (``glmnet(standardize = FALSE)``; anofox-regression
+        ``LambdaScaling::Glmnet``).
+    max_iter : int or None, default None
+        Maximum coordinate-descent iterations (None: the engine default, 1000).
+    tol : float or None, default None
+        Coordinate-descent convergence tolerance (None: the engine default).
 
     Returns
     -------
@@ -4200,7 +4330,7 @@ def elastic_net_predict(
             pl.lit(alpha, dtype=pl.Float64),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, **_penalty_kwargs(lambda_scaling, max_iter, tol)},
         returns_scalar=False,
     )
 
@@ -6590,11 +6720,13 @@ def quantile_summary(
     tau: float = 0.5,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    alpha: float = 0.0,
 ) -> pl.Expr:
     """Quantile regression coefficient summary in tidy format.
 
     Quantile regression has no analytic standard errors, so the std_error,
-    statistic, and p_value columns are NaN.
+    statistic, and p_value columns are NaN. ``alpha`` is the L1 penalty on
+    the slopes, as in :func:`quantile` (default 0: unpenalized).
     """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     if isinstance(y, str):
@@ -6609,6 +6741,7 @@ def quantile_summary(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs={"alpha": float(alpha)},
         returns_scalar=True,
     )
 
@@ -6620,11 +6753,13 @@ def quantile_predict(
     add_intercept: bool = True,
     null_policy: str = "drop",
     name: str | None = None,
+    alpha: float = 0.0,
 ) -> pl.Expr:
     """Quantile-regression per-row predictions.
 
-    Lower/upper interval columns are NaN — quantile regression intervals
-    require bootstrap, which is not yet wired through.
+    Lower/upper interval columns are NaN (the fitted model keeps no training
+    data, so anofox-regression has no interval here). ``alpha`` is the L1
+    penalty on the slopes, as in :func:`quantile` (default 0).
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -6640,7 +6775,7 @@ def quantile_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs={"prefix": prefix, "alpha": float(alpha)},
         returns_scalar=False,
     )
 
@@ -6686,16 +6821,26 @@ def lm_dynamic_predict(
     add_intercept: bool = True,
     null_policy: str = "drop",
     name: str | None = None,
+    interval: Literal["confidence", "prediction"] | None = None,
+    level: float = 0.95,
 ) -> pl.Expr:
     """Dynamic Linear Model per-row predictions using time-averaged coefs.
 
-    Lower/upper interval columns are NaN — no analytic intervals for the
-    time-varying coefficient mixture.
+    With ``interval=None`` (default) the lower/upper columns are NaN.
+    ``interval="confidence"`` or ``"prediction"`` fills them at ``level`` from
+    anofox-regression ``FittedLmDynamic::predict_with_interval`` (the same
+    values as ``LmDynamic.predict_interval``).
     """
     if isinstance(y, str):
         y = pl.col(y)
     x_exprs = [(pl.col(xi) if isinstance(xi, str) else xi).cast(pl.Float64) for xi in x]
     prefix = name if name is not None else "lm_dynamic"
+    kw: dict = {"prefix": prefix}
+    if interval is not None:
+        kw["interval"] = _check_choice("interval", interval, ("confidence", "prediction"))
+        if not 0.0 < float(level) < 1.0:
+            raise ValueError(f"level must be in (0, 1), got {level}")
+        kw["level"] = float(level)
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_lm_dynamic_predict",
@@ -6709,7 +6854,7 @@ def lm_dynamic_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix},
+        kwargs=kw,
         returns_scalar=False,
     )
 
@@ -6742,6 +6887,7 @@ def breusch_pagan(
     studentize: bool = True,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    z: Sequence[pl.Expr | str] | None = None,
 ) -> pl.Expr:
     """Breusch-Pagan test for heteroskedasticity of an OLS fit.
 
@@ -6760,6 +6906,11 @@ def breusch_pagan(
         default). ``False``: the original Breusch-Pagan (1979) statistic.
     add_intercept : bool, default True
         Fit the model with an intercept.
+    z : sequence of pl.Expr or str, optional
+        Auxiliary regressors of the variance model (R
+        ``bptest(lm(y ~ x), varformula = ~ z)``). Default: the model's ``x``.
+        Rows with a null or non-finite value in ``y``, ``x`` or ``z`` are
+        dropped.
 
     Returns
     -------
@@ -6774,6 +6925,25 @@ def breusch_pagan(
     """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     y = pl.col(y) if isinstance(y, str) else y
+    if z is not None:
+        if isinstance(z, (str, pl.Expr)):
+            raise TypeError("breusch_pagan: `z` must be a sequence of columns")
+        z = list(z)
+        if not z:
+            raise ValueError("breusch_pagan: `z` needs at least one column")
+        if not x:
+            raise ValueError("breusch_pagan: needs at least one x column")
+        return register_plugin_function(
+            plugin_path=LIB,
+            function_name="pl_breusch_pagan_z",
+            args=[y.cast(pl.Float64), *_as_float_exprs(x), *_as_float_exprs(z)],
+            kwargs={
+                "n_z": len(z),
+                "with_intercept": bool(add_intercept),
+                "studentize": bool(studentize),
+            },
+            returns_scalar=True,
+        )
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_breusch_pagan",
@@ -6892,9 +7062,12 @@ def nested_f_test(
     ----------
     y : pl.Expr or str
         Response variable.
-    reduced : sequence of pl.Expr or str
+    reduced : sequence of pl.Expr or str, or sequence of int
         Columns of the reduced model; may be empty (the intercept-only
-        model, giving the overall F test of the full model).
+        model, giving the overall F test of the full model). A sequence of
+        ``int`` selects the reduced model as 0-based positions in ``full``
+        (anofox-regression ``nested_f_test_indices``), so the models are
+        nested by construction; out-of-range or repeated indices raise.
     full : sequence of pl.Expr or str
         Columns of the full model. The reduced design must lie in its column
         span (checked numerically; otherwise every field is NaN / null).
@@ -6912,6 +7085,8 @@ def nested_f_test(
     >>> df.select(
     ...     ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2", "x3"]).alias("f")
     ... ).unnest("f")
+    >>> # the same test, reduced model as positions in `full`
+    >>> df.select(ps.nested_f_test("y", reduced=[0], full=["x1", "x2", "x3"]))
     """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     if isinstance(reduced, (str, pl.Expr)) or isinstance(full, (str, pl.Expr)):
@@ -6921,6 +7096,16 @@ def nested_f_test(
     if not full:
         raise ValueError("nested_f_test: `full` needs at least one column")
     y = pl.col(y) if isinstance(y, str) else y
+    if reduced and all(isinstance(r, int) and not isinstance(r, bool) for r in reduced):
+        return register_plugin_function(
+            plugin_path=LIB,
+            function_name="pl_nested_f_test_indices",
+            args=[y.cast(pl.Float64), *_as_float_exprs(full)],
+            kwargs={"reduced": [int(r) for r in reduced], "with_intercept": bool(add_intercept)},
+            returns_scalar=True,
+        )
+    if any(isinstance(r, int) and not isinstance(r, bool) for r in reduced):
+        raise TypeError("nested_f_test: `reduced` mixes column positions and columns")
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_nested_f_test",
@@ -6938,6 +7123,7 @@ def anova_table(
     term_names: Sequence[str] | None = None,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    rank_tolerance: float = 1e-10,
 ) -> pl.Expr:
     """Per-term ANOVA table of an OLS fit (type I or II sums of squares).
 
@@ -6963,6 +7149,10 @@ def anova_table(
         or ``"term0"``, ``"term1"``, ... with ``terms``.
     add_intercept : bool, default True
         Fit every model with an intercept (uncentred sums of squares without).
+    rank_tolerance : float, default 1e-10
+        Relative rank tolerance of the QR fits (anofox-regression
+        ``AnovaTableOptions::rank_tolerance``): a column whose pivot falls
+        below it is aliased and adds no degree of freedom.
 
     Returns
     -------
@@ -6986,7 +7176,13 @@ def anova_table(
         raise ValueError("anova_table: needs at least one x column")
     if term_names is None and terms is None:
         term_names = [_term_label(c, j) for j, c in enumerate(x)]
-    kwargs: dict = {"anova_type": at, "with_intercept": bool(add_intercept)}
+    if not (float(rank_tolerance) >= 0.0 and float(rank_tolerance) < float("inf")):
+        raise ValueError(f"rank_tolerance must be finite and >= 0, got {rank_tolerance}")
+    kwargs: dict = {
+        "anova_type": at,
+        "with_intercept": bool(add_intercept),
+        "rank_tolerance": float(rank_tolerance),
+    }
     if terms is not None:
         kwargs["terms"] = [[int(c) for c in t] for t in terms]
     if term_names is not None:

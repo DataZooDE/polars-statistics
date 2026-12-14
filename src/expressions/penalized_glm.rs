@@ -107,10 +107,20 @@ pub struct PenalizedGlmKwargs {
     /// Null-row handling. Unused by [`penalized_glm_fit`] (the engine always
     /// drops non-finite rows); read by the Plan 04 predict expression.
     pub null_policy: String,
-    /// Predict expression only: `Some("confidence")` fills `lower` / `upper`
-    /// with Wald confidence intervals at `conf_level` from the `vcov_type`
-    /// covariance (R `predict.glm(se.fit = TRUE)`); `None` (default) leaves
-    /// them NaN.
+}
+
+/// Named kwargs of the penalized GLM predict expression: every
+/// [`PenalizedGlmKwargs`] option plus `interval`. A separate struct so that
+/// [`PenalizedGlmKwargs`] keeps its field set.
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct PenalizedGlmPredictKwargs {
+    /// The model / prediction options.
+    #[serde(flatten)]
+    pub base: PenalizedGlmKwargs,
+    /// `Some("confidence")` fills `lower` / `upper` with Wald confidence
+    /// intervals at `conf_level` from the `vcov_type` covariance (R
+    /// `predict.glm(se.fit = TRUE)`); `None` (default) leaves them NaN.
+    #[serde(default)]
     pub interval: Option<String>,
 }
 
@@ -133,7 +143,6 @@ impl Default for PenalizedGlmKwargs {
             prefix: "penalized_glm".to_string(),
             predict_type: "response".to_string(),
             null_policy: "drop".to_string(),
-            interval: None,
         }
     }
 }
@@ -769,12 +778,12 @@ fn pl_penalized_glm_summary(inputs: &[Series], kwargs: PenalizedGlmKwargs) -> Po
 #[cfg(feature = "python")]
 fn penalized_glm_predict_output_dtype(
     input_fields: &[Field],
-    kwargs: PenalizedGlmKwargs,
+    kwargs: PenalizedGlmPredictKwargs,
 ) -> PolarsResult<Field> {
     predict_output_dtype_with_prefix(
         input_fields,
         PredictKwargs {
-            prefix: kwargs.prefix,
+            prefix: kwargs.base.prefix,
         },
     )
 }
@@ -794,6 +803,23 @@ pub fn penalized_glm_predict_fit(
     inputs: &[Series],
     kwargs: &PenalizedGlmKwargs,
 ) -> PolarsResult<Series> {
+    penalized_glm_predict_fit_with(
+        inputs,
+        &PenalizedGlmPredictKwargs {
+            base: kwargs.clone(),
+            interval: None,
+        },
+    )
+}
+
+/// Additive variant of [`penalized_glm_predict_fit`] taking
+/// [`PenalizedGlmPredictKwargs`] (adds `interval = "confidence"`). Same
+/// input contract.
+pub fn penalized_glm_predict_fit_with(
+    inputs: &[Series],
+    options: &PenalizedGlmPredictKwargs,
+) -> PolarsResult<Series> {
+    let kwargs = &options.base;
     let n_rows = inputs[0].len();
     let prefix = &kwargs.prefix;
 
@@ -839,7 +865,7 @@ pub fn penalized_glm_predict_fit(
     let valid_indices: Vec<usize> = (0..n_rows).filter(|&i| valid_mask[i]).collect();
     let offset_fit = Col::from_fn(valid_indices.len(), |i| offset_full[valid_indices[i]]);
 
-    let with_interval = match kwargs.interval.as_deref() {
+    let with_interval = match options.interval.as_deref() {
         None => false,
         Some("confidence") => true,
         Some(other) => {
@@ -920,6 +946,9 @@ pub fn penalized_glm_predict_fit(
 /// `interval = "confidence"`.
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func_with_kwargs=penalized_glm_predict_output_dtype)]
-fn pl_penalized_glm_predict(inputs: &[Series], kwargs: PenalizedGlmKwargs) -> PolarsResult<Series> {
-    penalized_glm_predict_fit(inputs, &kwargs)
+fn pl_penalized_glm_predict(
+    inputs: &[Series],
+    kwargs: PenalizedGlmPredictKwargs,
+) -> PolarsResult<Series> {
+    penalized_glm_predict_fit_with(inputs, &kwargs)
 }
