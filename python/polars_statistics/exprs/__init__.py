@@ -25,6 +25,12 @@ from polars_statistics.exprs.correlation import (
     semi_partial_cor,
     spearman,
 )
+from polars_statistics.exprs.cox import (
+    cox_zph,
+    coxph,
+    coxph_predict,
+    coxph_summary,
+)
 from polars_statistics.exprs.distributional import (
     dagostino,
     jarque_bera,
@@ -42,6 +48,9 @@ from polars_statistics.exprs.modern import (
     energy_distance,
     energy_distance_nd,
     mmd_test,
+    mmd_test_nd,
+    wasserstein_distance,
+    wasserstein_test,
 )
 from polars_statistics.exprs.nonparametric import (
     ad_test_ksamp,
@@ -88,7 +97,9 @@ from polars_statistics.exprs.regression import (
     aft_predict_cdf,
     aft_predict_median,
     aft_predict_quantile,
+    aft_predict_quantiles,
     aft_predict_survival,
+    aft_predict_survival_curve,
     aft_summary,
     # AID and Dynamic Linear Model
     aid,
@@ -244,6 +255,10 @@ from polars_statistics.exprs.resampling import (
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
+from polars_statistics.exprs.survival import (
+    kaplan_meier,
+    log_rank,
+)
 from polars_statistics.exprs.timeseries import (
     acf,
     box_pierce,
@@ -310,6 +325,9 @@ __all__ = [
     "energy_distance",
     "energy_distance_nd",
     "mmd_test",
+    "mmd_test_nd",
+    "wasserstein_distance",
+    "wasserstein_test",
     # TOST equivalence tests
     "tost_t_test_one_sample",
     "tost_t_test_two_sample",
@@ -413,6 +431,13 @@ __all__ = [
     "penalized_glm",
     # Survival (AFT) expressions
     "aft",
+    "aft_predict_survival_curve",
+    "aft_predict_quantiles",
+    # Survival (Cox PH) expressions
+    "coxph",
+    "coxph_summary",
+    "coxph_predict",
+    "cox_zph",
     # Summary expressions
     "ols_summary",
     "ridge_summary",
@@ -514,4 +539,6 @@ __all__ = [
     "ljung_box",
     "box_pierce",
     "durbin_watson_test",
+    "kaplan_meier",
+    "log_rank",
 ]

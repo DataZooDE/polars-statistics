@@ -36,7 +36,15 @@ def one_way_anova(
         Expression returning struct with fields:
         statistic (f64), df_between (f64), df_within (f64), p_value (f64),
         ss_between (f64), ss_within (f64), ms_between (f64), ms_within (f64),
-        eta_squared (f64), n_groups (u32).
+        eta_squared (f64), n_groups (u32), group_sizes (list[u32]),
+        group_means (list[f64]), grand_mean (f64), ss_total (f64).
+
+        ``group_sizes`` / ``group_means`` hold one entry per group in the order the
+        groups were passed (after dropping non-finite values). ``grand_mean`` is the
+        mean of all observations and ``ss_total`` the total sum of squares; both are
+        NaN for ``kind="welch"`` (as upstream, like the other sums of squares). On
+        error (e.g. fewer than 2 groups) the scalars are NaN, ``n_groups`` is 0 and
+        the lists are empty. The last four fields were added in 0.11.0.
 
     Examples
     --------
@@ -93,7 +101,17 @@ def two_way_anova(
         a_ss, a_df, a_ms, a_f, a_p_value (factor A main effect),
         b_ss, b_df, b_ms, b_f, b_p_value (factor B main effect),
         ab_ss, ab_df, ab_ms, ab_f, ab_p_value (A×B interaction),
-        residual_ss, residual_df, residual_ms, grand_mean (f64), n (u32).
+        residual_ss, residual_df, residual_ms, grand_mean (f64), n (u32),
+        then (added in 0.11.0) levels_a, levels_b (u32), total_ss, total_df,
+        total_ms (f64; the total row, ``total_ms = total_ss / total_df``),
+        cell_means (list[list[f64]]), marginal_means_a, marginal_means_b
+        (list[f64]).
+
+        Factor levels are indexed in sorted-label order (the dense rank of each
+        factor's labels): ``cell_means[i][j]`` is the mean of the cell with the
+        i-th level of A and the j-th level of B, ``marginal_means_a[i]`` the mean
+        of all observations at the i-th level of A (likewise for B). On error the
+        scalars are NaN, the counts 0 and the lists empty.
 
     Examples
     --------
@@ -184,6 +202,15 @@ def repeated_measures_anova(
         Huynh-Feldt estimate capped at 1, as R ``afex``/``car`` (since 0.10.0;
         previously the uncorrected estimate floored at ``gg_epsilon``).
 
+        Added in 0.11.0: subjects_ss, subjects_df, subjects_ms (the
+        between-subjects row), mauchly_chi_square, mauchly_df (the chi-square
+        approximation of Mauchly's test, ``-(n - 1) rho log W``),
+        gg_df_num, gg_df_den, hf_df_num, hf_df_den (epsilon-corrected numerator /
+        denominator degrees of freedom), condition_means and subject_means
+        (list[f64]). Sphericity and correction fields are NaN when not computed;
+        the means are in sorted-label order of ``condition`` / ``subject``. An
+        unbalanced design gives NaN scalars and empty lists.
+
     Examples
     --------
     >>> import polars as pl
@@ -272,7 +299,15 @@ def ttest_ind(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df: f64,
+        mean_x: f64, mean_y: f64, ci_lower: f64, ci_upper: f64}, as R
+        ``t.test(x, y, var.equal = equal_var, mu = mu, conf.level = conf_level)``.
+        ``df`` is the (Welch-Satterthwaite or pooled) degrees of freedom,
+        ``mean_x`` / ``mean_y`` the sample means, and ``ci_lower`` / ``ci_upper``
+        the ``conf_level`` interval for ``mean(x) - mean(y)`` (one-sided
+        alternatives give an infinite bound). Fields after ``p_value`` were added in
+        0.11.0. All NaN on error (e.g. fewer than 2 observations, or ``conf_level``
+        outside (0, 1)).
 
     Examples
     --------
@@ -341,7 +376,13 @@ def ttest_paired(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df: f64,
+        mean_x: f64, mean_y: f64, ci_lower: f64, ci_upper: f64}, as R
+        ``t.test(x, y, paired = TRUE, mu = mu, conf.level = conf_level)``.
+        As in the ``TTestPaired`` class, ``mean_x`` is the mean difference
+        ``mean(x - y)`` and ``mean_y`` is NaN; ``ci_lower`` / ``ci_upper`` bound the
+        mean difference (one-sided alternatives give an infinite bound). Fields
+        after ``p_value`` were added in 0.11.0. All NaN on error.
 
     Examples
     --------
@@ -398,7 +439,10 @@ def brown_forsythe(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df1: f64,
+        df2: f64}: the F statistic of R ``car::leveneTest(center = median)`` with
+        its degrees of freedom ``df1 = k - 1`` and ``df2 = N - k`` (``df1``/``df2``
+        added in 0.11.0). All NaN on error.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -445,7 +489,14 @@ def yuen_test(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df: f64,
+        diff: f64, trimmed_mean_x: f64, trimmed_mean_y: f64, ci_lower: f64,
+        ci_upper: f64}, as R ``WRS2::yuen`` (field names as the ``YuenTest``
+        class). ``diff = trimmed_mean_x - trimmed_mean_y``; ``df`` is the
+        Welch-Satterthwaite degrees of freedom; ``ci_lower`` / ``ci_upper`` are the
+        two-sided ``conf_level`` interval for ``diff`` whatever the
+        ``alternative``. Fields after ``p_value`` were added in 0.11.0. All NaN on
+        error.
 
     Examples
     --------

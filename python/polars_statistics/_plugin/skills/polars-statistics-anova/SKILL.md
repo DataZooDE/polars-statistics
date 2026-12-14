@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-anova
 description: Use polars-statistics ANOVA — run one-way ANOVA (Fisher or Welch), two-way ANOVA, repeated-measures ANOVA with Greenhouse-Geisser / Huynh-Feldt sphericity corrections, or intraclass correlation coefficient (ICC); follow up with post-hoc pairwise comparisons (Tukey HSD, pairwise t-tests with confidence intervals, Dunn's test) and p-value adjustment (p_adjust, including R's n = total number of hypotheses) as Polars expressions.
-version: "0.10.0"
+version: "0.10.1"
 user-invocable: false
 ---
 
@@ -80,10 +80,15 @@ ps.one_way_anova(*groups, kind="fisher")
 | `ms_within` | f64 | Within-groups mean square (**NaN for Welch**) |
 | `eta_squared` | f64 | Effect size (**NaN for Welch**) |
 | `n_groups` | u32 | Number of groups |
+| `group_sizes` | list[u32] | Size of each group, in argument order (0.11.0) |
+| `group_means` | list[f64] | Mean of each group, in argument order (0.11.0) |
+| `grand_mean` | f64 | Mean of all observations (**NaN for Welch**; 0.11.0) |
+| `ss_total` | f64 | Total sum of squares (**NaN for Welch**; 0.11.0) |
 
 > **Welch note:** `kind="welch"` only populates `statistic`, `df_between`, `df_within`,
-> `p_value`, and `n_groups`. The SS/MS/eta_squared fields are `NaN` by design — Welch's
-> test does not compute the pooled SS decomposition.
+> `p_value`, `n_groups`, `group_sizes` and `group_means`. The SS/MS/eta_squared,
+> `grand_mean` and `ss_total` fields are `NaN` by design — Welch's test does not compute
+> the pooled SS decomposition. On error the lists are empty and `n_groups` is 0.
 
 ---
 
@@ -110,6 +115,14 @@ ps.two_way_anova(value, factor_a, factor_b)
 | `residual_ss`, `residual_df`, `residual_ms` | Residual/error: SS, df, MS |
 | `grand_mean` | Grand mean of the outcome |
 | `n` | Total number of observations |
+| `levels_a`, `levels_b` | Number of levels of each factor (u32; 0.11.0) |
+| `total_ss`, `total_df`, `total_ms` | Total row: `sum((y - grand_mean)^2)`, `n - 1`, their ratio (0.11.0) |
+| `cell_means` | `list[list[f64]]`: `cell_means[i][j]` = mean of cell (i-th level of A, j-th level of B) (0.11.0) |
+| `marginal_means_a`, `marginal_means_b` | `list[f64]`: mean of all observations at each level (0.11.0) |
+
+Levels are indexed in sorted-label order (the factor columns are dense-ranked). Sums of
+squares are Type III (R `car::Anova(type = "III")` with sum-to-zero contrasts). On error the
+scalars are NaN, the counts 0 and the lists empty.
 
 ---
 
@@ -146,9 +159,18 @@ ps.repeated_measures_anova(value, subject, condition, compute_sphericity=True)
 | `hf_epsilon` | Huynh-Feldt epsilon — Lecoutre's corrected estimate, capped at 1, as R `afex`/`car` (since 0.10.0) |
 | `hf_p_value` | HF-corrected p-value |
 | `grand_mean` | Grand mean of `value` |
+| `subjects_ss`, `subjects_df`, `subjects_ms` | Between-subjects row (0.11.0) |
+| `mauchly_chi_square`, `mauchly_df` | Chi-square approximation of Mauchly's test, `-(n - 1) rho log W`, and its df (0.11.0) |
+| `gg_df_num`, `gg_df_den` | Greenhouse-Geisser corrected numerator / denominator df (0.11.0) |
+| `hf_df_num`, `hf_df_den` | Huynh-Feldt corrected numerator / denominator df (0.11.0) |
+| `condition_means`, `subject_means` | `list[f64]` in sorted-label order of `condition` / `subject` (0.11.0) |
+
+Sphericity and correction fields (incl. the 0.11.0 ones) are NaN for fewer than 3
+conditions or `compute_sphericity=False`.
 
 > **Balance requirement:** Every subject must appear in every condition exactly once
-> (balanced design). Unbalanced input returns an all-NaN struct without raising an error.
+> (balanced design). Unbalanced input returns an all-NaN struct (empty lists) without
+> raising an error.
 > Verify balance before calling:
 > `df.group_by("subject").agg(pl.col("condition").n_unique())` — all counts must equal
 > the number of conditions.
@@ -269,9 +291,10 @@ df = pl.DataFrame({
 result = df.select(ps.one_way_anova("control", "drug_a", "drug_b").alias("anova"))
 flat = result["anova"].struct.unnest()
 print(flat)
-# shape: (1, 10)
+# shape: (1, 14)
 # Columns: statistic, df_between, df_within, p_value,
-#          ss_between, ss_within, ms_between, ms_within, eta_squared, n_groups
+#          ss_between, ss_within, ms_between, ms_within, eta_squared, n_groups,
+#          group_sizes, group_means, grand_mean, ss_total
 
 # Extract p-value directly:
 p_val = result["anova"].struct.field("p_value")[0]
@@ -307,7 +330,9 @@ print(flat)
 # Columns: a_ss, a_df, a_ms, a_f, a_p_value,
 #          b_ss, b_df, b_ms, b_f, b_p_value,
 #          ab_ss, ab_df, ab_ms, ab_f, ab_p_value,
-#          residual_ss, residual_df, residual_ms, grand_mean, n
+#          residual_ss, residual_df, residual_ms, grand_mean, n,
+#          levels_a, levels_b, total_ss, total_df, total_ms,
+#          cell_means, marginal_means_a, marginal_means_b
 
 # Extract interaction p-value:
 ab_p = result["anova"].struct.field("ab_p_value")[0]
@@ -386,7 +411,8 @@ result = df.select(ps.one_way_anova("g1", "g2", "g3").alias("anova"))
 flat = ps.unnest(result, "anova")
 print(flat.columns)
 # ['statistic', 'df_between', 'df_within', 'p_value',
-#  'ss_between', 'ss_within', 'ms_between', 'ms_within', 'eta_squared', 'n_groups']
+#  'ss_between', 'ss_within', 'ms_between', 'ms_within', 'eta_squared', 'n_groups',
+#  'group_sizes', 'group_means', 'grand_mean', 'ss_total']
 
 # Or access a single field without unnesting:
 p_val = result["anova"].struct.field("p_value")[0]

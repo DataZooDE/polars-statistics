@@ -132,7 +132,35 @@ fn pl_kendall(inputs: &[Series]) -> PolarsResult<Series> {
     kendall_fit(inputs)
 }
 
+/// Output dtype of `distance_cor`: the correlation struct{estimate, statistic, p_value,
+/// ci_lower, ci_upper, n} followed by `dcov`, `dvar_x`, `dvar_y` (f64, appended in
+/// 0.11.0).
+#[cfg(feature = "python")]
+fn distance_cor_output_dtype(input_fields: &[Field]) -> PolarsResult<Field> {
+    let base = correlation_output_dtype(input_fields)?;
+    let mut fields = match base.dtype() {
+        DataType::Struct(f) => f.clone(),
+        _ => unreachable!("correlation_output_dtype returns a struct"),
+    };
+    for name in ["dcov", "dvar_x", "dvar_y"] {
+        fields.push(Field::new(name.into(), DataType::Float64));
+    }
+    Ok(Field::new("distance_cor".into(), DataType::Struct(fields)))
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_distance_cor` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64, row-aligned with x). `inputs[2]`:
+/// n_permutations (u32). `inputs[3]`: seed (u64; null = fixed default seed).
+///
+/// Returns struct{estimate, statistic, p_value, ci_lower, ci_upper, n, dcov, dvar_x,
+/// dvar_y} (R `energy::dcor.test`): `estimate` is dCor, `statistic` is `n * dCov^2`,
+/// and `dcov`, `dvar_x`, `dvar_y` are the V-statistic distance covariance and
+/// variances (square roots, as R `energy::dcov(x, y)`, `dcov(x, x)`, `dcov(y, y)`).
+/// `p_value` is the permutation p-value `(1 + #{perm >= obs}) / (1 + R)`; with
+/// `n_permutations = 0` it is exactly 1.0, which is no test result. `ci_lower` and
+/// `ci_upper` are always NaN (no CI is computed). All NaN (`n = 0`) on error.
 pub fn distance_cor_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
     let y = super::inputs::as_f64(&inputs[1])?;
@@ -142,29 +170,46 @@ pub fn distance_cor_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x_vec: Vec<f64> = x.into_no_null_iter().collect();
     let y_vec: Vec<f64> = y.into_no_null_iter().collect();
 
-    match distance_cor_test(&x_vec, &y_vec, n_permutations, seed) {
-        Ok(result) => {
-            let estimate = Series::new("estimate".into(), &[result.dcor]);
-            let statistic = Series::new("statistic".into(), &[result.statistic]);
-            let p_value = Series::new("p_value".into(), &[result.p_value]);
-            let ci_lower = Series::new("ci_lower".into(), &[f64::NAN]);
-            let ci_upper = Series::new("ci_upper".into(), &[f64::NAN]);
-            let n = Series::new("n".into(), &[result.n as u32]);
+    let (dcor, statistic, p_value, n, dcov, dvar_x, dvar_y) =
+        match distance_cor_test(&x_vec, &y_vec, n_permutations, seed) {
+            Ok(r) => (
+                r.dcor,
+                r.statistic,
+                r.p_value.unwrap_or(f64::NAN),
+                r.n as u32,
+                r.dcov,
+                r.dvar_x,
+                r.dvar_y,
+            ),
+            Err(_) => (
+                f64::NAN,
+                f64::NAN,
+                f64::NAN,
+                0u32,
+                f64::NAN,
+                f64::NAN,
+                f64::NAN,
+            ),
+        };
 
-            let df = StructChunked::from_series(
-                "distance_cor".into(),
-                1,
-                [&estimate, &statistic, &p_value, &ci_lower, &ci_upper, &n].into_iter(),
-            )?;
-            Ok(df.into_series())
-        }
-        Err(_) => correlation_error_output("distance_cor"),
-    }
+    let fields = [
+        Series::new("estimate".into(), &[dcor]),
+        Series::new("statistic".into(), &[statistic]),
+        Series::new("p_value".into(), &[p_value]),
+        Series::new("ci_lower".into(), &[f64::NAN]),
+        Series::new("ci_upper".into(), &[f64::NAN]),
+        Series::new("n".into(), &[n]),
+        Series::new("dcov".into(), &[dcov]),
+        Series::new("dvar_x".into(), &[dvar_x]),
+        Series::new("dvar_y".into(), &[dvar_y]),
+    ];
+    let df = StructChunked::from_series("distance_cor".into(), 1, fields.iter())?;
+    Ok(df.into_series())
 }
 
 /// Distance correlation test
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=correlation_output_dtype)]
+#[polars_expr(output_type_func=distance_cor_output_dtype)]
 fn pl_distance_cor(inputs: &[Series]) -> PolarsResult<Series> {
     distance_cor_fit(inputs)
 }

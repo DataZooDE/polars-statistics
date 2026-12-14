@@ -1,6 +1,6 @@
 # Survival Model Classes
 
-Direct AFT survival regression model access outside of Polars expressions.
+Direct AFT and Cox proportional hazards model access outside of Polars expressions.
 
 ## AFT
 
@@ -38,7 +38,15 @@ z = model.standardized_residuals(x, time)            # (log t − η)/σ
 cs = model.cox_snell_residuals(x, time)              # −log S(t | x)
 S = model.score_contributions(x, time, event)        # (n, k) score rows, order of model.vcov
 robust = model.vcov @ S.T @ S @ model.vcov           # = survreg(robust = TRUE)$var
+v_cl = model.cluster_vcov(x, time, event, cluster_ids)  # survreg(..., cluster = id)
 ```
+
+`cluster_vcov` takes 1-D (one-way) or `(n, d)` cluster labels and `cluster_type="hc0"`
+(default, without `cadjust`: survreg's infinitesimal jackknife, also spelled `"robcov"`) or
+`"hc1"`…`"hc3"` with `cadjust`; it needs
+`compute_inference=True`. The parameter order is that of `vcov` (intercept, coefficients,
+`log(scale)`). Validated against R `survreg(..., cluster = id)`; the standardized and
+Cox–Snell residuals against `survreg` Weibull fits.
 
 **`distribution`:** `"lognormal"`/`"log_normal"`/`"log-normal"` and
 `"loglogistic"`/`"log_logistic"`/`"log-logistic"` aliases are also accepted. `"exponential"`
@@ -156,16 +164,66 @@ print(model.log_scale_std_error)
 
 ---
 
+## CoxPH
+
+Cox proportional hazards regression, as R's `survival::coxph`: Efron (default) or Breslow
+ties, case weights, offsets, strata, counting-process `(entry, time]` data and an optional
+ridge penalty. No intercept (the baseline hazard absorbs it).
+
+```text
+from polars_statistics import CoxPH
+
+model = CoxPH(
+    ties="efron",            # or "breslow"
+    ridge=0.0,               # ridge(..., theta = ridge, scale = FALSE)
+    max_iter=20,             # coxph.control(iter.max)
+    tol=1e-9,                # coxph.control(eps)
+    confidence_level=0.95,   # coefficient CIs and predicted survival limits
+    timefix=True,            # Surv(..., timefix = TRUE)
+)
+model.fit(x, time, event, entry=None, weights=None, offset=None, strata=None)
+
+model.coefficients, model.std_errors, model.z_values, model.p_values
+model.hazard_ratios, model.conf_interval_lower, model.conf_interval_upper, model.vcov
+model.log_likelihood, model.null_log_likelihood
+model.lr_test, model.wald_test, model.score_test          # + *_p_value
+model.concordance, model.dxy, model.r_squared             # Harrell's C, rms::cph Dxy / R²
+model.linear_predictors                                   # x'β + offset of the fitted rows
+
+model.predict_linear(x_new)          # uncentred x'β
+model.predict_risk(x_new)            # exp(x'β)
+curve = model.predict_survival(x0, stratum=None)  # survfit(fit, newdata): dict of arrays
+r = model.residuals("martingale")    # "deviance", "score", "schoenfeld", "scaledsch",
+                                     # "dfbeta", "dfbetas"
+v_rob = model.robust_vcov(cluster_ids)            # coxph(..., cluster = id)
+zph = model.cox_zph(transform="km")               # cox.zph
+```
+
+- `strata` are integer labels; `predict_survival` then needs the row's `stratum` label.
+- `predict_survival` returns `time`, `n_risk`, `cumhaz`, `surv`, `std_err` (of the cumulative
+  hazard, including the uncertainty of `β`), `lower`, `upper` (log-scale limits).
+- Schoenfeld residuals are `(n_events, p)`, ordered by stratum and time.
+- `cox_zph(transform, terms=None)` returns per-term `chisq`/`df`/`p_value`, the global test
+  and the plotting data `x` (transformed time), `time`, `y` (scaled Schoenfeld residuals);
+  `terms` groups columns into joint tests.
+- `robust_vcov(np.arange(n))` gives `coxph(..., robust = TRUE)`.
+
+Validated against R `survival::coxph`, `residuals.coxph`, `cox.zph`, `survfit.coxph` and
+`rms::cph` on the `anofox-regression` 0.12.2 reference fixtures.
+
+---
+
 ## Class Summary
 
 | Class | Parameters |
 |-------|------------|
 | `AFT` | `distribution`, `priors`, `vcov_type`, `add_intercept`, `max_iter`, `tol`, `compute_inference`, `confidence_level` |
+| `CoxPH` | `ties`, `ridge`, `max_iter`, `tol`, `confidence_level`, `timefix` |
 
 ---
 
 ## See Also
 
-- [Survival Regression (AFT)](../regression/survival.md) - Expression API
+- [Survival Regression (AFT, Cox PH)](../regression/survival.md) - Expression API
 - [PenalizedGLM class](glm.md#penalizedglm) - Shares the same `priors`/`vcov_type` format
 - [GLM Model Classes](glm.md)

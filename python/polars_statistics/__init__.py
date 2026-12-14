@@ -30,6 +30,7 @@ from polars_statistics._polars_statistics import (
     BrunnerMunzel,
     CircularBlockBootstrap,
     Cloglog,
+    CoxPH,
     DAgostino,
     ElasticNet,
     # GLM models
@@ -85,7 +86,9 @@ from polars_statistics.exprs import (
     aft_predict_cdf,
     aft_predict_median,
     aft_predict_quantile,
+    aft_predict_quantiles,
     aft_predict_survival,
+    aft_predict_survival_curve,
     aft_summary,
     # AID and Dynamic Linear Model expressions
     aid,
@@ -127,6 +130,10 @@ from polars_statistics.exprs import (
     condition_number,
     contingency_coef,
     cooks_distance,
+    cox_zph,
+    coxph,
+    coxph_predict,
+    coxph_summary,
     cramers_v,
     cvm_test_2sample,
     dagostino,
@@ -173,6 +180,8 @@ from polars_statistics.exprs import (
     isotonic,
     isotonic_predict,
     jarque_bera,
+    # Survival expressions
+    kaplan_meier,
     kendall,
     kruskal_wallis,
     ks_test_2sample,
@@ -186,6 +195,7 @@ from polars_statistics.exprs import (
     ljung_box,
     lm_dynamic,
     lm_dynamic_predict,
+    log_rank,
     # GLM expressions
     logistic,
     logistic_deviance_residuals,
@@ -204,6 +214,7 @@ from polars_statistics.exprs import (
     mcnemar_exact,
     mcnemar_test,
     mmd_test,
+    mmd_test_nd,
     model_confidence_set,
     mspe_adjusted,
     negative_binomial,
@@ -313,6 +324,8 @@ from polars_statistics.exprs import (
     two_way_anova,
     variance_decomposition,
     vif,
+    wasserstein_distance,
+    wasserstein_test,
     white_test,
     wilcoxon_signed_rank,
     wls,
@@ -326,7 +339,7 @@ from polars_statistics.exprs import (
 from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 # Library path for plugin registration
 LIB = Path(__file__).parent
@@ -368,6 +381,7 @@ __all__ = [
     "PenalizedGLM",
     # Survival
     "AFT",
+    "CoxPH",
     # Augmented Linear Model
     "ALM",
     # Dynamic Linear Model
@@ -424,6 +438,9 @@ __all__ = [
     "ljung_box",
     "box_pierce",
     "durbin_watson_test",
+    # Survival expressions
+    "kaplan_meier",
+    "log_rank",
     # Distributional test expressions
     "shapiro_wilk",
     "dagostino",
@@ -451,6 +468,9 @@ __all__ = [
     "energy_distance",
     "energy_distance_nd",
     "mmd_test",
+    "mmd_test_nd",
+    "wasserstein_distance",
+    "wasserstein_test",
     # TOST equivalence test expressions
     "tost_t_test_one_sample",
     "tost_t_test_two_sample",
@@ -553,6 +573,13 @@ __all__ = [
     "penalized_glm",
     # Survival (AFT) expressions
     "aft",
+    "aft_predict_survival_curve",
+    "aft_predict_quantiles",
+    # Survival (Cox PH) expressions
+    "coxph",
+    "coxph_summary",
+    "coxph_predict",
+    "cox_zph",
     # Summary expressions
     "ols_summary",
     "ridge_summary",

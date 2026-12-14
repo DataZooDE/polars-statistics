@@ -32,8 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `factor_random_effects_se_matrix`.
 - Regression: `PenalizedGLM.augment`, `PenalizedGLM.predict_se` (with offset) and
   `PenalizedGLM.partial_residuals` (R `residuals(glm, type = "partial")`).
-- Regression: `AFT.survival_curve(x, times)`, `AFT.quantiles(x, probs)` (whole curves per
-  row), `standardized_residuals`, `cox_snell_residuals` and `score_contributions`.
 - Regression: `WLS` fit statistics (`adj_r_squared`, `mse`, `rmse`, `f_statistic`,
   `f_pvalue`, `aic`, `bic`, `log_likelihood`, `residuals`, `fitted_values`,
   `n_observations`, `n_parameters`), `weights` and `solve_method=`; `OLS(rank_tolerance=)`.
@@ -89,6 +87,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ps.wald_test(beta, vcov, contrast, rhs=, df_residual=)` function
   (`car::linearHypothesis`); Rust API `glm_lr_test_fit`, `glm_score_test_fit`,
   `glm_profile_confint_fit`.
+- Survival: `CoxPH` class — Cox proportional hazards regression as R's
+  `survival::coxph` (Efron/Breslow ties, case weights, offsets, strata,
+  counting-process `(entry, time]` data, ridge penalty), with hazard ratios,
+  LR/Wald/score tests, Harrell's C, `rms::cph` Dxy and R², `predict_survival`
+  (`survfit.coxph` curves with confidence limits), `residuals(type=)`
+  (martingale, deviance, score, Schoenfeld, scaled Schoenfeld, dfbeta, dfbetas),
+  `robust_vcov(clusters)` and `cox_zph(transform=, terms=)`.
+- Survival: `ps.coxph`, `ps.coxph_summary`, `ps.coxph_predict` (`type="lp"`,
+  `"risk"` or `"survival"` at `t`, with limits) and `ps.cox_zph` expressions,
+  with `entry=`, `weights=`, `offset=`, `strata=` and (fit/summary)
+  `cluster=` columns; work with `group_by` / `.over()`.
+- Survival: `AFT.survival_curve(x, times)` and `AFT.quantiles(x, probs)` (vector
+  curves per row), `standardized_residuals`, `cox_snell_residuals`,
+  `score_contributions` and `cluster_vcov` (`survreg(..., cluster = id)`).
+- Survival: `ps.aft_predict_survival_curve(times=)` and
+  `ps.aft_predict_quantiles(probs=)` list-valued expressions, and a `cluster=`
+  argument on `ps.aft_summary` for cluster-robust standard errors.
+- Survival: all of the above validated against R (`survival::coxph`,
+  `residuals.coxph`, `cox.zph`, `survfit.coxph`, `rms::cph`, `survreg`) on the
+  upstream `anofox-regression` 0.12.2 fixtures, vendored byte-identically and
+  sha256-pinned.
+- Statistics: `ttest_ind` and `ttest_paired` return `df`, `mean_x`, `mean_y`, `ci_lower`
+  and `ci_upper` after `statistic` / `p_value`, as the `TTestInd` / `TTestPaired`
+  classes (paired: `mean_x` is the mean difference, `mean_y` is NaN). Validated
+  against R `t.test`.
+- Statistics: `yuen_test` returns `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`,
+  `ci_lower` and `ci_upper`, as the `YuenTest` class. Validated against `WRS2::yuen`.
+- Statistics: `brown_forsythe` and the `BrownForsythe` class return the F degrees of
+  freedom `df1` and `df2` (R `car::leveneTest(center = median)`).
+- Statistics: `one_way_anova` returns `group_sizes` (List(UInt32)), `group_means`
+  (List(Float64)), `grand_mean` and `ss_total` (the last two NaN for `kind="welch"`).
+- Statistics: `two_way_anova` returns `levels_a`, `levels_b`, the total row
+  (`total_ss`, `total_df`, `total_ms`), `cell_means` (List(List(Float64)), rows =
+  levels of A, columns = levels of B, sorted-label order) and `marginal_means_a` /
+  `marginal_means_b`.
+- Statistics: `repeated_measures_anova` returns the subjects row (`subjects_ss`,
+  `subjects_df`, `subjects_ms`), Mauchly's `mauchly_chi_square` / `mauchly_df`, the
+  corrected degrees of freedom (`gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`)
+  and `condition_means` / `subject_means` (List(Float64), sorted-label order).
+  Validated against `aov(Error())`, `mauchly.test` and `car::Anova`.
+- Statistics: `kruskal_wallis` and the `KruskalWallis` class return `df` (k - 1), as R
+  `kruskal.test`.
+- Statistics: the `brunner_munzel` expression returns `df`, `estimate` (P(X < Y) +
+  0.5 P(X = Y)), `ci_lower` and `ci_upper` (NaN unless `alpha` is given), as the
+  `BrunnerMunzel` class. Validated against `lawstat::brunner.munzel.test`.
+- Statistics: `dagostino` and the `DAgostino` class return the component z-scores
+  `z_skewness` and `z_kurtosis`. Validated against `moments::agostino.test` /
+  `moments::anscombe.test`.
+- Statistics: `distance_cor` returns `dcov`, `dvar_x` and `dvar_y` (V-statistics, as R
+  `energy::dcov`). Its docs now state that `ci_lower` / `ci_upper` are always NaN and
+  that `n_permutations=0` gives a placeholder `p_value` of 1.0, not a test result.
+- Statistics: all ten `tost_*` expressions return the two one-sided tests
+  (`lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`) and `df`
+  (NaN for the proportion, Wilcoxon and bootstrap TOSTs). Validated against
+  `t.test` / `wilcox.test` with shifted `mu` and the Fisher-z / Wald-z formulas.
+- Statistics: `clark_west` returns `p_value_two_sided` (`2 * P(Z > |statistic|)`)
+  after the one-sided `p_value`. Validated against the upstream R reference.
+- Statistics: `model_confidence_set` returns `eliminated_models` (List(UInt32), the
+  removed models in elimination order) and `step_p_values` (List(Float64), the raw
+  p-value of each tested elimination step, aligned with `elimination_order`; the MCS
+  p-values are their running maximum). Validated against R `MCS::MCSprocedure`.
+- Statistics: `StationaryBootstrap`, `CircularBlockBootstrap` and
+  `MovingBlockBootstrap` have `sample_indices(n, length=None)`, returning the
+  resampled positions as an int64 array (same random stream as `sample`, so each call
+  advances it). Validated against exact block-bootstrap variances and `boot::tsboot`.
+- Statistics: `chisq_test` returns the `expected` counts and the Pearson `residuals`
+  (`(o - e) / sqrt(e)`, never continuity corrected) as `List(List(Float64))` matrices,
+  one inner list per table row; `g_test` returns `expected`; `chisq_goodness_of_fit`
+  returns `expected` and `residuals` per category (`List(Float64)`). Validated against
+  R `chisq.test()$expected` / `$residuals`.
+- Statistics: `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`
+  return `se`, `ci_lower` and `ci_upper` after `p_value`. Only `cohen_kappa` fills them
+  (upstream SE and 95% Wald interval); the other three have no upstream SE or CI, so
+  they are NaN. See the behaviour change below for `statistic`.
+- Statistics: `mmd_test(kernel=)` selects the kernel: `"gaussian"` (default, unchanged),
+  `"laplacian"` (`exp(-|a - b| / bandwidth)`), `"linear"` or `"polynomial"`
+  (`(scale * a * b + offset)^degree`, options `degree=2`, `scale=1.0`, `offset=1.0`).
+  `bandwidth` is NaN for the linear and polynomial kernels.
+- Statistics: new `mmd_test_nd(x_cols, y_cols, ...)`, the multivariate MMD test with the
+  same kernel options and the n-d median-heuristic bandwidth (median euclidean distance
+  of the pooled rows), mirroring `energy_distance_nd`. Validated against the upstream R
+  reference and the unbiased MMD² computed in R for every kernel.
+- Statistics: new `wasserstein_distance(x, y, p=1)` (p-Wasserstein distance, R
+  `transport::wasserstein1d`) and `wasserstein_test(x, y, p=1, n_permutations, seed)`
+  returning `distance`, `distance_normed` (distance over the population SD of `x`,
+  evidently's drift score) and a permutation `p_value`. Validated against the upstream
+  R reference (`transport`, `twosamples::wass_test`).
+- Statistics: new `kaplan_meier(time, event, conf_type="log", conf_level=0.95)`, the
+  Kaplan-Meier curve with Greenwood standard errors (R `survival::survfit`). Returns a
+  struct of parallel list fields, one entry per distinct time (`time`, `n_risk`,
+  `n_event`, `n_censor`, `survival`, `std_err`, `ci_lower`, `ci_upper`), then `n` and
+  `std_err_log`; `conf_type` is `"log"`, `"log-log"` or `"plain"`. `event` is boolean or
+  1/0. Works in `select`, `group_by().agg()` and `over`.
+- Statistics: new `log_rank(time, event, group)`, the k-group log-rank test (R
+  `survival::survdiff`): `statistic` (chi-squared), `df`, `p_value` and the per-group
+  lists `groups` (labels cast to String, sorted), `n`, `observed` and `expected`. Both
+  survival functions are validated against the upstream R reference and local `survfit` /
+  `survdiff` references (conf levels 0.99 / 0.8, string groups, ties, a group with zero
+  expected events).
+- Statistics: all new fields are appended after the existing ones; no existing field
+  was renamed or reordered.
+
+### Behaviour changes
+
+- Statistics: in `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`
+  the `statistic` field used to hold the standard error. It now holds the z statistic
+  of the test (`kappa / se` for `cohen_kappa`; NaN for the other three, which have no
+  upstream test statistic), and the SE moved to the new `se` field. Code that read the
+  SE from `statistic` must read `se`. For `cramers_v`, `phi_coefficient` and
+  `contingency_coef` the value was always NaN, so only the meaning changes. The kappa SE
+  is upstream's approximation and differs from `psych::cohen.kappa`'s
+  Fleiss-Cohen-Everitt SE, so kappa's `statistic`, `p_value` and interval are
+  approximate.
+
+## [0.10.1] - 2026-12-14
 
 ### Fixed
 
@@ -1041,7 +1154,8 @@ because the new kwargs default to `None` / `"likelihood"`.
   - SIMD-optimized linear algebra via faer
   - Automatic parallelization for group operations
 
-[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.7.0...v0.8.0

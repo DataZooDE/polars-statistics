@@ -2998,6 +2998,7 @@ def aft_summary(
     add_intercept: bool = True,
     max_iter: int = 100,
     tol: float = 1e-9,
+    cluster: pl.Expr | str | None = None,
 ) -> pl.Expr:
     """AFT coefficient summary in tidy format, with confidence intervals.
 
@@ -3013,6 +3014,12 @@ def aft_summary(
         Covariance at the mode used for the standard errors / CIs below.
     conf_level : float, default 0.95
         Confidence level for ``ci_lower``/``ci_upper``, in ``(0, 1)``.
+    cluster : pl.Expr or str, optional
+        Cluster labels. When given, every row's ``std_error`` (and hence
+        ``statistic``/``p_value``/CI) is the cluster-robust one of R's
+        ``survreg(..., cluster = id)`` (infinitesimal jackknife, upstream
+        ``FittedAft::cluster_vcov`` with ``ClusterOptions::robcov``) and
+        ``vcov_type`` is ignored; rows with a null label are dropped.
 
     Returns
     -------
@@ -3054,10 +3061,15 @@ def aft_summary(
             xi = pl.col(xi)
         x_exprs.append(xi.cast(pl.Float64))
 
+    cluster_args = []
+    if cluster is not None:
+        kwargs["has_cluster"] = True
+        cluster_args = [pl.col(cluster) if isinstance(cluster, str) else cluster]
+
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_aft_summary",
-        args=[time.cast(pl.Float64), event, *x_exprs],
+        args=[time.cast(pl.Float64), event, *cluster_args, *x_exprs],
         kwargs=kwargs,
         returns_scalar=True,
     )
@@ -5315,6 +5327,155 @@ def alm_predict(
 # ============================================================================
 # Formula-Based Regression Expressions
 # ============================================================================
+
+
+def _aft_list_predict(
+    function_name: str,
+    time: pl.Expr | str,
+    event: pl.Expr | str,
+    x: tuple,
+    distribution: str,
+    priors: Sequence[None | str | tuple | dict] | None,
+    add_intercept: bool,
+    max_iter: int,
+    tol: float,
+    null_policy: str,
+    name: str | None,
+    extra: dict,
+) -> pl.Expr:
+    """Shared implementation of the two list-valued AFT predict builders."""
+    if null_policy not in ("drop", "drop_y_zero_x"):
+        raise ValueError(
+            f'null_policy must be "drop" or "drop_y_zero_x", got {null_policy!r}'
+        )
+    prefix = name if name is not None else function_name.removeprefix("pl_")
+    kwargs = _aft_kwargs(
+        distribution=distribution,
+        priors=priors,
+        vcov_type="laplace",
+        add_intercept=add_intercept,
+        max_iter=max_iter,
+        tol=tol,
+        prefix=prefix,
+        null_policy=null_policy,
+    )
+    kwargs.update(extra)
+    time = pl.col(time) if isinstance(time, str) else time
+    event = pl.col(event) if isinstance(event, str) else event
+    x_exprs = [(pl.col(xi) if isinstance(xi, str) else xi).cast(pl.Float64) for xi in x]
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name=function_name,
+        args=[time.cast(pl.Float64), event, *x_exprs],
+        kwargs=kwargs,
+        returns_scalar=False,
+    )
+
+
+def aft_predict_survival_curve(
+    time: pl.Expr | str,
+    event: pl.Expr | str,
+    *x: pl.Expr | str,
+    times: Sequence[float],
+    distribution: Literal["weibull", "exponential", "lognormal", "loglogistic"] = "weibull",
+    priors: Sequence[None | str | tuple | dict] | None = None,
+    add_intercept: bool = True,
+    max_iter: int = 100,
+    tol: float = 1e-9,
+    null_policy: Literal["drop", "drop_y_zero_x"] = "drop",
+    name: str | None = None,
+) -> pl.Expr:
+    """AFT predicted survival curve ``S(t | x)`` at several times, per row.
+
+    Refits per group/``.over()`` partition with the same options as
+    :func:`aft`, then evaluates each row's survival function at every one of
+    ``times`` (upstream ``FittedAft::survival_curve``, R's
+    ``psurvreg(times, lp, scale, dist, lower.tail = FALSE)``).
+
+    Parameters
+    ----------
+    time, event, x, distribution, priors, add_intercept, max_iter, tol
+        See :func:`aft`.
+    times : sequence of float
+        Evaluation times (``S = 1`` for ``t <= 0``). Must be non-empty.
+    null_policy : {"drop", "drop_y_zero_x"}, default "drop"
+        As :func:`aft_predict_survival`: under ``"drop"`` a row excluded
+        from the fit gets a list of NaN.
+    name : str, optional
+        Output column name (default ``"aft_predict_survival_curve"``).
+
+    Returns
+    -------
+    pl.Expr
+        ``List(Float64)`` per row, one value per entry of ``times``.
+
+    Examples
+    --------
+    >>> df.with_columns(
+    ...     ps.aft_predict_survival_curve("time", "event", "x1", times=[1.0, 5.0, 10.0])
+    ... )
+    """
+    times = [float(t) for t in times]
+    if not times:
+        raise ValueError("times must be non-empty")
+    return _aft_list_predict(
+        "pl_aft_predict_survival_curve", time, event, x, distribution, priors,
+        add_intercept, max_iter, tol, null_policy, name, {"times": times},
+    )
+
+
+def aft_predict_quantiles(
+    time: pl.Expr | str,
+    event: pl.Expr | str,
+    *x: pl.Expr | str,
+    probs: Sequence[float],
+    distribution: Literal["weibull", "exponential", "lognormal", "loglogistic"] = "weibull",
+    priors: Sequence[None | str | tuple | dict] | None = None,
+    add_intercept: bool = True,
+    max_iter: int = 100,
+    tol: float = 1e-9,
+    null_policy: Literal["drop", "drop_y_zero_x"] = "drop",
+    name: str | None = None,
+) -> pl.Expr:
+    """AFT predicted survival-time quantiles at several probabilities, per row.
+
+    Refits per group/``.over()`` partition with the same options as
+    :func:`aft`, then evaluates each row's quantiles at every one of
+    ``probs`` (upstream ``FittedAft::quantiles``, R's
+    ``predict(survreg, type = "quantile", p = probs)``).
+
+    Parameters
+    ----------
+    time, event, x, distribution, priors, add_intercept, max_iter, tol
+        See :func:`aft`.
+    probs : sequence of float
+        Probabilities in ``[0, 1]`` (``0`` at ``p = 0``, ``inf`` at ``p = 1``).
+    null_policy : {"drop", "drop_y_zero_x"}, default "drop"
+        As :func:`aft_predict_quantile`.
+    name : str, optional
+        Output column name (default ``"aft_predict_quantiles"``).
+
+    Returns
+    -------
+    pl.Expr
+        ``List(Float64)`` per row, one value per entry of ``probs``.
+
+    Examples
+    --------
+    >>> df.with_columns(
+    ...     ps.aft_predict_quantiles("time", "event", "x1", probs=[0.1, 0.5, 0.9])
+    ... )
+    """
+    probs = [float(p) for p in probs]
+    if not probs:
+        raise ValueError("probs must be non-empty")
+    bad = [p for p in probs if not (0.0 <= p <= 1.0)]
+    if bad:
+        raise ValueError(f"probs must be in [0, 1], got {bad[0]}")
+    return _aft_list_predict(
+        "pl_aft_predict_quantiles", time, event, x, distribution, priors,
+        add_intercept, max_iter, tol, null_policy, name, {"probs": probs},
+    )
 
 
 def _parse_formula(formula: str):

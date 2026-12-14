@@ -225,7 +225,11 @@ pub fn bootstrap_ci_output(
     .map(|ca| ca.into_series())
 }
 
-/// Output dtype for TOST equivalence tests
+/// Output dtype for TOST equivalence tests (all ten `tost_*` expressions).
+///
+/// Appended in 0.11.0: the two one-sided tests (`lower_statistic`, `lower_p_value` for
+/// H0: effect <= bound_lower; `upper_statistic`, `upper_p_value` for H0: effect >=
+/// bound_upper) and `df` (NaN for the tests without degrees of freedom).
 pub fn tost_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("estimate".into(), DataType::Float64),
@@ -237,6 +241,12 @@ pub fn tost_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
         Field::new("equivalent".into(), DataType::Boolean),
         Field::new("alpha".into(), DataType::Float64),
         Field::new("n".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new("lower_statistic".into(), DataType::Float64),
+        Field::new("lower_p_value".into(), DataType::Float64),
+        Field::new("upper_statistic".into(), DataType::Float64),
+        Field::new("upper_p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::Float64),
     ];
     Ok(Field::new("tost".into(), DataType::Struct(fields)))
 }
@@ -278,19 +288,84 @@ pub fn chisq_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     Ok(Field::new("chisq".into(), DataType::Struct(fields)))
 }
 
-/// Output dtype for association measures
+/// `List(List(Float64))` dtype (a row-major matrix, outer index = row).
+fn list_list_f64_dtype() -> DataType {
+    DataType::List(Box::new(DataType::List(Box::new(DataType::Float64))))
+}
+
+/// Output dtype of `chisq_test`: the chi-square fields followed by `expected` and
+/// `residuals` (Pearson residuals `(o - e) / sqrt(e)`, not continuity corrected), both
+/// `List(List(Float64))` matrices with one inner list per table row. The two matrices
+/// were appended in 0.11.0.
+pub fn chisq_test_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::Float64),
+        Field::new("n".into(), DataType::UInt32),
+        Field::new("expected".into(), list_list_f64_dtype()),
+        Field::new("residuals".into(), list_list_f64_dtype()),
+    ];
+    Ok(Field::new("chisq".into(), DataType::Struct(fields)))
+}
+
+/// Output dtype of `chisq_goodness_of_fit`: the chi-square fields followed by the
+/// expected counts and Pearson residuals per category (`List(Float64)`, appended in
+/// 0.11.0).
+pub fn chisq_gof_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::Float64),
+        Field::new("n".into(), DataType::UInt32),
+        Field::new(
+            "expected".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "residuals".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+    ];
+    Ok(Field::new("chisq".into(), DataType::Struct(fields)))
+}
+
+/// Output dtype of `g_test`: the chi-square fields followed by the `expected` counts
+/// matrix (`List(List(Float64))`, appended in 0.11.0).
+pub fn g_test_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::Float64),
+        Field::new("n".into(), DataType::UInt32),
+        Field::new("expected".into(), list_list_f64_dtype()),
+    ];
+    Ok(Field::new("chisq".into(), DataType::Struct(fields)))
+}
+
+/// Output dtype for association measures (`cohen_kappa`, `cramers_v`,
+/// `phi_coefficient`, `contingency_coef`).
+///
+/// `statistic` is the z statistic of the test (NaN when upstream provides none);
+/// before 0.11.0 it held the standard error, which moved to `se`. `se`, `ci_lower`
+/// and `ci_upper` were appended in 0.11.0 (NaN where upstream provides none).
 pub fn association_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("estimate".into(), DataType::Float64),
         Field::new("statistic".into(), DataType::Float64),
         Field::new("p_value".into(), DataType::Float64),
+        Field::new("se".into(), DataType::Float64),
+        Field::new("ci_lower".into(), DataType::Float64),
+        Field::new("ci_upper".into(), DataType::Float64),
     ];
     Ok(Field::new("association".into(), DataType::Struct(fields)))
 }
 
 /// Output dtype for one-way ANOVA (Fisher and Welch).
 ///
-/// Welch variant returns NaN for ss_between, ss_within, ms_between, ms_within, eta_squared.
+/// Welch variant returns NaN for ss_between, ss_within, ms_between, ms_within, eta_squared,
+/// grand_mean and ss_total. `group_sizes` (List(u32)) and `group_means` (List(f64)) are in
+/// group-argument order; they and `grand_mean`, `ss_total` were appended in 0.11.0.
 pub fn one_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("statistic".into(), DataType::Float64),
@@ -303,14 +378,27 @@ pub fn one_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field
         Field::new("ms_within".into(), DataType::Float64),
         Field::new("eta_squared".into(), DataType::Float64),
         Field::new("n_groups".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new(
+            "group_sizes".into(),
+            DataType::List(Box::new(DataType::UInt32)),
+        ),
+        Field::new(
+            "group_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new("grand_mean".into(), DataType::Float64),
+        Field::new("ss_total".into(), DataType::Float64),
     ];
     Ok(Field::new("one_way_anova".into(), DataType::Struct(fields)))
 }
 
 /// Output dtype for two-way ANOVA.
 ///
-/// Flattens AnovaTableRow structs one level deep with prefixed field names.
-/// Variable-length Vec fields (cell_means, marginal_means) are excluded.
+/// Flattens AnovaTableRow structs one level deep with prefixed field names. Appended in
+/// 0.11.0: `levels_a`, `levels_b` (u32), the total row (`total_ss`, `total_df`,
+/// `total_ms`), `cell_means` (List(List(f64)), outer = factor A level, inner = factor B
+/// level) and `marginal_means_a` / `marginal_means_b` (List(f64), by level).
 pub fn two_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         // Factor A main effect
@@ -338,14 +426,34 @@ pub fn two_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field
         // Summary
         Field::new("grand_mean".into(), DataType::Float64),
         Field::new("n".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new("levels_a".into(), DataType::UInt32),
+        Field::new("levels_b".into(), DataType::UInt32),
+        Field::new("total_ss".into(), DataType::Float64),
+        Field::new("total_df".into(), DataType::Float64),
+        Field::new("total_ms".into(), DataType::Float64),
+        Field::new(
+            "cell_means".into(),
+            DataType::List(Box::new(DataType::List(Box::new(DataType::Float64)))),
+        ),
+        Field::new(
+            "marginal_means_a".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "marginal_means_b".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new("two_way_anova".into(), DataType::Struct(fields)))
 }
 
 /// Output dtype for repeated-measures ANOVA.
 ///
-/// Flattens within-subjects, error, sphericity, and correction structs.
-/// Variable-length Vec fields (condition_means, subject_means) are excluded.
+/// Flattens within-subjects, error, sphericity, and correction structs. Appended in
+/// 0.11.0: the subjects row (`subjects_ss`, `subjects_df`, `subjects_ms`), Mauchly's
+/// `mauchly_chi_square` / `mauchly_df`, the corrected dfs (`gg_df_num`, `gg_df_den`,
+/// `hf_df_num`, `hf_df_den`) and `condition_means` / `subject_means` (List(f64)).
 pub fn repeated_measures_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         // Within-subjects (condition) effect
@@ -369,6 +477,27 @@ pub fn repeated_measures_anova_output_dtype(_input_fields: &[Field]) -> PolarsRe
         Field::new("hf_p_value".into(), DataType::Float64),
         // Summary
         Field::new("grand_mean".into(), DataType::Float64),
+        // Appended in 0.11.0: subjects row
+        Field::new("subjects_ss".into(), DataType::Float64),
+        Field::new("subjects_df".into(), DataType::Float64),
+        Field::new("subjects_ms".into(), DataType::Float64),
+        // Mauchly chi-square approximation (NaN if not computed)
+        Field::new("mauchly_chi_square".into(), DataType::Float64),
+        Field::new("mauchly_df".into(), DataType::Float64),
+        // Epsilon-corrected dfs (NaN if not computed)
+        Field::new("gg_df_num".into(), DataType::Float64),
+        Field::new("gg_df_den".into(), DataType::Float64),
+        Field::new("hf_df_num".into(), DataType::Float64),
+        Field::new("hf_df_den".into(), DataType::Float64),
+        // Means by condition / subject code
+        Field::new(
+            "condition_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "subject_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new(
         "repeated_measures_anova".into(),
@@ -407,4 +536,29 @@ pub fn f64_struct_output(name: &str, fields: &[(&str, f64)]) -> PolarsResult<Ser
         .map(|(n, v)| Series::new((*n).into(), &[*v]))
         .collect();
     struct_output(name, &series)
+}
+
+/// One-row `List(Float64)` field Series holding `v` (empty list for an empty `v`).
+pub fn list_f64_field(name: &str, v: &[f64]) -> Series {
+    Series::new(name.into(), [Series::new("".into(), v)])
+}
+
+/// One-row `List(UInt32)` field Series holding `v` (empty list for an empty `v`).
+pub fn list_u32_field(name: &str, v: &[u32]) -> Series {
+    Series::new(name.into(), [Series::new("".into(), v)])
+}
+
+/// One-row `List(List(Float64))` field Series holding the rows of `m` (outer index =
+/// row). An empty `m` gives an empty outer list.
+pub fn list_list_f64_field(name: &str, m: &[Vec<f64>]) -> Series {
+    let outer = if m.is_empty() {
+        Series::new_empty("".into(), &DataType::List(Box::new(DataType::Float64)))
+    } else {
+        let rows: Vec<Series> = m
+            .iter()
+            .map(|r| Series::new("".into(), r.as_slice()))
+            .collect();
+        Series::new("".into(), rows)
+    };
+    Series::new(name.into(), [outer])
 }

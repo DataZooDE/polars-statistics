@@ -6,6 +6,7 @@
 mod aft;
 mod categorical;
 mod correlation;
+mod cox;
 mod distributional;
 mod forecast;
 mod glm_likelihood;
@@ -20,6 +21,7 @@ mod regression;
 mod regression_surface;
 mod resampling;
 mod shrinkage;
+mod survival;
 mod timeseries;
 mod tost;
 
@@ -30,6 +32,8 @@ pub use aft::*;
 pub use categorical::*;
 #[allow(unused_imports)]
 pub use correlation::*;
+#[allow(unused_imports)]
+pub use cox::*;
 #[allow(unused_imports)]
 pub use distributional::*;
 #[allow(unused_imports)]
@@ -56,6 +60,8 @@ pub use regression_surface::*;
 pub use resampling::*;
 #[allow(unused_imports)]
 pub use shrinkage::*;
+#[allow(unused_imports)]
+pub use survival::*;
 #[allow(unused_imports)]
 pub use timeseries::*;
 #[allow(unused_imports)]

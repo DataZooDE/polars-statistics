@@ -9,6 +9,7 @@ use anofox_statistics::kruskal_wallis;
 struct KruskalResult {
     statistic: f64,
     p_value: f64,
+    df: f64,
     n_groups: usize,
     group_sizes: Vec<usize>,
 }
@@ -17,6 +18,9 @@ struct KruskalResult {
 ///
 /// Tests the null hypothesis that the population medians of all groups
 /// are equal. This is a non-parametric alternative to one-way ANOVA.
+///
+/// After ``fit``: ``statistic`` (tie-corrected H), ``p_value`` (chi-square
+/// approximation) and ``df`` (k - 1 for k groups), as R ``kruskal.test``.
 ///
 /// Examples
 /// --------
@@ -29,7 +33,7 @@ struct KruskalResult {
 /// >>>
 /// >>> test = KruskalWallis()
 /// >>> test.fit(g1, g2, g3)
-/// >>> print(test.statistic, test.p_value)
+/// >>> print(test.statistic, test.p_value, test.df)
 #[pyclass(name = "KruskalWallis")]
 pub struct PyKruskalWallis {
     fitted: Option<KruskalResult>,
@@ -79,6 +83,7 @@ impl PyKruskalWallis {
         slf.fitted = Some(KruskalResult {
             statistic: result.statistic,
             p_value: result.p_value,
+            df: result.df,
             n_groups: groups.len(),
             group_sizes,
         });
@@ -106,6 +111,15 @@ impl PyKruskalWallis {
         self.fitted
             .as_ref()
             .map(|r| r.p_value)
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("KruskalWallis"))
+    }
+
+    /// Degrees of freedom of the chi-square approximation (k - 1).
+    #[getter]
+    fn df(&self) -> PyResult<f64> {
+        self.fitted
+            .as_ref()
+            .map(|r| r.df)
             .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("KruskalWallis"))
     }
 

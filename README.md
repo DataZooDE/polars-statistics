@@ -92,6 +92,10 @@ ps.acf("y", max_lag=12)                # Autocorrelation function (also ps.pacf)
 ps.ljung_box("resid", lag=10)          # Portmanteau test (also ps.box_pierce)
 ps.durbin_watson_test("resid", "x1")   # Durbin-Watson on OLS residuals, exact p-value
 
+# Survival analysis
+ps.kaplan_meier("time", "event")       # Kaplan-Meier curve with Greenwood CIs
+ps.log_rank("time", "event", "arm")   # k-group log-rank test
+
 # Normality tests
 ps.shapiro_wilk("x")
 
@@ -505,6 +509,8 @@ Every Polars expression has a `*_fit` Rust entry point in `polars_statistics::ex
   - `ttest_1samp_fit`, `model_confidence_set_with_method_fit`
   - `ks_test_2sample_fit`, `ad_test_ksamp_fit`, `cvm_test_2sample_fit`, `epps_singleton_test_fit`
   - `acf_fit`, `pacf_fit`, `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`
+- **New in 0.11.0 — statistics** (survival, `src/expressions/survival.rs`):
+  - `kaplan_meier_fit`, `log_rank_fit`
 - **New in 0.10.0 — regression** (existing `*_fit` signatures unchanged):
   - `breusch_pagan_fit`, `white_test_fit`, `detect_separation_fit`, `nested_f_test_fit`, `anova_table_fit`
   - `ols_predict_fit_se`, `wls_predict_fit_se`, `{logistic,poisson,tweedie,probit,cloglog}_predict_fit_se`

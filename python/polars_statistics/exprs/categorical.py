@@ -195,7 +195,13 @@ def chisq_test(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic, p_value, df, n}.
+        Expression returning struct{statistic, p_value, df (f64), n (u32),
+        expected, residuals (list[list[f64]])}. ``expected`` holds the expected
+        counts under independence and ``residuals`` the Pearson residuals
+        ``(o - e) / sqrt(e)``, one inner list per table row (R
+        ``chisq.test()$expected`` / ``$residuals``; the residuals are never
+        continuity corrected). ``expected`` and ``residuals`` were added in 0.11.0.
+        On error the scalars are NaN and the lists empty.
 
     Examples
     --------
@@ -205,6 +211,8 @@ def chisq_test(
     >>> # 2x2 contingency table: [[10, 20], [30, 40]]
     >>> df = pl.DataFrame({"counts": [10, 20, 30, 40]})
     >>> df.select(ps.chisq_test("counts", n_rows=2, n_cols=2))
+    >>> res = df.select(ps.chisq_test("counts", n_rows=2, n_cols=2).alias("r")).item()
+    >>> res["expected"]  # [[12.0, 18.0], [28.0, 42.0]]
     """
     if isinstance(data, str):
         data = pl.col(data)
@@ -241,7 +249,12 @@ def chisq_goodness_of_fit(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic, p_value, df, n}.
+        Expression returning struct{statistic, p_value, df (f64), n (u32),
+        expected, residuals (list[f64])}: the expected count and the Pearson
+        residual ``(o - e) / sqrt(e)`` of each category (R
+        ``chisq.test(x, p = p)$expected`` / ``$residuals``). ``expected`` and
+        ``residuals`` were added in 0.11.0. On error the scalars are NaN and the
+        lists empty.
 
     Examples
     --------
@@ -302,7 +315,18 @@ def g_test(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic, p_value, df, n}.
+        Expression returning struct{statistic, p_value, df (f64), n (u32),
+        expected (list[list[f64]])}: ``expected`` holds the expected counts under
+        independence, one inner list per table row (added in 0.11.0; empty on
+        error).
+
+    Examples
+    --------
+    >>> import polars as pl
+    >>> import polars_statistics as ps
+    >>>
+    >>> df = pl.DataFrame({"counts": [10, 20, 30, 40]})
+    >>> df.select(ps.g_test("counts", n_rows=2, n_cols=2).alias("r")).unnest("r")
     """
     if isinstance(data, str):
         data = pl.col(data)
@@ -542,7 +566,27 @@ def cohen_kappa(
     Returns
     -------
     pl.Expr
-        Expression returning struct{estimate (kappa), statistic (se), p_value}.
+        Expression returning struct{estimate, statistic, p_value, se, ci_lower,
+        ci_upper} (all f64): ``estimate`` is kappa, ``statistic`` the z statistic
+        ``kappa / se``, ``p_value`` its two-sided normal p-value, ``se`` the
+        standard error and ``ci_lower`` / ``ci_upper`` the 95% Wald interval
+        ``kappa -/+ qnorm(0.975) * se`` (upstream anofox-statistics
+        ``cohen_kappa``). All NaN on error.
+
+        .. versionchanged:: 0.11.0
+           ``statistic`` is the z statistic; it used to hold the SE, which is now
+           in the new ``se`` field. ``se``, ``ci_lower`` and ``ci_upper`` are
+           appended after ``p_value``.
+
+    Notes
+    -----
+    Kappa itself matches R ``psych::cohen.kappa`` (``weighted=True`` with 3 or
+    more categories uses linear weights, as ``psych::cohen.kappa(x, w =
+    abs(outer(1:k, 1:k, "-")))``; with 2 categories it is the unweighted kappa).
+    The standard error is upstream's approximation and does not equal the
+    Fleiss, Cohen & Everitt (1969) large-sample SE that ``psych::cohen.kappa``
+    reports (``sqrt(var.kappa)``); ``statistic``, ``p_value`` and the interval
+    inherit that difference. Use them as approximate.
 
     Examples
     --------
@@ -591,7 +635,16 @@ def cramers_v(
     Returns
     -------
     pl.Expr
-        Expression returning struct{estimate (V), statistic (se), p_value}.
+        Expression returning struct{estimate, statistic, p_value, se, ci_lower,
+        ci_upper} (all f64). ``estimate`` is Cramér's V, ``sqrt(chi2 / (n * (min(r, c) - 1)))``. Upstream anofox-statistics
+        provides no test statistic, p-value, standard error or confidence interval
+        for this measure, so the other five fields are NaN (use ``chisq_test`` for
+        the test of independence).
+
+        .. versionchanged:: 0.11.0
+           ``statistic`` is reserved for a z statistic (it used to be documented as
+           the SE, which was always NaN); ``se``, ``ci_lower`` and ``ci_upper`` are
+           appended after ``p_value``.
     """
     if isinstance(data, str):
         data = pl.col(data)
@@ -628,7 +681,16 @@ def phi_coefficient(
     Returns
     -------
     pl.Expr
-        Expression returning struct{estimate (phi), statistic (se), p_value}.
+        Expression returning struct{estimate, statistic, p_value, se, ci_lower,
+        ci_upper} (all f64). ``estimate`` is phi, ``(ad - bc) / sqrt((a+b)(c+d)(a+c)(b+d))``. Upstream anofox-statistics
+        provides no test statistic, p-value, standard error or confidence interval
+        for this measure, so the other five fields are NaN (use ``chisq_test`` for
+        the test of independence).
+
+        .. versionchanged:: 0.11.0
+           ``statistic`` is reserved for a z statistic (it used to be documented as
+           the SE, which was always NaN); ``se``, ``ci_lower`` and ``ci_upper`` are
+           appended after ``p_value``.
     """
     return register_plugin_function(
         plugin_path=LIB,
@@ -666,7 +728,16 @@ def contingency_coef(
     Returns
     -------
     pl.Expr
-        Expression returning struct{estimate, statistic (se), p_value}.
+        Expression returning struct{estimate, statistic, p_value, se, ci_lower,
+        ci_upper} (all f64). ``estimate`` is Pearson's C, ``sqrt(chi2 / (chi2 + n))``. Upstream anofox-statistics
+        provides no test statistic, p-value, standard error or confidence interval
+        for this measure, so the other five fields are NaN (use ``chisq_test`` for
+        the test of independence).
+
+        .. versionchanged:: 0.11.0
+           ``statistic`` is reserved for a z statistic (it used to be documented as
+           the SE, which was always NaN); ``se``, ``ci_lower`` and ``ci_upper`` are
+           appended after ``p_value``.
     """
     if isinstance(data, str):
         data = pl.col(data)

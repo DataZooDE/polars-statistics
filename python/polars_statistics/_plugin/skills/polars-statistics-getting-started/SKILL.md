@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-getting-started
 description: Get started with polars-statistics — install the package, understand the two API styles (expressions vs. PyModel classes), choose the right model with the decision matrix, and migrate from sklearn.
-version: "0.10.0"
+version: "0.10.1"
 user-invocable: false
 ---
 
@@ -61,7 +61,7 @@ import polars as pl
 **Version check:**
 
 ```python
-print(ps.__version__)  # "0.10.0"
+print(ps.__version__)  # "0.10.1"
 ```
 
 ### Version notes (0.10.0)
@@ -141,7 +141,7 @@ df_ab.select(ps.ttest_ind("a", "b").alias("t"))["t"].struct.field("p_value")
 
 # Unnest all fields using the results helper
 result = df_ab.select(ps.ttest_ind("a", "b").alias("t"))
-ps.unnest(result, "t")   # returns DataFrame with columns: statistic, p_value
+ps.unnest(result, "t")   # columns: statistic, p_value, df, mean_x, mean_y, ci_lower, ci_upper
 ```
 
 #### PyModel API
@@ -214,6 +214,7 @@ Every PyModel class shares this interface:
 | Count data | `ps.poisson("y","x")` / `ps.negative_binomial("y","x")` | `Poisson`, `NegativeBinomial` | NB for overdispersion |
 | Count data with exposure / prior-regularised GLM | `ps.penalized_glm("y","x", family="poisson", offset="log_exposure")` | `PenalizedGLM` | priors as tuples, e.g. `priors=[None, ("normal", 0.0, 1.0)]`; see polars-statistics-regression |
 | Survival / time-to-event with censoring | `ps.aft("time","event","x")` | `AFT` | `distribution=` weibull / lognormal / loglogistic / exponential; see polars-statistics-regression |
+| Survival curve, or compare survival between groups (no covariates) | `ps.kaplan_meier("time","event")` / `ps.log_rank("time","event","arm")` | — | R `survfit` / `survdiff` (0.11.0); see polars-statistics-hypothesis-tests |
 | Binary outcome | `ps.logistic("y","x")` | `Logistic`, `LogisticRegression` | `Logistic`=lower-level; `LogisticRegression`=sklearn-style |
 | Flexible GLM (25 families) | `ps.alm("y","x", distribution="normal")` | `ALM` | Augmented Linear Model |
 | Mixed effects | — | `GLMM()` | not available as expression |
@@ -291,7 +292,7 @@ df = pl.DataFrame({
 
 result = df.select(ps.ttest_ind("control", "treatment").alias("t"))
 print(ps.unnest(result, "t"))
-# shape: (1, 2) with columns: statistic, p_value
+# shape: (1, 7) with columns: statistic, p_value, df, mean_x, mean_y, ci_lower, ci_upper
 ```
 
 ### Example 2: Per-group OLS in a pipeline
@@ -450,7 +451,7 @@ Since 0.10.0, `OLS().fit(X, y)` with NaN in `X` or `y` silently drops those rows
 The expression API is unaffected and keeps following `null_policy`.
 
 **Version string vs. frontmatter version**
-`ps.__version__` and this skill's frontmatter `version` both read `"0.10.0"`. If an
+`ps.__version__` and this skill's frontmatter `version` both read `"0.10.1"`. If an
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,

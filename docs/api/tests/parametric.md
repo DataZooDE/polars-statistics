@@ -22,10 +22,17 @@ ps.one_way_anova(
 **Returns:**
 `Struct{statistic: Float64, df_between: Float64, df_within: Float64, p_value: Float64,
 ss_between: Float64, ss_within: Float64, ms_between: Float64, ms_within: Float64,
-eta_squared: Float64, n_groups: UInt32}`
+eta_squared: Float64, n_groups: UInt32, group_sizes: List(UInt32), group_means: List(Float64),
+grand_mean: Float64, ss_total: Float64}`
+
+`group_sizes` and `group_means` have one entry per group, in argument order. `grand_mean` is the
+mean of all observations and `ss_total` the total sum of squares (`ss_between + ss_within`).
+The last four fields were added in 0.11.0. On error (e.g. fewer than 2 groups) the scalars are
+`NaN`, `n_groups` is 0 and the lists are empty.
 
 > **Note:** When `kind="welch"`, the fields `ss_between`, `ss_within`, `ms_between`,
-> `ms_within`, and `eta_squared` are `NaN` — Welch's method does not decompose sums of squares.
+> `ms_within`, `eta_squared`, `grand_mean` and `ss_total` are `NaN` — Welch's method does not
+> decompose sums of squares. `group_sizes` and `group_means` are filled for both kinds.
 
 **Assumptions:**
 - Independent observations within and between groups
@@ -63,28 +70,39 @@ df.select(ps.one_way_anova("control", "treatment_a", "treatment_b", kind="welch"
 Two-way ANOVA for testing main effects of two factors and their interaction.
 
 Partitions the total variance into contributions from factor A, factor B, the A×B
-interaction, and within-group error. Pass data as columns of equal length — one column
-per cell in the A×B design (or use a long-format column with group columns).
+interaction, and within-cell error, with Type III sums of squares (R
+`car::Anova(type = "III")` with sum-to-zero contrasts). Data are in long format: one value
+column and two factor columns (strings or integers, encoded automatically). Every A×B cell
+must contain at least one observation.
 
 ```python
 ps.two_way_anova(
-    *groups: Union[pl.Expr, str],   # Data columns for each cell (A_levels × B_levels)
-    n_levels_a: int,                 # Number of levels for factor A
-    n_levels_b: int,                 # Number of levels for factor B
-    kind: str = "fisher",            # "fisher" (default; assumes equal variances)
+    value: Union[pl.Expr, str],     # Dependent variable
+    factor_a: Union[pl.Expr, str],  # Factor A labels
+    factor_b: Union[pl.Expr, str],  # Factor B labels
 ) -> pl.Expr
 ```
 
 **Returns:**
-`Struct{f_a: Float64, p_a: Float64, f_b: Float64, p_b: Float64,
-f_ab: Float64, p_ab: Float64, df_a: Float64, df_b: Float64, df_ab: Float64,
-df_within: Float64, ss_a: Float64, ss_b: Float64, ss_ab: Float64, ss_within: Float64}`
+`Struct{a_ss, a_df, a_ms, a_f, a_p_value, b_ss, b_df, b_ms, b_f, b_p_value,
+ab_ss, ab_df, ab_ms, ab_f, ab_p_value, residual_ss, residual_df, residual_ms,
+grand_mean: Float64, n: UInt32, levels_a: UInt32, levels_b: UInt32,
+total_ss: Float64, total_df: Float64, total_ms: Float64,
+cell_means: List(List(Float64)), marginal_means_a: List(Float64), marginal_means_b: List(Float64)}`
+(fields without a type are Float64).
+
+- `levels_a` / `levels_b`: number of levels of each factor.
+- `total_ss`, `total_df`, `total_ms`: the total row (`sum((y - grand_mean)^2)`, `n - 1`).
+- `cell_means[i][j]`: mean of the cell with the i-th level of A and the j-th level of B.
+- `marginal_means_a[i]` / `marginal_means_b[j]`: mean of all observations at that level.
+
+Levels are indexed in sorted-label order. The fields from `levels_a` on were added in 0.11.0.
+On error the scalars are `NaN`, the counts 0 and the lists empty.
 
 **Assumptions:**
 - Independent observations within each cell
-- Equal variances across cells (Fisher variant)
+- Equal variances across cells
 - Data approximately normally distributed per cell
-- Balanced or near-balanced design recommended
 
 **When to use:**
 - Testing whether two categorical factors each influence a continuous outcome
@@ -96,21 +114,14 @@ df_within: Float64, ss_a: Float64, ss_b: Float64, ss_ab: Float64, ss_within: Flo
 import polars as pl
 import polars_statistics as ps
 
-# 2×2 design: 2 treatments × 2 time points, 4 observations per cell
 df = pl.DataFrame({
-    "treat_a_time_1": [1.0, 2.0, 1.5, 2.5],
-    "treat_a_time_2": [3.0, 4.0, 3.5, 4.5],
-    "treat_b_time_1": [2.0, 3.0, 2.5, 3.5],
-    "treat_b_time_2": [5.0, 6.0, 5.5, 6.5],
+    "score": [1.0, 2.0, 1.5, 3.0, 4.0, 3.5, 2.0, 3.0, 2.5, 5.0, 6.0, 5.5],
+    "treatment": ["a"] * 6 + ["b"] * 6,
+    "time": ["t1", "t1", "t1", "t2", "t2", "t2"] * 2,
 })
 
-result = df.select(
-    ps.two_way_anova(
-        "treat_a_time_1", "treat_a_time_2",
-        "treat_b_time_1", "treat_b_time_2",
-        n_levels_a=2, n_levels_b=2
-    ).alias("anova")
-)
+res = df.select(ps.two_way_anova("score", "treatment", "time").alias("anova")).unnest("anova")
+res["cell_means"][0].to_list()  # [[1.5, 3.5], [2.5, 5.5]] — rows: treatment a, b; cols: t1, t2
 ```
 
 ---
@@ -120,47 +131,62 @@ result = df.select(
 Repeated-measures ANOVA with Mauchly's sphericity test and epsilon corrections.
 
 Extends one-way ANOVA to within-subject designs where each participant is measured
-under all conditions. Automatically applies Greenhouse-Geisser (ε) and Huynh-Feldt
-(ε̃) corrections when sphericity is violated.
+under all conditions. Reports Greenhouse-Geisser and Huynh-Feldt corrected p-values
+(k ≥ 3 conditions). Data are in long format; the design must be balanced.
 
 ```python
 ps.repeated_measures_anova(
-    *conditions: Union[pl.Expr, str],  # One column per repeated condition
+    value: Union[pl.Expr, str],      # Observed value
+    subject: Union[pl.Expr, str],    # Subject identifier
+    condition: Union[pl.Expr, str],  # Condition / time point
+    compute_sphericity: bool = True,
 ) -> pl.Expr
 ```
 
 **Returns:**
-`Struct{f_statistic: Float64, p_value: Float64, df_between: Float64, df_error: Float64,
-ss_between: Float64, ss_error: Float64, mauchly_w: Float64, mauchly_p: Float64,
-epsilon_gg: Float64, epsilon_hf: Float64, p_gg: Float64, p_hf: Float64,
-eta_squared: Float64, n_subjects: UInt32}`
+`Struct{ws_f, ws_df, ws_ss, ws_ms, ws_p_value, error_df, error_ss, error_ms,
+mauchly_w, mauchly_p_value, gg_epsilon, gg_p_value, hf_epsilon, hf_p_value, grand_mean,
+subjects_ss, subjects_df, subjects_ms, mauchly_chi_square, mauchly_df,
+gg_df_num, gg_df_den, hf_df_num, hf_df_den,
+condition_means: List(Float64), subject_means: List(Float64)}` (fields without a type are
+Float64).
+
+- `ws_*`: within-subjects (condition) effect; `error_*`: subject × condition error term.
+- `subjects_ss`, `subjects_df`, `subjects_ms`: the between-subjects row.
+- `mauchly_chi_square`, `mauchly_df`: chi-square approximation of Mauchly's test
+  (`-(n - 1) rho log W`, as `stats::mauchly.test`).
+- `gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`: epsilon-corrected degrees of freedom.
+  `hf_epsilon` is Lecoutre's corrected Huynh-Feldt estimate capped at 1 (R `afex`/`car`).
+- `condition_means`, `subject_means`: in sorted-label order of `condition` / `subject`.
+
+Sphericity and correction fields are `NaN` for k < 3 or `compute_sphericity=False`. The
+fields from `subjects_ss` on were added in 0.11.0. An unbalanced design gives `NaN` scalars and
+empty lists.
 
 **Assumptions:**
 - Same subjects measured across all conditions (within-subject design)
-- Sphericity (equality of variances of pairwise differences) — tested automatically via Mauchly's test
-- Use ε-corrected p-values (`p_gg` or `p_hf`) when `mauchly_p < 0.05`
+- Sphericity (equality of variances of pairwise differences) — tested via Mauchly's test
+- Use the ε-corrected p-values (`gg_p_value` or `hf_p_value`) when `mauchly_p_value < 0.05`
 
 **When to use:**
 - Before/after measurements with more than two time points
 - Crossover experiments where subjects receive all treatments
-- Preference: use `p_gg` for conservative correction; `p_hf` when the Huynh-Feldt estimate is close to 1
 
 **Example:**
 ```python
 import polars as pl
 import polars_statistics as ps
 
-# 10 subjects measured at 3 time points
 df = pl.DataFrame({
-    "time1": [4.0, 5.0, 3.0, 6.0, 4.5, 5.5, 3.5, 6.5, 4.0, 5.0],
-    "time2": [5.0, 6.0, 4.0, 7.0, 5.5, 6.5, 4.5, 7.5, 5.0, 6.0],
-    "time3": [6.0, 7.0, 5.0, 8.0, 6.5, 7.5, 5.5, 8.5, 6.0, 7.0],
+    "subject": [s for s in range(5) for _ in range(3)],
+    "time": ["t1", "t2", "t3"] * 5,
+    "score": [4.0, 5.2, 6.1, 5.0, 5.9, 7.3, 3.0, 4.4, 4.9, 6.0, 7.1, 8.2, 4.5, 5.1, 6.6],
 })
 
-result = df.select(
-    ps.repeated_measures_anova("time1", "time2", "time3").alias("rm_anova")
-)
-# Use result["rm_anova"]["p_gg"] for Greenhouse-Geisser corrected p-value
+res = df.select(
+    ps.repeated_measures_anova("score", "subject", "time").alias("rm")
+).unnest("rm")
+res.select("ws_f", "gg_p_value", "gg_df_num", "gg_df_den", "condition_means")
 ```
 
 ---
@@ -177,10 +203,18 @@ ps.ttest_ind(
     y: Union[pl.Expr, str],
     alternative: str = "two-sided",  # "two-sided", "less", "greater"
     equal_var: bool = False,         # False = Welch's, True = Student's
+    mu: float = 0.0,                 # Null value of mean(x) - mean(y)
+    conf_level: float = 0.95,
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, mean_x: Float64,
+mean_y: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+`df` is the Welch-Satterthwaite (or pooled) degrees of freedom, `mean_x`/`mean_y` the sample
+means and `ci_lower`/`ci_upper` the `conf_level` interval for `mean(x) - mean(y)`, as R
+`t.test` (one-sided alternatives give an infinite bound). The fields after `p_value` were added
+in 0.11.0; all fields are `NaN` on error.
 
 **Assumptions:**
 - Independent observations within and between groups
@@ -216,10 +250,17 @@ ps.ttest_paired(
     x: Union[pl.Expr, str],
     y: Union[pl.Expr, str],
     alternative: str = "two-sided",  # "two-sided", "less", "greater"
+    mu: float = 0.0,                 # Null value of the mean difference
+    conf_level: float = 0.95,
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, mean_x: Float64,
+mean_y: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+As in the `TTestPaired` class, `mean_x` is the mean difference `mean(x - y)` and `mean_y` is
+`NaN`; `ci_lower`/`ci_upper` bound the mean difference (R `t.test(paired = TRUE)`). The fields
+after `p_value` were added in 0.11.0.
 
 **Assumptions:**
 - Paired observations (same subjects measured twice)
@@ -293,7 +334,11 @@ ps.brown_forsythe(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df1: Float64, df2: Float64}`
+
+`statistic` is the F statistic of R `car::leveneTest(center = median)` with degrees of freedom
+`df1 = k - 1` and `df2 = N - k` (`df1`/`df2` added in 0.11.0, also on the `BrownForsythe`
+class).
 
 **Interpretation:**
 - `p_value > 0.05`: Variances can be considered equal
@@ -323,10 +368,18 @@ ps.yuen_test(
     x: Union[pl.Expr, str],
     y: Union[pl.Expr, str],
     trim: float = 0.2,  # Proportion to trim from each tail
+    alternative: str = "two-sided",
+    conf_level: float = 0.95,
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, diff: Float64,
+trimmed_mean_x: Float64, trimmed_mean_y: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+As R `WRS2::yuen` and the `YuenTest` class: `diff = trimmed_mean_x - trimmed_mean_y`, `df` is
+the Welch-Satterthwaite degrees of freedom and `ci_lower`/`ci_upper` the two-sided
+`conf_level` interval for `diff` (whatever the `alternative`). The fields after `p_value` were
+added in 0.11.0.
 
 **Parameters:**
 - `trim=0.2` (default): Removes 20% from each tail, using the middle 60% of data

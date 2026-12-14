@@ -171,7 +171,8 @@ class TestParametricGroupBy:
             ps.ttest_paired("x", "y").alias("result")
         )
         assert result.shape[0] == 2
-        assert has_valid_numbers(result)
+        # mean_y is NaN by design for the paired test (mean_x is the mean difference).
+        assert has_valid_numbers(result, nan_ok=("mean_y",))
 
     def test_brown_forsythe_group_by(self, df_two_sample):
         result = df_two_sample.group_by("group").agg(
@@ -240,7 +241,8 @@ class TestNonParametricGroupBy:
             ps.brunner_munzel("x", "y").alias("result")
         )
         assert result.shape[0] == 2
-        assert has_valid_numbers(result)
+        # ci_lower / ci_upper are NaN by design without alpha (no CI requested).
+        assert has_valid_numbers(result, nan_ok=("ci_lower", "ci_upper"))
 
 
 # =============================================================================
@@ -542,7 +544,8 @@ class TestParametricOver:
             ps.ttest_paired("x", "y").over("group").alias("result")
         )
         assert result.shape[0] == 100
-        assert has_valid_numbers(result)
+        # mean_y is NaN by design for the paired test (mean_x is the mean difference).
+        assert has_valid_numbers(result, nan_ok=("mean_y",))
 
     def test_brown_forsythe_over(self, df_two_sample):
         result = df_two_sample.with_columns(
@@ -611,7 +614,8 @@ class TestNonParametricOver:
             ps.brunner_munzel("x", "y").over("group").alias("result")
         )
         assert result.shape[0] == 100
-        assert has_valid_numbers(result)
+        # ci_lower / ci_upper are NaN by design without alpha (no CI requested).
+        assert has_valid_numbers(result, nan_ok=("ci_lower", "ci_upper"))
 
 
 # =============================================================================
