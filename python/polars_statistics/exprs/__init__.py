@@ -239,6 +239,10 @@ from polars_statistics.exprs.resampling import (
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
+from polars_statistics.exprs.survival import (
+    kaplan_meier,
+    log_rank,
+)
 from polars_statistics.exprs.timeseries import (
     acf,
     box_pierce,
@@ -504,4 +508,6 @@ __all__ = [
     "ljung_box",
     "box_pierce",
     "durbin_watson_test",
+    "kaplan_meier",
+    "log_rank",
 ]

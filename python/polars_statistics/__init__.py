@@ -169,6 +169,8 @@ from polars_statistics.exprs import (
     isotonic,
     isotonic_predict,
     jarque_bera,
+    # Survival expressions
+    kaplan_meier,
     kendall,
     kruskal_wallis,
     ks_test_2sample,
@@ -182,6 +184,7 @@ from polars_statistics.exprs import (
     ljung_box,
     lm_dynamic,
     lm_dynamic_predict,
+    log_rank,
     # GLM expressions
     logistic,
     logistic_deviance_residuals,
@@ -418,6 +421,9 @@ __all__ = [
     "ljung_box",
     "box_pierce",
     "durbin_watson_test",
+    # Survival expressions
+    "kaplan_meier",
+    "log_rank",
     # Distributional test expressions
     "shapiro_wilk",
     "dagostino",
