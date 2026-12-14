@@ -485,8 +485,7 @@ older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,
 `predict_se`, ...) need a 0.10.0 install. The 0.11.0 additions (`ps.kaplan_meier`, `CoxPH`,
-`ps.wasserstein_test`, `na_action=`, ...) need a 0.11.0 install; until that release the
-version string of a source build still reads `"0.10.1"`.
+`ps.wasserstein_test`, `na_action=`, ...) need a 0.11.0 install.
 
 ---
 
