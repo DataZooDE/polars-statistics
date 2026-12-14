@@ -16,6 +16,13 @@
 //!   non-raising dict) so callers can branch without a `try/except`.
 //! * numpy arrays and other rich getter values are passed through verbatim so
 //!   the dict is directly usable (e.g. `d["coefficients"]` is an `ndarray`).
+//! * **Field order is deterministic.** PyO3 registers `#[getter]`s through a
+//!   hash map, so the class `__dict__` order differs between processes. The
+//!   field order used by `to_dict`, `__repr__` and `summary` is therefore
+//!   fixed explicitly (see [`field_order_key`]): headline fields in the
+//!   [`LEADING_FIELDS`] order first, then every other field alphabetically,
+//!   then bulky per-observation arrays and metadata in the [`TRAILING_FIELDS`]
+//!   order.
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -23,6 +30,76 @@ use pyo3::types::PyDict;
 /// Names of introspection / control methods that are never treated as result
 /// fields for `to_dict` / `__repr__`.
 const SKIP_PROPS: &[&str] = &["is_fitted"];
+
+/// Headline result fields, rendered first and in exactly this order.
+const LEADING_FIELDS: &[&str] = &[
+    // hypothesis-test results
+    "statistic",
+    "p_value",
+    "df",
+    "estimate",
+    "conf_int",
+    "null_value",
+    // coefficient table
+    "coefficients",
+    "std_errors",
+    "t_statistics",
+    "z_values",
+    "p_values",
+    "conf_interval_lower",
+    "conf_interval_upper",
+    "intercept",
+    "intercept_std_error",
+    "intercept_t_statistic",
+    "intercept_z_value",
+    "intercept_p_value",
+    "intercept_conf_interval",
+    // goodness of fit
+    "r_squared",
+    "adj_r_squared",
+    "pseudo_r_squared",
+    "f_statistic",
+    "f_pvalue",
+    "mse",
+    "rmse",
+    "log_likelihood",
+    "aic",
+    "bic",
+    "deviance",
+    "null_deviance",
+    "dispersion",
+    "scale",
+    // sample / fit bookkeeping
+    "n_observations",
+    "n_features",
+    "n",
+    "converged",
+    "iterations",
+    "n_iter",
+];
+
+/// Bulky per-observation arrays and metadata, rendered last in this order.
+const TRAILING_FIELDS: &[&str] = &[
+    "fitted_values",
+    "residuals",
+    "pearson_residuals",
+    "deviance_residuals",
+    "vcov",
+    "model_info",
+];
+
+/// Sort key giving the documented, process-independent field order:
+/// [`LEADING_FIELDS`] (in list order), then all other fields alphabetically,
+/// then [`TRAILING_FIELDS`] (in list order).
+fn field_order_key(name: &str) -> (u8, usize, String) {
+    if let Some(i) = LEADING_FIELDS.iter().position(|f| *f == name) {
+        (0, i, String::new())
+    } else if let Some(i) = TRAILING_FIELDS.iter().position(|f| *f == name) {
+        (2, i, String::new())
+    } else {
+        (1, 0, name.to_string())
+    }
+}
 
 /// Return `true` if the class (or an ancestor) reports itself fitted.
 ///
@@ -37,7 +114,7 @@ fn is_fitted(slf: &Bound<'_, PyAny>) -> bool {
 }
 
 /// Collect the names of the `property` (getter) descriptors declared on the
-/// class, in declaration order where possible.
+/// class, sorted into the deterministic order defined by [`field_order_key`].
 fn property_names<'py>(slf: &Bound<'py, PyAny>) -> PyResult<Vec<String>> {
     let py = slf.py();
     let cls = slf.get_type();
@@ -79,6 +156,7 @@ fn property_names<'py>(slf: &Bound<'py, PyAny>) -> PyResult<Vec<String>> {
             }
         }
     }
+    names.sort_by_cached_key(|n| field_order_key(n));
     Ok(names)
 }
 

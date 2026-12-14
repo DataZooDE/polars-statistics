@@ -50,11 +50,22 @@ print(f"multiplicative effect per unit x: {np.exp(gamma.coefficients[0]):.3f}x")
 ```text
 Gamma Results
 =============
-...
+
 coefficients:            0.8022
+std_errors:              0.0498
+t_statistics:            16.0956
+p_values:                0.0000
+conf_interval_lower:     0.7041
+conf_interval_upper:     0.9003
 intercept:               0.4044
+intercept_std_error:     0.0870
+intercept_t_statistic:   4.6485
+intercept_p_value:       0.0000
+intercept_conf_interval: (0.2332141680108639, 0.5756435410324708)
 aic:                     1506.9047
+bic:                     1518.0160
 converged:               true
+model_info:              {'model_type': 'gamma', 'family': 'gamma', 'link': 'log'}
 
 multiplicative effect per unit x: 2.230x
 ```
