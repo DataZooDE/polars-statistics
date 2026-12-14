@@ -7280,3 +7280,268 @@ def anova_table(
         kwargs=kwargs,
         returns_scalar=True,
     )
+
+
+_GLM_FAMILIES = ("binomial", "poisson", "gamma", "tweedie", "negative_binomial", "gaussian")
+
+
+def _glm_family_kwargs(
+    fn: str,
+    family: str,
+    link: str | None,
+    var_power: float,
+    link_power: float,
+    theta: float | None,
+    add_intercept: bool,
+    weights: pl.Expr | str | None,
+    offset: pl.Expr | str | None,
+) -> tuple[dict, list[pl.Expr]]:
+    fam = _check_choice("family", str(family).lower(), _GLM_FAMILIES)
+    if link is not None and fam not in ("binomial", "poisson"):
+        raise ValueError(
+            f"{fn}: `link` applies to the binomial and poisson families; "
+            "use `link_power` for gamma / tweedie"
+        )
+    if fam == "negative_binomial" and theta is None:
+        raise ValueError(f"{fn}: family='negative_binomial' needs `theta` (held fixed)")
+    lead: list[pl.Expr] = []
+    if weights is not None:
+        lead.append(_as_float_exprs([weights])[0])
+    if offset is not None:
+        lead.append(_as_float_exprs([offset])[0])
+    kwargs = {
+        "family": fam,
+        "link": link,
+        "var_power": float(var_power),
+        "link_power": float(link_power),
+        "theta": float(theta) if theta is not None else 1.0,
+        "with_intercept": bool(add_intercept),
+        "has_weights": weights is not None,
+        "has_offset": offset is not None,
+    }
+    return kwargs, lead
+
+
+def _nested_columns(
+    fn: str, reduced: Sequence, other: Sequence, other_name: str
+) -> tuple[list, list]:
+    if isinstance(reduced, (str, pl.Expr)) or isinstance(other, (str, pl.Expr)):
+        raise TypeError(f"{fn}: `reduced` and `{other_name}` must be sequences of columns")
+    reduced = list(reduced)
+    other = list(other)
+    if not other:
+        raise ValueError(f"{fn}: `{other_name}` needs at least one column")
+    return reduced, other
+
+
+def lr_test(
+    y: pl.Expr | str,
+    reduced: Sequence[pl.Expr | str],
+    full: Sequence[pl.Expr | str],
+    family: str = "binomial",
+    link: str | None = None,
+    var_power: float = 1.5,
+    link_power: float = 0.0,
+    theta: float | None = None,
+    weights: pl.Expr | str | None = None,
+    offset: pl.Expr | str | None = None,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Likelihood-ratio test of a reduced GLM against a full GLM containing it.
+
+    R ``anova(glm(y ~ reduced), glm(y ~ full), test = "LRT")``
+    (anofox-regression ``fit_glm`` + ``lr_test``): the statistic is
+    ``(D_reduced − D_full) / φ`` on ``k_full − k_reduced`` degrees of
+    freedom, with ``φ = 1`` for the binomial, Poisson and negative-binomial
+    families and the full model's Pearson dispersion otherwise. Both models
+    are fitted by IRLS (deviance criterion 1e-14, as ``glm.fit``) on the rows
+    complete in every column.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    reduced : sequence of pl.Expr or str, or sequence of int
+        Columns of the reduced model (may be empty: the intercept-only
+        model). A sequence of ``int`` selects positions in ``full``.
+    full : sequence of pl.Expr or str
+        Columns of the full model (must contain the reduced model).
+    family : {"binomial", "poisson", "gamma", "tweedie", "negative_binomial", "gaussian"}
+        Error family.
+    link : str, optional
+        Binomial ``"logit"`` (default) / ``"probit"`` / ``"cloglog"`` or
+        Poisson ``"log"`` (default) / ``"identity"`` / ``"sqrt"``.
+    var_power : float, default 1.5
+        Tweedie variance power (``family="tweedie"``).
+    link_power : float, default 0.0
+        Gamma / Tweedie link power (0 = log, -1 = inverse, 1 = identity).
+    theta : float, optional
+        Negative-binomial ``theta`` (required for that family; held fixed).
+    weights : pl.Expr or str, optional
+        Prior weights (R ``glm(weights = )``).
+    offset : pl.Expr or str, optional
+        Offset on the linear predictor (R ``offset()``).
+    add_intercept : bool, default True
+        Fit both models with an intercept.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{statistic, df, p_value, deviance_reduced, deviance_full,
+        dispersion, n_observations}`` (NaN / null fields when a fit fails).
+
+    Examples
+    --------
+    >>> df.select(
+    ...     ps.lr_test("y", reduced=["x1"], full=["x1", "x2", "x3"], family="binomial")
+    ... ).unnest("lr_test")
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    reduced, full = _nested_columns("lr_test", reduced, full, "full")
+    if reduced and all(isinstance(r, int) and not isinstance(r, bool) for r in reduced):
+        reduced = [full[int(r)] for r in reduced]
+    kwargs, lead = _glm_family_kwargs(
+        "lr_test", family, link, var_power, link_power, theta, add_intercept, weights, offset
+    )
+    kwargs["n_reduced"] = len(reduced)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_glm_lr_test",
+        args=[y.cast(pl.Float64), *lead, *_as_float_exprs(reduced), *_as_float_exprs(full)],
+        kwargs=kwargs,
+        returns_scalar=True,
+    )
+
+
+def glm_score_test(
+    y: pl.Expr | str,
+    reduced: Sequence[pl.Expr | str],
+    added: Sequence[pl.Expr | str],
+    family: str = "binomial",
+    link: str | None = None,
+    var_power: float = 1.5,
+    link_power: float = 0.0,
+    theta: float | None = None,
+    weights: pl.Expr | str | None = None,
+    offset: pl.Expr | str | None = None,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Rao score test for adding predictors to a GLM (no fit of the larger model).
+
+    Evaluated at the reduced fit only (anofox-regression ``glm_score_test``):
+    ``statistic`` / ``p_value`` are R ``anova(glm(y ~ reduced),
+    glm(y ~ reduced + added), test = "Rao")`` (χ² on ``len(added)`` d.f.,
+    scaled by the larger model's dispersion); ``z`` holds the per-column
+    score statistics of ``statmod::glm.scoretest`` (scaled by the reduced
+    model's dispersion). Both use ``φ = 1`` for binomial / Poisson /
+    negative binomial. Rows with a null or non-finite value are dropped.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    reduced : sequence of pl.Expr or str
+        Columns of the fitted (reduced) model; may be empty.
+    added : sequence of pl.Expr or str
+        Candidate columns to add.
+    family, link, var_power, link_power, theta, weights, offset, add_intercept
+        As :func:`lr_test`.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{statistic, df, p_value, z, n_observations}`` (``z`` a list,
+        one entry per added column).
+
+    Examples
+    --------
+    >>> df.select(
+    ...     ps.glm_score_test("y", reduced=["x1"], added=["x2", "x3"], family="poisson")
+    ... ).unnest("glm_score_test")
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    reduced, added = _nested_columns("glm_score_test", reduced, added, "added")
+    kwargs, lead = _glm_family_kwargs(
+        "glm_score_test", family, link, var_power, link_power, theta, add_intercept, weights,
+        offset,
+    )
+    kwargs["n_reduced"] = len(reduced)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_glm_score_test",
+        args=[y.cast(pl.Float64), *lead, *_as_float_exprs(reduced), *_as_float_exprs(added)],
+        kwargs=kwargs,
+        returns_scalar=True,
+    )
+
+
+def profile_confint(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    family: str = "binomial",
+    level: float = 0.95,
+    link: str | None = None,
+    var_power: float = 1.5,
+    link_power: float = 0.0,
+    theta: float | None = None,
+    weights: pl.Expr | str | None = None,
+    offset: pl.Expr | str | None = None,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+) -> pl.Expr:
+    """Profile-likelihood confidence intervals of a GLM's coefficients.
+
+    R ``confint(glm(...), level = level)`` (R >= 4.4; ``MASS::confint.glm``
+    before; anofox-regression ``profile_confint``): each coefficient is
+    profiled on R's grid, the signed root deviance is interpolated with R's
+    FMM spline and inverted. A bound the grid does not reach is NaN (R's
+    ``NA``). The dispersion is fixed at 1 for binomial / Poisson / negative
+    binomial and estimated (profiled on the ``t`` scale) otherwise. Rows with
+    a null or non-finite value are dropped.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Response variable.
+    *x : pl.Expr or str
+        Predictors.
+    family : str, default "binomial"
+        Error family, as :func:`lr_test`.
+    level : float, default 0.95
+        Confidence level in (0, 1).
+    link, var_power, link_power, theta, weights, offset, add_intercept
+        As :func:`lr_test`.
+
+    Returns
+    -------
+    pl.Expr
+        Struct ``{estimate, lower, upper, n_observations}`` (lists, intercept
+        first when fitted).
+
+    Examples
+    --------
+    >>> ci = df.select(ps.profile_confint("y", "x1", "x2", family="binomial").alias("ci"))
+    >>> ci["ci"][0]["lower"], ci["ci"][0]["upper"]
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    if not x:
+        raise ValueError("profile_confint: needs at least one predictor column")
+    if not 0.0 < float(level) < 1.0:
+        raise ValueError(f"profile_confint: level must be in (0, 1), got {level}")
+    kwargs, lead = _glm_family_kwargs(
+        "profile_confint", family, link, var_power, link_power, theta, add_intercept, weights,
+        offset,
+    )
+    kwargs["level"] = float(level)
+    y = pl.col(y) if isinstance(y, str) else y
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_glm_profile_confint",
+        args=[y.cast(pl.Float64), *lead, *_as_float_exprs(x)],
+        kwargs=kwargs,
+        returns_scalar=True,
+    )

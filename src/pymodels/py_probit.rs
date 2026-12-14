@@ -459,6 +459,240 @@ impl PyProbit {
         crate::pymodels::augment::augment_dict(py, fitted, x, y, None, residual_type.as_deref())
     }
 
+    /// Cluster-robust (sandwich) covariance matrix, as R
+    /// ``sandwich::vcovCL(glm(...), cluster = ..., type = ..., cadjust = ...)``
+    /// (anofox-regression ``glm_cluster_vcov`` at the fitted means; the
+    /// dispersion cancels).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The feature matrix the model was fitted to (no intercept column).
+    /// y : array-like of shape (n_samples,)
+    ///     The response the model was fitted to.
+    /// clusters : array-like of int
+    ///     Cluster labels: 1-D for one clustering dimension, or 2-D
+    ///     ``(n_samples, d)`` for multi-way clustering (Cameron–Gelbach–Miller
+    ///     inclusion–exclusion). Any integer labels; they are re-coded. Rows
+    ///     the fit dropped (``na_action``) are dropped here too.
+    /// cluster_type : str, default "hc0"
+    ///     Meat variant (``vcovCL`` ``type``): ``"hc0"`` (``vcovCL``'s default
+    ///     for GLMs) or ``"hc1"`` (``(n − 1)/(n − k)``). HC2 / HC3 are linear
+    ///     models only.
+    /// cadjust : bool, default True
+    ///     Multiply each dimension's meat by ``G/(G − 1)``.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     ``(p+1, p+1)`` covariance (intercept first when fitted).
+    ///
+    /// Examples
+    /// --------
+    /// >>> V = model.cluster_vcov(X, y, firm_id)
+    /// >>> V2 = model.cluster_vcov(X, y, np.c_[firm_id, year_id])   # two-way
+    #[pyo3(signature = (x, y, clusters, cluster_type="hc0", cadjust=true))]
+    fn cluster_vcov<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        clusters: &Bound<'py, PyAny>,
+        cluster_type: &str,
+        cadjust: bool,
+    ) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        crate::pymodels::glm_common::cluster_vcov_numpy(
+            py,
+            fitted,
+            self.with_intercept,
+            x,
+            y,
+            clusters,
+            cluster_type,
+            cadjust,
+        )
+    }
+
+    /// Likelihood-ratio test of a nested ``reduced`` fit against this one,
+    /// as R ``anova(reduced, full, test = "LRT")`` (anofox-regression
+    /// ``lr_test``): ``D_reduced − D_full`` (dispersion fixed at 1).
+    ///
+    /// Parameters
+    /// ----------
+    /// reduced : Probit
+    ///     A fitted ``Probit`` on the same rows whose predictors are a subset
+    ///     of this model's.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic``, ``df`` (difference in parameter counts) and
+    ///     ``p_value`` (χ²).
+    fn lr_test<'py>(
+        &self,
+        py: Python<'py>,
+        reduced: PyRef<'py, Self>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let full = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        let red = reduced
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        use crate::pymodels::glm_common::ClassicGlm;
+        crate::pymodels::glm_common::lr_test_dict(py, full.glm_likelihood(), red.glm_likelihood())
+    }
+
+    /// Model likelihood-ratio χ² against the intercept-only (null) model
+    /// on ``k − 1`` d.f. (the "Model L.R." of ``rms``; anofox-regression
+    /// ``model_lr_test``).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic``, ``df`` and ``p_value``.
+    fn model_lr_test<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        use crate::pymodels::glm_common::ClassicGlm;
+        crate::pymodels::glm_common::model_lr_dict(py, fitted.glm_likelihood())
+    }
+
+    /// Profile-likelihood confidence intervals of the coefficients, as R
+    /// ``confint(glm(...), level = level)`` (R >= 4.4; ``MASS::confint.glm``
+    /// before; anofox-regression ``profile_confint``). The model is refitted
+    /// by IRLS on ``x`` / ``y`` (same family and link, the fit's prior
+    /// weights, the given offset; no ``lambda_`` penalty) (dispersion fixed at 1). A bound
+    /// the profiling grid does not reach is NaN (R's ``NA``).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The training feature matrix (finite).
+    /// y : array-like of shape (n_samples,)
+    ///     The training response (finite).
+    /// level : float, default 0.95
+    ///     Confidence level.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     The offset the model was fitted with.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     ``(p+1, 2)`` lower / upper bounds, intercept first when fitted.
+    #[pyo3(signature = (x, y, level=0.95, offset=None))]
+    fn profile_confint<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        level: f64,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
+    ) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        crate::pymodels::glm_common::profile_confint_numpy(
+            py,
+            fitted,
+            self.with_intercept,
+            x,
+            y,
+            offset,
+            level,
+        )
+    }
+
+    /// Rao score test for adding the columns ``x_add`` to this model,
+    /// evaluated at this (reduced) model only (anofox-regression
+    /// ``glm_score_test``). ``statistic`` / ``p_value`` are R
+    /// ``anova(fit, fit_with_x_add, test = "Rao")`` (χ² scaled by the larger
+    /// model's dispersion); ``z`` holds the per-column statistics of
+    /// ``statmod::glm.scoretest`` (this model's dispersion).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The training feature matrix (finite).
+    /// y : array-like of shape (n_samples,)
+    ///     The training response (finite).
+    /// x_add : array-like of shape (n_samples, q)
+    ///     Candidate columns to add.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     The offset the model was fitted with.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic``, ``df`` (= q), ``p_value`` and ``z`` (list).
+    #[pyo3(signature = (x, y, x_add, offset=None))]
+    fn score_test<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        x_add: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        crate::pymodels::glm_common::score_test_dict(
+            py,
+            fitted,
+            self.with_intercept,
+            x,
+            y,
+            x_add,
+            offset,
+        )
+    }
+
+    /// Wald χ² test of the linear hypothesis ``H0: C β = r`` on the
+    /// coefficients (intercept first when fitted), as
+    /// ``car::linearHypothesis(fit, C, r)`` (anofox-regression
+    /// ``wald_test``).
+    ///
+    /// Parameters
+    /// ----------
+    /// contrast : numpy.ndarray of shape (q, p+1)
+    ///     Contrast matrix ``C`` (2-D; one row per hypothesis).
+    /// rhs : numpy.ndarray of shape (q,), optional
+    ///     Right-hand side ``r`` (default 0).
+    /// vcov : numpy.ndarray of shape (p+1, p+1), optional
+    ///     Covariance to use instead of :meth:`vcov`, e.g.
+    ///     :meth:`cluster_vcov` for a cluster-robust Wald test.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic`` (Wald χ²), ``df`` (= q), ``p_value``, and
+    ///     ``f_statistic`` / ``df_residual`` (``None``: χ² test).
+    #[pyo3(signature = (contrast, rhs=None, vcov=None))]
+    fn wald_test<'py>(
+        &self,
+        py: Python<'py>,
+        contrast: PyReadonlyArray2<'py, f64>,
+        rhs: Option<PyReadonlyArray1<'py, f64>>,
+        vcov: Option<PyReadonlyArray2<'py, f64>>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        crate::pymodels::glm_common::glm_wald_dict(py, fitted, contrast, rhs, vcov)
+    }
+
     /// Informative repr: class name plus key state; never panics if unfitted.
     /// Predictions with standard errors and intervals (R ``predict.glm(se.fit = TRUE, type = ...)``;
     /// intervals are ``linkinv(eta ∓ z·se_link)``).

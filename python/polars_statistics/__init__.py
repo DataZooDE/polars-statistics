@@ -163,6 +163,7 @@ from polars_statistics.exprs import (
     gamma_standardized_pearson_residuals,
     gamma_summary,
     generalized_vif,
+    glm_score_test,
     high_leverage_points,
     high_vif_predictors,
     huber,
@@ -196,6 +197,7 @@ from polars_statistics.exprs import (
     logistic_regression,
     logistic_summary,
     logistic_working_residuals,
+    lr_test,
     # Non-parametric tests
     mann_whitney_u,
     matched_pairs_rank_biserial,
@@ -257,6 +259,7 @@ from polars_statistics.exprs import (
     probit_formula,
     probit_predict,
     probit_summary,
+    profile_confint,
     prop_test_one,
     prop_test_two,
     ptukey,
@@ -320,6 +323,7 @@ from polars_statistics.exprs import (
 )
 
 # Result-ergonomics helpers for the expression (Struct-column) surface
+from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
 __version__ = "0.10.0"
@@ -502,6 +506,10 @@ __all__ = [
     "breusch_pagan",
     "detect_separation",
     "nested_f_test",
+    "wald_test",
+    "glm_score_test",
+    "lr_test",
+    "profile_confint",
     "white_test",
     "check_count_sparsity",
     "vif",

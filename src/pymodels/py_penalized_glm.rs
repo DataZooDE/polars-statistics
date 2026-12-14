@@ -840,6 +840,69 @@ impl PyPenalizedGLM {
         Ok(fitted.result().valid_rows.clone())
     }
 
+    /// Cluster-robust (sandwich) covariance of the fitted parameters, as R
+    /// ``sandwich::vcovCL(glm(...), cluster = ..., type = ...)`` for an
+    /// unpenalized fit (anofox-regression ``GlmResult::cluster_vcov``). With
+    /// Gaussian priors or a ridge ``lambda_`` it is the sandwich of the
+    /// penalized estimating equation (bread = inverse penalized information),
+    /// whatever ``vcov_type`` the fit reports. The dispersion cancels; a
+    /// negative-binomial ``theta`` is held at its value. A coefficient at the
+    /// kink of an L1 (Laplace) prior has no sandwich and raises.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The feature matrix the model was fitted to (without the offset).
+    /// y : array-like of shape (n_samples,)
+    ///     The response the model was fitted to.
+    /// clusters : array-like of int
+    ///     Cluster labels: 1-D, or 2-D ``(n_samples, d)`` for multi-way
+    ///     clustering. Any integer labels; rows the fit dropped are dropped.
+    /// cluster_type : str, default "hc0"
+    ///     ``"hc0"`` (``vcovCL``'s GLM default) or ``"hc1"``.
+    /// cadjust : bool, default True
+    ///     Multiply each dimension's meat by ``G/(G − 1)``.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     Covariance in the order of :meth:`vcov` (intercept first, then the
+    ///     retained features).
+    #[pyo3(signature = (x, y, clusters, cluster_type="hc0", cadjust=true))]
+    fn cluster_vcov<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        clusters: &Bound<'py, PyAny>,
+        cluster_type: &str,
+        cadjust: bool,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
+        let x_mat = x.to_faer();
+        let n = x_mat.nrows();
+        let yv: Vec<f64> = y.as_array().iter().copied().collect();
+        let codes = crate::pymodels::surface::cluster_codes(clusters)?;
+        crate::pymodels::surface::check_cluster_rows(&codes, n)?;
+        let options = crate::pymodels::surface::cluster_options(cluster_type, cadjust)?;
+        let result = fitted.result();
+        let mut cols: Vec<Vec<f64>> = (0..x_mat.ncols())
+            .map(|j| (0..n).map(|i| x_mat[(i, j)]).collect())
+            .collect();
+        if result.offset_column.is_some() {
+            // The offset column only marks the layout; its values are unused.
+            cols.push(vec![0.0; n]);
+        }
+        let refs: Vec<&[usize]> = codes.iter().map(Vec::as_slice).collect();
+        let v = result
+            .cluster_vcov(&yv, &cols, &refs, &options)
+            .map_err(|e| PyValueError::new_err(format!("cluster_vcov: {e}")))?;
+        Ok((&v).into_numpy(py))
+    }
+
     /// Informative repr: class name plus key state; never panics if unfitted.
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).

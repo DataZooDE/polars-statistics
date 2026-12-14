@@ -668,6 +668,111 @@ impl PyAFT {
             .map(|m| m.into_numpy(py)))
     }
 
+    /// Cluster-robust covariance of all parameters (intercept, coefficients,
+    /// then ``log(scale)`` when estimated — the layout of :meth:`vcov`):
+    /// ``A (Σ_g s_g s_gᵀ) A`` with ``A`` the inverse (penalized) observed
+    /// information and ``s_g`` the summed likelihood scores of cluster ``g``
+    /// (anofox-regression ``FittedAft::cluster_vcov``). The defaults
+    /// (``"hc0"`` without ``cadjust``) reproduce R
+    /// ``survreg(..., cluster = id)`` / ``rms::robcov(psm(...), cluster)``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The feature matrix the model was fitted to.
+    /// time : array-like of shape (n_samples,)
+    ///     The survival times of the fit.
+    /// event : array-like of shape (n_samples,)
+    ///     The 0/1 event indicators of the fit.
+    /// clusters : array-like of int
+    ///     Cluster labels: 1-D, or 2-D ``(n_samples, d)`` for multi-way
+    ///     clustering.
+    /// cluster_type : str, default "hc0"
+    ///     ``"hc0"`` or ``"hc1"``.
+    /// cadjust : bool, default False
+    ///     Multiply each dimension's meat by ``G/(G − 1)``.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     Square covariance in the order of :meth:`vcov`.
+    #[pyo3(signature = (x, time, event, clusters, cluster_type="hc0", cadjust=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn cluster_vcov<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+        event: Vec<f64>,
+        clusters: &Bound<'py, PyAny>,
+        cluster_type: &str,
+        cadjust: bool,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let x_mat = x.to_faer();
+        let time_col = time.to_faer();
+        let n = x_mat.nrows();
+        if time_col.nrows() != n || event.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "cluster_vcov: x has {n} rows, time {} and event {} entries",
+                time_col.nrows(),
+                event.len()
+            )));
+        }
+        let event_bool = parse_event(&event)?;
+        let codes = crate::pymodels::surface::cluster_codes(clusters)?;
+        crate::pymodels::surface::check_cluster_rows(&codes, n)?;
+        let options = crate::pymodels::surface::cluster_options(cluster_type, cadjust)?;
+        let refs: Vec<&[usize]> = codes.iter().map(Vec::as_slice).collect();
+        let v = fitted
+            .cluster_vcov(&x_mat, &time_col, &event_bool, &refs, &options)
+            .map_err(|e| PyValueError::new_err(format!("cluster_vcov: {e}")))?;
+        Ok((&v).into_numpy(py))
+    }
+
+    /// Likelihood-ratio test of a nested ``reduced`` AFT fit (same
+    /// distribution and rows) against this one, as R
+    /// ``anova(reduced, full)`` for ``survreg`` fits: ``−2 log L_reduced +
+    /// 2 log L_full`` on the difference in coefficient counts.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic``, ``df`` and ``p_value``.
+    fn lr_test<'py>(
+        &self,
+        py: Python<'py>,
+        reduced: PyRef<'py, Self>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let full = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let red = reduced
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::glm_common::lr_test_dict(py, full, red)
+    }
+
+    /// Model likelihood-ratio χ² against the intercept-only model (the
+    /// ``Chisq`` of ``print(survreg)``).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``statistic``, ``df`` and ``p_value``.
+    fn model_lr_test<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::glm_common::model_lr_dict(py, fitted)
+    }
+
     /// Informative repr: class name plus key state; never panics if unfitted.
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
