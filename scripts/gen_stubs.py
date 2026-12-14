@@ -18,6 +18,8 @@ RUST_TO_PY = {
     "usize": "int",
     "i64": "int",
     "u32": "int",
+    "u64": "int",
+    "Option<u64>": "int | None",
     "bool": "bool",
     "()": "None",
     "String": "str",

@@ -62,7 +62,12 @@ pub struct PyLmDynamic {
 #[pymethods]
 impl PyLmDynamic {
     #[new]
-    #[pyo3(signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(4096), add_intercept=None, with_intercept=None, confidence_level=0.95))]
+    // `Some(..)` defaults render as `...` in the auto-generated text
+    // signature, so spell the real defaults out explicitly (None stays valid).
+    #[pyo3(
+        signature = (ic="aicc", distribution="normal", lowess_span=Some(0.3), max_models=Some(4096), add_intercept=None, with_intercept=None, confidence_level=0.95),
+        text_signature = "(ic=\"aicc\", distribution=\"normal\", lowess_span=0.3, max_models=4096, add_intercept=None, with_intercept=None, confidence_level=0.95)"
+    )]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,

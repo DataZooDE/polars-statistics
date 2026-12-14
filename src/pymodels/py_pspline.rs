@@ -7,6 +7,27 @@ use anofox_regression::solvers::{FittedPSpline, FittedRegressor, PSplineRegresso
 
 use crate::utils::{IntoNumpy, ToFaer};
 
+/// Accept the predictor of this univariate smoother either as a 1-D array of
+/// shape ``(n_samples,)`` or as a single-column 2-D array ``(n_samples, 1)``.
+///
+/// A 1-D float64 array is reshaped to one column (a zero-copy numpy view).
+/// Anything that is neither a 1-D nor a 2-D float64 array raises a
+/// ``TypeError`` naming the accepted shapes (previously numpy's opaque
+/// "'ndarray' object is not an instance of 'ndarray'").
+fn pspline_x<'py>(x: &Bound<'py, PyAny>) -> PyResult<PyReadonlyArray2<'py, f64>> {
+    if let Ok(x2) = x.extract::<PyReadonlyArray2<'py, f64>>() {
+        return Ok(x2);
+    }
+    if x.extract::<PyReadonlyArray1<'py, f64>>().is_ok() {
+        let reshaped = x.call_method1("reshape", ((-1i64, 1i64),))?;
+        return Ok(reshaped.extract::<PyReadonlyArray2<'py, f64>>()?);
+    }
+    Err(PyErr::new::<pyo3::exceptions::PyTypeError, _>(
+        "PSpline expects x as a float64 numpy array of shape (n_samples,) or \
+         (n_samples, 1).",
+    ))
+}
+
 /// Penalized B-spline (P-spline) smoother regression.
 ///
 /// Fits a smooth function of a single continuous predictor using a penalized
@@ -69,9 +90,9 @@ impl PyPSpline {
     ///
     /// Parameters
     /// ----------
-    /// x : numpy.ndarray of shape (n_samples, 1)
-    ///     Single-column predictor matrix. Must be float64.
-    ///     Multi-column input raises ``ValueError``.
+    /// x : numpy.ndarray of shape (n_samples,) or (n_samples, 1)
+    ///     The single predictor, as a 1-D array or a single-column matrix.
+    ///     Must be float64. Multi-column input raises ``ValueError``.
     /// y : numpy.ndarray of shape (n_samples,)
     ///     Response vector.
     ///
@@ -86,9 +107,10 @@ impl PyPSpline {
     ///     If ``x`` has more than one column.
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
-        x: PyReadonlyArray2<'py, f64>,
+        x: &Bound<'py, PyAny>,
         y: PyReadonlyArray1<'py, f64>,
     ) -> PyResult<PyRefMut<'py, Self>> {
+        let x = pspline_x(x)?;
         crate::pymodels::errors::validate_xy("PSpline", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
@@ -120,8 +142,9 @@ impl PyPSpline {
     ///
     /// Parameters
     /// ----------
-    /// x : numpy.ndarray of shape (n_samples, 1)
-    ///     Single-column predictor matrix. Must be float64.
+    /// x : numpy.ndarray of shape (n_samples,) or (n_samples, 1)
+    ///     The single predictor, as a 1-D array or a single-column matrix.
+    ///     Must be float64.
     ///
     /// Returns
     /// -------
@@ -130,12 +153,13 @@ impl PyPSpline {
     fn predict<'py>(
         &self,
         py: Python<'py>,
-        x: PyReadonlyArray2<'py, f64>,
+        x: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        let x = pspline_x(x)?;
         let x_mat = x.to_faer();
         Ok(fitted.predict(&x_mat).into_numpy(py))
     }
@@ -144,15 +168,12 @@ impl PyPSpline {
     ///
     /// Defined as ``1 - SS_res / SS_tot``; ``1.0`` is a perfect fit. Consistent
     /// with :meth:`sklearn.base.RegressorMixin.score`.
-    fn score<'py>(
-        &self,
-        x: PyReadonlyArray2<'py, f64>,
-        y: PyReadonlyArray1<'py, f64>,
-    ) -> PyResult<f64> {
+    fn score<'py>(&self, x: &Bound<'py, PyAny>, y: PyReadonlyArray1<'py, f64>) -> PyResult<f64> {
         let fitted = self
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
+        let x = pspline_x(x)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
         Ok(fitted.score(&x_mat, &y_col))
