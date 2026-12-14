@@ -6,6 +6,7 @@ use pyo3::prelude::*;
 
 use anofox_regression::solvers::{BinomialRegressor, FittedBinomial, FittedRegressor, Regressor};
 
+use crate::pymodels::glm_common::{predict_eta, predict_mu};
 use crate::utils::{IntoNumpy, ToFaer};
 
 /// Logistic regression model (Binomial GLM with logit link).
@@ -24,6 +25,11 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of IRLS iterations.
 /// tol : float, default 1e-8
 ///     Tolerance for convergence.
+/// lambda_ : float, default 0.0
+///     L2 (ridge) penalty on the slopes.
+/// error_on_non_convergence : bool, default True
+///     ``True`` raises when IRLS does not converge within ``max_iter``;
+///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
 #[pyclass(name = "Logistic")]
 pub struct PyLogistic {
     with_intercept: bool,
@@ -32,13 +38,14 @@ pub struct PyLogistic {
     max_iter: usize,
     tol: f64,
     lambda_: f64,
+    error_on_non_convergence: bool,
     fitted: Option<FittedBinomial>,
 }
 
 #[pymethods]
 impl PyLogistic {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, error_on_non_convergence=true))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -49,6 +56,7 @@ impl PyLogistic {
         max_iter: usize,
         tol: f64,
         lambda_: f64,
+        error_on_non_convergence: bool,
     ) -> PyResult<Self> {
         if !(confidence_level > 0.0 && confidence_level < 1.0) {
             return Err(PyValueError::new_err(format!(
@@ -64,6 +72,7 @@ impl PyLogistic {
             max_iter,
             tol,
             lambda_,
+            error_on_non_convergence,
             fitted: None,
         })
     }
@@ -75,24 +84,43 @@ impl PyLogistic {
     /// X : array-like of shape (n_samples, n_features)
     ///     Training data.
     /// y : array-like of shape (n_samples,)
-    ///     Binary target values (0 or 1).
+    ///     Binary target values (0 or 1), or proportions with ``weights`` the
+    ///     numbers of trials (R ``glm(cbind(s, f) ~ x)``).
+    /// weights : numpy.ndarray of shape (n_samples,), optional
+    ///     Prior (case) weights, as R ``glm(weights = )``. Non-negative.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset on the linear predictor, ``η = Xβ + offset`` (R
+    ///     ``offset()``).
+    #[pyo3(signature = (x, y, weights=None, offset=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Logistic", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
+        let n = y_col.nrows();
+        let w_col = crate::pymodels::surface::prior_weights("Logistic", weights, n)?;
+        let o_col = crate::pymodels::glm_common::offset_col("Logistic.fit", offset, n)?;
 
-        let model = BinomialRegressor::logistic()
+        let mut builder = BinomialRegressor::logistic()
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
             .max_iterations(slf.max_iter)
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
-            .build();
+            .error_on_non_convergence(slf.error_on_non_convergence);
+        if let Some(w) = w_col {
+            builder = builder.weights(w);
+        }
+        if let Some(o) = o_col {
+            builder = builder.offset(o);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -109,14 +137,19 @@ impl PyLogistic {
     /// X : array-like of shape (n_samples, n_features)
     ///     Samples to predict.
     ///
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows (``η = Xβ + offset``); omitted means 0.
+    ///
     /// Returns
     /// -------
     /// array of shape (n_samples,)
     ///     Predicted probabilities for class 1.
+    #[pyo3(signature = (x, offset=None))]
     fn predict_proba<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -124,7 +157,7 @@ impl PyLogistic {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
 
         let x_mat = x.to_faer();
-        let probabilities = fitted.predict_probability(&x_mat);
+        let probabilities = predict_mu(fitted, &x_mat, offset)?;
 
         Ok(probabilities.into_numpy(py))
     }
@@ -137,17 +170,20 @@ impl PyLogistic {
     ///     Samples to predict.
     /// threshold : float, default 0.5
     ///     Classification threshold.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows; omitted means 0.
     ///
     /// Returns
     /// -------
     /// array of shape (n_samples,)
     ///     Predicted class labels (0 or 1).
-    #[pyo3(signature = (x, threshold=0.5))]
+    #[pyo3(signature = (x, threshold=0.5, offset=None))]
     fn predict<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
         threshold: f64,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -155,7 +191,7 @@ impl PyLogistic {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
 
         let x_mat = x.to_faer();
-        let probabilities = fitted.predict_probability(&x_mat);
+        let probabilities = predict_mu(fitted, &x_mat, offset)?;
 
         // Convert probabilities to class labels
         let n = probabilities.nrows();
@@ -215,11 +251,13 @@ impl PyLogistic {
         Ok(correct as f64 / n as f64)
     }
 
-    /// Get linear predictor values.
+    /// Get linear predictor values (log-odds), ``Xβ + offset``.
+    #[pyo3(signature = (x, offset=None))]
     fn predict_linear<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -227,7 +265,7 @@ impl PyLogistic {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
 
         let x_mat = x.to_faer();
-        let linear = fitted.predict_linear(&x_mat);
+        let linear = predict_eta(fitted, &x_mat, offset)?;
 
         Ok(linear.into_numpy(py))
     }
@@ -501,6 +539,71 @@ impl PyLogistic {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
         crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
+    /// Coefficient covariance matrix ``φ̂ (XᵀWX)⁻¹`` (R ``vcov(glm)``),
+    /// intercept first when fitted; zero rows/columns for aliased columns.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray or None
+    ///     ``(p+1, p+1)`` with an intercept, ``(p, p)`` without; ``None``
+    ///     unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_vcov(fitted),
+        ))
+    }
+
+    /// Error family of the fit: ``name``, ``link`` and family parameters.
+    #[getter]
+    fn family<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
+        crate::pymodels::glm_common::family_dict(py, "binomial", fitted.family().link.as_str(), &[])
+    }
+
+    /// Working residuals ``(y − μ) g'(μ)`` (R ``residuals(glm, type = "working")``).
+    #[getter]
+    fn working_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+    }
+
+    /// Prior weights the model was fitted with (``None``: all 1).
+    #[getter]
+    fn prior_weights<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
+        Ok(crate::pymodels::glm_common::weights_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_prior_weights(fitted),
+        ))
+    }
+
+    /// Whether IRLS converged (``False`` only with
+    /// ``error_on_non_convergence=False``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Logistic"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_converged(
+            fitted,
+        ))
     }
 
     /// Model type, error family (R naming; None for estimators without a

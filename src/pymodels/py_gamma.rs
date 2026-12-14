@@ -7,6 +7,7 @@ use pyo3::prelude::*;
 use anofox_regression::solvers::IterativeFit;
 use anofox_regression::solvers::{FittedGamma, FittedRegressor, GammaRegressor, Regressor};
 
+use crate::pymodels::glm_common::{predict_eta, predict_mu};
 use crate::utils::{IntoNumpy, ToFaer};
 
 /// Gamma GLM regression model.
@@ -29,6 +30,12 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to compute statistical inference.
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals.
+/// link_power : float, optional
+///     Power link ``η = μ^q`` (``q = 0`` is log, the default; ``-1`` is the
+///     canonical inverse link, ``1`` identity), as R ``Gamma(link = )``.
+/// error_on_non_convergence : bool, default True
+///     ``True`` raises when IRLS does not converge within ``max_iter``;
+///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
 ///
 /// Examples
 /// --------
@@ -50,13 +57,15 @@ pub struct PyGamma {
     lambda_: f64,
     compute_inference: bool,
     confidence_level: f64,
+    link_power: Option<f64>,
+    error_on_non_convergence: bool,
     fitted: Option<FittedGamma>,
 }
 
 #[pymethods]
 impl PyGamma {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=25, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=25, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95, link_power=None, error_on_non_convergence=true))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -67,7 +76,16 @@ impl PyGamma {
         lambda_: f64,
         compute_inference: bool,
         confidence_level: f64,
+        link_power: Option<f64>,
+        error_on_non_convergence: bool,
     ) -> PyResult<Self> {
+        if let Some(q) = link_power {
+            if !q.is_finite() {
+                return Err(PyValueError::new_err(format!(
+                    "link_power must be finite, got {q}"
+                )));
+            }
+        }
         if !(confidence_level > 0.0 && confidence_level < 1.0) {
             return Err(PyValueError::new_err(format!(
                 "confidence_level must be in (0, 1), got {confidence_level}"
@@ -82,6 +100,8 @@ impl PyGamma {
             lambda_,
             compute_inference,
             confidence_level,
+            link_power,
+            error_on_non_convergence,
             fitted: None,
         })
     }
@@ -97,22 +117,26 @@ impl PyGamma {
     /// weights : numpy.ndarray of shape (n_samples,), optional
     ///     Prior (frequency / precision) weights, as R ``glm(weights = )``.
     ///     Non-negative; rows with weight 0 do not contribute.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset on the linear predictor, ``η = Xβ + offset``.
     ///
     /// Returns
     /// -------
     /// self
     ///     The fitted model (enables method chaining).
-    #[pyo3(signature = (x, y, weights=None))]
+    #[pyo3(signature = (x, y, weights=None, offset=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
         weights: Option<PyReadonlyArray1<'py, f64>>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Gamma", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
         let w_col = crate::pymodels::surface::prior_weights("Gamma", weights, y_col.nrows())?;
+        let o_col = crate::pymodels::glm_common::offset_col("Gamma.fit", offset, y_col.nrows())?;
 
         let mut builder = GammaRegressor::builder()
             .with_intercept(slf.with_intercept)
@@ -120,9 +144,16 @@ impl PyGamma {
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
             .compute_inference(slf.compute_inference)
-            .confidence_level(slf.confidence_level);
+            .confidence_level(slf.confidence_level)
+            .error_on_non_convergence(slf.error_on_non_convergence);
         if let Some(w) = w_col {
             builder = builder.weights(w);
+        }
+        if let Some(o) = o_col {
+            builder = builder.offset(o);
+        }
+        if let Some(q) = slf.link_power {
+            builder = builder.link_power(q);
         }
         let model = builder.build();
 
@@ -140,15 +171,19 @@ impl PyGamma {
     /// ----------
     /// x : numpy.ndarray of shape (n_samples, n_features)
     ///     Feature matrix. Must be float64.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows (``η = Xβ + offset``); omitted means 0.
     ///
     /// Returns
     /// -------
     /// numpy.ndarray of shape (n_samples,)
     ///     Predicted values on the response scale.
+    #[pyo3(signature = (x, offset=None))]
     fn predict<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -156,7 +191,7 @@ impl PyGamma {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
 
         let x_mat = x.to_faer();
-        let predictions = fitted.predict(&x_mat);
+        let predictions = predict_mu(fitted, &x_mat, offset)?;
 
         Ok(predictions.into_numpy(py))
     }
@@ -174,10 +209,12 @@ impl PyGamma {
     /// -------
     /// numpy.ndarray of shape (n_samples,)
     ///     Linear predictor values on the link scale.
+    #[pyo3(signature = (x, offset=None))]
     fn predict_eta<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -185,7 +222,7 @@ impl PyGamma {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
 
         let x_mat = x.to_faer();
-        Ok(fitted.predict_eta(&x_mat).into_numpy(py))
+        Ok(predict_eta(fitted, &x_mat, offset)?.into_numpy(py))
     }
 
     /// Whether the model has been fitted.
@@ -453,6 +490,84 @@ impl PyGamma {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
         crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
+    /// Coefficient covariance matrix ``φ̂ (XᵀWX)⁻¹`` (R ``vcov(glm)``),
+    /// intercept first when fitted; zero rows/columns for aliased columns.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray or None
+    ///     ``(p+1, p+1)`` with an intercept, ``(p, p)`` without; ``None``
+    ///     unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_vcov(fitted),
+        ))
+    }
+
+    /// Error family of the fit: ``name``, ``link`` and family parameters.
+    #[getter]
+    fn family<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        let f = fitted.inner().family();
+        crate::pymodels::glm_common::family_dict(
+            py,
+            "gamma",
+            f.link_name(),
+            &[("link_power", f.link_power)],
+        )
+    }
+
+    /// Working residuals ``(y − μ) g'(μ)`` (R ``residuals(glm, type = "working")``).
+    #[getter]
+    fn working_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+    }
+
+    /// Prior weights the model was fitted with (``None``: all 1).
+    #[getter]
+    fn prior_weights<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        Ok(crate::pymodels::glm_common::weights_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_prior_weights(fitted),
+        ))
+    }
+
+    /// Pearson residuals ``√w (y − μ)/√V(μ)`` (R ``residuals(glm, type = "pearson")``).
+    #[getter]
+    fn pearson_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_pearson(fitted).into_numpy(py))
+    }
+
+    /// Deviance residuals (R ``residuals(glm, type = "deviance")``).
+    #[getter]
+    fn deviance_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_deviance(fitted).into_numpy(py))
     }
 
     /// Model type, error family (R naming; None for estimators without a

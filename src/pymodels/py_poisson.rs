@@ -4,8 +4,10 @@ use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+use anofox_regression::core::PoissonLink;
 use anofox_regression::solvers::{FittedPoisson, FittedRegressor, PoissonRegressor, Regressor};
 
+use crate::pymodels::glm_common::{predict_eta, predict_mu};
 use crate::utils::{IntoNumpy, ToFaer};
 
 /// Poisson regression model (Poisson GLM with log link).
@@ -31,6 +33,11 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     estimates it as Pearson χ²/df and scales the coefficient covariance
 ///     (quasi-Poisson, R ``glm(family = quasipoisson)``; same coefficients,
 ///     t-based inference). The value used is :attr:`dispersion`.
+/// link : {"log", "identity", "sqrt"}, default "log"
+///     Link function (R ``poisson(link = )``).
+/// error_on_non_convergence : bool, default True
+///     ``True`` raises when IRLS does not converge within ``max_iter``;
+///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
 #[pyclass(name = "Poisson")]
 pub struct PyPoisson {
     with_intercept: bool,
@@ -40,13 +47,15 @@ pub struct PyPoisson {
     tol: f64,
     lambda_: f64,
     estimate_dispersion: bool,
+    link: PoissonLink,
+    error_on_non_convergence: bool,
     fitted: Option<FittedPoisson>,
 }
 
 #[pymethods]
 impl PyPoisson {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, estimate_dispersion=false))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, estimate_dispersion=false, link="log", error_on_non_convergence=true))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -58,7 +67,19 @@ impl PyPoisson {
         tol: f64,
         lambda_: f64,
         estimate_dispersion: bool,
+        link: &str,
+        error_on_non_convergence: bool,
     ) -> PyResult<Self> {
+        let link = match link {
+            "log" => PoissonLink::Log,
+            "identity" => PoissonLink::Identity,
+            "sqrt" => PoissonLink::Sqrt,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "link must be 'log', 'identity' or 'sqrt', got {other:?}"
+                )))
+            }
+        };
         if !(confidence_level > 0.0 && confidence_level < 1.0) {
             return Err(PyValueError::new_err(format!(
                 "confidence_level must be in (0, 1), got {confidence_level}"
@@ -74,6 +95,8 @@ impl PyPoisson {
             tol,
             lambda_,
             estimate_dispersion,
+            link,
+            error_on_non_convergence,
             fitted: None,
         })
     }
@@ -89,19 +112,26 @@ impl PyPoisson {
     /// weights : numpy.ndarray of shape (n_samples,), optional
     ///     Prior (frequency / precision) weights, as R ``glm(weights = )``.
     ///     Non-negative; rows with weight 0 do not contribute.
-    #[pyo3(signature = (x, y, weights=None))]
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset on the linear predictor, ``η = Xβ + offset`` (e.g.
+    ///     ``log(exposure)`` for rates; R ``offset()``).
+    #[pyo3(signature = (x, y, weights=None, offset=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
         weights: Option<PyReadonlyArray1<'py, f64>>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Poisson", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
         let w_col = crate::pymodels::surface::prior_weights("Poisson", weights, y_col.nrows())?;
+        let o_col = crate::pymodels::glm_common::offset_col("Poisson.fit", offset, y_col.nrows())?;
 
-        let mut builder = PoissonRegressor::log()
+        let mut builder = PoissonRegressor::builder()
+            .link(slf.link)
+            .error_on_non_convergence(slf.error_on_non_convergence)
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
@@ -111,6 +141,9 @@ impl PyPoisson {
             .estimate_dispersion(slf.estimate_dispersion);
         if let Some(w) = w_col {
             builder = builder.weights(w);
+        }
+        if let Some(o) = o_col {
+            builder = builder.offset(o);
         }
         let model = builder.build();
 
@@ -128,15 +161,19 @@ impl PyPoisson {
     /// ----------
     /// X : array-like of shape (n_samples, n_features)
     ///     Samples to predict.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows (``η = Xβ + offset``); omitted means 0.
     ///
     /// Returns
     /// -------
     /// array of shape (n_samples,)
     ///     Predicted expected counts.
+    #[pyo3(signature = (x, offset=None))]
     fn predict<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -144,16 +181,18 @@ impl PyPoisson {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
 
         let x_mat = x.to_faer();
-        let counts = fitted.predict_count(&x_mat);
+        let counts = predict_mu(fitted, &x_mat, offset)?;
 
         Ok(counts.into_numpy(py))
     }
 
     /// Get linear predictor values.
+    #[pyo3(signature = (x, offset=None))]
     fn predict_linear<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -161,7 +200,7 @@ impl PyPoisson {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
 
         let x_mat = x.to_faer();
-        let linear = fitted.predict_linear(&x_mat);
+        let linear = predict_eta(fitted, &x_mat, offset)?;
 
         Ok(linear.into_numpy(py))
     }
@@ -445,6 +484,71 @@ impl PyPoisson {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
         crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
+    /// Coefficient covariance matrix ``φ̂ (XᵀWX)⁻¹`` (R ``vcov(glm)``),
+    /// intercept first when fitted; zero rows/columns for aliased columns.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray or None
+    ///     ``(p+1, p+1)`` with an intercept, ``(p, p)`` without; ``None``
+    ///     unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_vcov(fitted),
+        ))
+    }
+
+    /// Error family of the fit: ``name``, ``link`` and family parameters.
+    #[getter]
+    fn family<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        crate::pymodels::glm_common::family_dict(py, "poisson", fitted.family().link.as_str(), &[])
+    }
+
+    /// Working residuals ``(y − μ) g'(μ)`` (R ``residuals(glm, type = "working")``).
+    #[getter]
+    fn working_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+    }
+
+    /// Prior weights the model was fitted with (``None``: all 1).
+    #[getter]
+    fn prior_weights<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(crate::pymodels::glm_common::weights_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_prior_weights(fitted),
+        ))
+    }
+
+    /// Whether IRLS converged (``False`` only with
+    /// ``error_on_non_convergence=False``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_converged(
+            fitted,
+        ))
     }
 
     /// Model type, error family (R naming; None for estimators without a

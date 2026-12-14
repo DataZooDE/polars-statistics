@@ -6,6 +6,7 @@ use pyo3::prelude::*;
 
 use anofox_regression::solvers::{FittedRegressor, FittedTweedie, Regressor, TweedieRegressor};
 
+use crate::pymodels::glm_common::{predict_eta, predict_mu};
 use crate::utils::{IntoNumpy, ToFaer};
 
 /// Tweedie regression model.
@@ -41,6 +42,9 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to compute statistical inference.
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals.
+/// error_on_non_convergence : bool, default True
+///     ``True`` raises when IRLS does not converge within ``max_iter``;
+///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
 #[pyclass(name = "Tweedie")]
 pub struct PyTweedie {
     var_power: f64,
@@ -51,6 +55,7 @@ pub struct PyTweedie {
     lambda_: f64,
     compute_inference: bool,
     confidence_level: f64,
+    error_on_non_convergence: bool,
     fitted: Option<FittedTweedie>,
 }
 
@@ -66,7 +71,7 @@ fn check_confidence_level(confidence_level: f64) -> PyResult<()> {
 #[pymethods]
 impl PyTweedie {
     #[new]
-    #[pyo3(signature = (var_power=1.5, link_power=None, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (var_power=1.5, link_power=None, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95, error_on_non_convergence=true))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -79,6 +84,7 @@ impl PyTweedie {
         lambda_: f64,
         compute_inference: bool,
         confidence_level: f64,
+        error_on_non_convergence: bool,
     ) -> PyResult<Self> {
         check_confidence_level(confidence_level)?;
         let with_intercept =
@@ -92,6 +98,7 @@ impl PyTweedie {
             lambda_,
             compute_inference,
             confidence_level,
+            error_on_non_convergence,
             fitted: None,
         })
     }
@@ -118,6 +125,7 @@ impl PyTweedie {
             lambda_,
             compute_inference,
             confidence_level,
+            error_on_non_convergence: true,
             fitted: None,
         })
     }
@@ -144,6 +152,7 @@ impl PyTweedie {
             lambda_,
             compute_inference,
             confidence_level,
+            error_on_non_convergence: true,
             fitted: None,
         })
     }
@@ -170,6 +179,7 @@ impl PyTweedie {
             lambda_,
             compute_inference,
             confidence_level,
+            error_on_non_convergence: true,
             fitted: None,
         })
     }
@@ -185,22 +195,26 @@ impl PyTweedie {
     /// weights : numpy.ndarray of shape (n_samples,), optional
     ///     Prior (frequency / precision) weights, as R ``glm(weights = )``.
     ///     Non-negative; rows with weight 0 do not contribute.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset on the linear predictor, ``η = Xβ + offset``.
     ///
     /// Returns
     /// -------
     /// self
     ///     The fitted model.
-    #[pyo3(signature = (x, y, weights=None))]
+    #[pyo3(signature = (x, y, weights=None, offset=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
         weights: Option<PyReadonlyArray1<'py, f64>>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Tweedie", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
         let w_col = crate::pymodels::surface::prior_weights("Tweedie", weights, y_col.nrows())?;
+        let o_col = crate::pymodels::glm_common::offset_col("Tweedie.fit", offset, y_col.nrows())?;
 
         let mut builder = TweedieRegressor::builder()
             .var_power(slf.var_power)
@@ -209,8 +223,12 @@ impl PyTweedie {
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
             .compute_inference(slf.compute_inference)
-            .confidence_level(slf.confidence_level);
+            .confidence_level(slf.confidence_level)
+            .error_on_non_convergence(slf.error_on_non_convergence);
 
+        if let Some(o) = o_col {
+            builder = builder.offset(o);
+        }
         if let Some(lp) = slf.link_power {
             builder = builder.link_power(lp);
         }
@@ -228,10 +246,13 @@ impl PyTweedie {
         Ok(slf)
     }
 
+    /// Predicted means; ``offset`` (optional) enters ``η = Xβ + offset``.
+    #[pyo3(signature = (x, offset=None))]
     fn predict<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -239,9 +260,24 @@ impl PyTweedie {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
 
         let x_mat = x.to_faer();
-        let predictions = fitted.predict(&x_mat);
+        let predictions = predict_mu(fitted, &x_mat, offset)?;
 
         Ok(predictions.into_numpy(py))
+    }
+
+    /// Linear predictor ``η = Xβ + offset`` on the link scale.
+    #[pyo3(signature = (x, offset=None))]
+    fn predict_eta<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(predict_eta(fitted, &x.to_faer(), offset)?.into_numpy(py))
     }
 
     fn is_fitted(&self) -> bool {
@@ -506,6 +542,97 @@ impl PyTweedie {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
         crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
+    /// Coefficient covariance matrix ``φ̂ (XᵀWX)⁻¹`` (R ``vcov(glm)``),
+    /// intercept first when fitted; zero rows/columns for aliased columns.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray or None
+    ///     ``(p+1, p+1)`` with an intercept, ``(p, p)`` without; ``None``
+    ///     unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_vcov(fitted),
+        ))
+    }
+
+    /// Error family of the fit: ``name``, ``link`` and family parameters.
+    #[getter]
+    fn family<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        let f = fitted.family();
+        crate::pymodels::glm_common::family_dict(
+            py,
+            "tweedie",
+            f.link_name(),
+            &[("var_power", f.var_power), ("link_power", f.link_power)],
+        )
+    }
+
+    /// Working residuals ``(y − μ) g'(μ)`` (R ``residuals(glm, type = "working")``).
+    #[getter]
+    fn working_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+    }
+
+    /// Prior weights the model was fitted with (``None``: all 1).
+    #[getter]
+    fn prior_weights<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::weights_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_prior_weights(fitted),
+        ))
+    }
+
+    /// Whether IRLS converged (``False`` only with
+    /// ``error_on_non_convergence=False``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_converged(
+            fitted,
+        ))
+    }
+
+    /// Pearson residuals ``√w (y − μ)/√V(μ)`` (R ``residuals(glm, type = "pearson")``).
+    #[getter]
+    fn pearson_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_pearson(fitted).into_numpy(py))
+    }
+
+    /// Deviance residuals (R ``residuals(glm, type = "deviance")``).
+    #[getter]
+    fn deviance_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Tweedie"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_deviance(fitted).into_numpy(py))
     }
 
     /// Model type, error family (R naming; None for estimators without a

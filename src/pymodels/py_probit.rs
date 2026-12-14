@@ -6,6 +6,7 @@ use pyo3::prelude::*;
 
 use anofox_regression::solvers::{BinomialRegressor, FittedBinomial, FittedRegressor, Regressor};
 
+use crate::pymodels::glm_common::{predict_eta, predict_mu};
 use crate::utils::{IntoNumpy, ToFaer};
 
 /// Probit regression model (Binomial GLM with probit link).
@@ -28,6 +29,9 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to compute statistical inference.
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals.
+/// error_on_non_convergence : bool, default True
+///     ``True`` raises when IRLS does not converge within ``max_iter``;
+///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
 #[pyclass(name = "Probit")]
 pub struct PyProbit {
     with_intercept: bool,
@@ -36,13 +40,14 @@ pub struct PyProbit {
     lambda_: f64,
     compute_inference: bool,
     confidence_level: f64,
+    error_on_non_convergence: bool,
     fitted: Option<FittedBinomial>,
 }
 
 #[pymethods]
 impl PyProbit {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, compute_inference=true, confidence_level=0.95, error_on_non_convergence=true))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -53,6 +58,7 @@ impl PyProbit {
         lambda_: f64,
         compute_inference: bool,
         confidence_level: f64,
+        error_on_non_convergence: bool,
     ) -> PyResult<Self> {
         if !(confidence_level > 0.0 && confidence_level < 1.0) {
             return Err(PyValueError::new_err(format!(
@@ -68,27 +74,54 @@ impl PyProbit {
             lambda_,
             compute_inference,
             confidence_level,
+            error_on_non_convergence,
             fitted: None,
         })
     }
 
+    /// Fit the model.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     Training data.
+    /// y : array-like of shape (n_samples,)
+    ///     Binary target (0/1), or proportions with ``weights`` the numbers
+    ///     of trials.
+    /// weights : numpy.ndarray of shape (n_samples,), optional
+    ///     Prior (case) weights, as R ``glm(weights = )``. Non-negative.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset on the linear predictor, ``η = Xβ + offset``.
+    #[pyo3(signature = (x, y, weights=None, offset=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Probit", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
+        let n = y_col.nrows();
+        let w_col = crate::pymodels::surface::prior_weights("Probit", weights, n)?;
+        let o_col = crate::pymodels::glm_common::offset_col("Probit.fit", offset, n)?;
 
-        let model = BinomialRegressor::probit()
+        let mut builder = BinomialRegressor::probit()
             .with_intercept(slf.with_intercept)
             .max_iterations(slf.max_iter)
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
-            .build();
+            .error_on_non_convergence(slf.error_on_non_convergence);
+        if let Some(w) = w_col {
+            builder = builder.weights(w);
+        }
+        if let Some(o) = o_col {
+            builder = builder.offset(o);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -98,10 +131,13 @@ impl PyProbit {
         Ok(slf)
     }
 
+    /// Predict class labels (``P(y=1|x) > 0.5``); ``offset`` as in :meth:`predict_proba`.
+    #[pyo3(signature = (x, offset=None))]
     fn predict<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -109,7 +145,7 @@ impl PyProbit {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
 
         let x_mat = x.to_faer();
-        let predictions = fitted.predict(&x_mat);
+        let predictions = predict_mu(fitted, &x_mat, offset)?;
 
         // Convert probabilities to binary predictions
         let binary: Vec<f64> = predictions
@@ -162,10 +198,20 @@ impl PyProbit {
         Ok(correct as f64 / n as f64)
     }
 
+    /// Predicted probabilities ``P(y=1|x)``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     Samples to predict.
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows (``η = Xβ + offset``); omitted means 0.
+    #[pyo3(signature = (x, offset=None))]
     fn predict_proba<'py>(
         &self,
         py: Python<'py>,
         x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let fitted = self
             .fitted
@@ -173,9 +219,24 @@ impl PyProbit {
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
 
         let x_mat = x.to_faer();
-        let predictions = fitted.predict(&x_mat);
+        let predictions = predict_mu(fitted, &x_mat, offset)?;
 
         Ok(predictions.into_numpy(py))
+    }
+
+    /// Linear predictor ``Xβ + offset`` on the link scale.
+    #[pyo3(signature = (x, offset=None))]
+    fn predict_linear<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(predict_eta(fitted, &x.to_faer(), offset)?.into_numpy(py))
     }
 
     fn is_fitted(&self) -> bool {
@@ -425,6 +486,91 @@ impl PyProbit {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
         crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
+    /// Coefficient covariance matrix ``φ̂ (XᵀWX)⁻¹`` (R ``vcov(glm)``),
+    /// intercept first when fitted; zero rows/columns for aliased columns.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray or None
+    ///     ``(p+1, p+1)`` with an intercept, ``(p, p)`` without; ``None``
+    ///     unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_vcov(fitted),
+        ))
+    }
+
+    /// Error family of the fit: ``name``, ``link`` and family parameters.
+    #[getter]
+    fn family<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        crate::pymodels::glm_common::family_dict(py, "binomial", fitted.family().link.as_str(), &[])
+    }
+
+    /// Working residuals ``(y − μ) g'(μ)`` (R ``residuals(glm, type = "working")``).
+    #[getter]
+    fn working_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+    }
+
+    /// Prior weights the model was fitted with (``None``: all 1).
+    #[getter]
+    fn prior_weights<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::weights_numpy(
+            py,
+            crate::pymodels::glm_common::ClassicGlm::glm_prior_weights(fitted),
+        ))
+    }
+
+    /// Whether IRLS converged (``False`` only with
+    /// ``error_on_non_convergence=False``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_converged(
+            fitted,
+        ))
+    }
+
+    /// Pearson residuals ``√w (y − μ)/√V(μ)`` (R ``residuals(glm, type = "pearson")``).
+    #[getter]
+    fn pearson_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_pearson(fitted).into_numpy(py))
+    }
+
+    /// Deviance residuals (R ``residuals(glm, type = "deviance")``).
+    #[getter]
+    fn deviance_residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Probit"))?;
+        Ok(crate::pymodels::glm_common::ClassicGlm::glm_deviance(fitted).into_numpy(py))
     }
 
     /// Model type, error family (R naming; None for estimators without a

@@ -385,6 +385,16 @@ impl PyLogisticRegression {
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Coefficient covariance matrix ``(XᵀWX)⁻¹`` (R ``vcov(glm)``), intercept
+    /// first when fitted. ``None`` unless ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LogisticRegression"))?;
+        Ok(crate::pymodels::glm_common::vcov_numpy(py, fitted.vcov()))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
