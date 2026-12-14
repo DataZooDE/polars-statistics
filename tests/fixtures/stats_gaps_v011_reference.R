@@ -219,3 +219,147 @@ emit("rm", "hf_df_num", hf * (k - 1)); emit("rm", "hf_df_den", hf * (n - 1) * (k
 emit("rm", "condition_means", colMeans(rm_y))
 emit("rm", "subject_means", rowMeans(rm_y))
 emit("rm", "grand_mean", mean(rm_y))
+
+# ===========================================================================
+# correlation: distance_cor  (energy::dcor / energy::dcov definitions by hand;
+# `energy` is not installed). Szekely, Rizzo & Bakirov (2007): double-centred
+# distance matrices A, B; V-statistics dCov^2 = mean(A * B),
+# dVar^2(x) = mean(A * A). energy::dcov(x, y) returns sqrt(dCov^2) (and
+# dcov(x, x) = dVar(x)), energy::dcor = sqrt(dCov^2 / sqrt(dVar^2_x dVar^2_y)),
+# and the dcor.test / dcov.test statistic is n * dCov^2.
+# ===========================================================================
+dx <- c(-2.3, -1.7, -1.1, -0.8, -0.35, 0.05, 0.4, 0.9, 1.25, 1.6, 2.1, 2.6, -0.1, 0.7)
+dy <- c(5.1, 2.8, 1.5, 0.9, 0.2, 0.1, 0.3, 0.6, 1.8, 2.4, 4.6, 6.9, 0.05, 0.7)
+emit("dcor", "in_x", dx); emit("dcor", "in_y", dy)
+dcent <- function(v) {
+  a <- as.matrix(dist(v))
+  a - outer(rowMeans(a), colMeans(a), "+") + mean(a)
+}
+dA <- dcent(dx); dB <- dcent(dy)
+dcov2 <- mean(dA * dB); dvx2 <- mean(dA * dA); dvy2 <- mean(dB * dB)
+emit("dcor", "estimate", sqrt(dcov2 / sqrt(dvx2 * dvy2)))
+emit("dcor", "statistic", length(dx) * dcov2)
+emit("dcor", "dcov", sqrt(dcov2))
+emit("dcor", "dvar_x", sqrt(dvx2)); emit("dcor", "dvar_y", sqrt(dvy2))
+
+# ===========================================================================
+# tost: one-sided component tests of the 10 TOST expressions
+# Fields: lower_statistic / lower_p_value = test of H0: effect <= bound_lower
+# (alternative "greater"), upper_* = H0: effect >= bound_upper ("less"),
+# df = degrees of freedom (NaN where the test has none). Equivalent R calls
+# (`TOSTER` is not installed; TOSTER::t_TOST / wilcox_TOST shift mu the same way):
+#   t-tests (one-sample, two-sample Welch / Student, paired): stats::t.test
+#     with mu shifted to the bound;
+#   Yuen: the Yuen (1974) t on trimmed means as in the yuen section above;
+#   correlation: Fisher z (atanh(r) - atanh(bound + rho_null)) * sqrt(n - 3),
+#     normal p-values; df = n - 3 as upstream reports it;
+#   proportions: Wald z with the unpooled SE of the observed proportion(s);
+#   Wilcoxon: stats::wilcox.test(mu = bound, exact = FALSE, correct = TRUE),
+#     statistic V (paired) / W (two-sample);
+#   bootstrap: not reproducible in R (ChaCha8 RNG), tested for consistency only.
+# case name: tost_<function>_<variant>; the parameters are in the Python test.
+# ===========================================================================
+emit_tost <- function(case, lo, up, df = NaN) {
+  emit(case, "lower_statistic", lo$statistic); emit(case, "lower_p_value", lo$p.value)
+  emit(case, "upper_statistic", up$statistic); emit(case, "upper_p_value", up$p.value)
+  emit(case, "df", df)
+}
+emit_tost_t <- function(case, lo, up) emit_tost(case, lo, up, lo$parameter)
+
+ox <- c(5.12, 4.87, 5.36, 5.05, 4.71, 5.28, 4.95, 5.44, 4.83, 5.19, 5.02, 4.68, 5.31, 4.99)
+emit("tost", "in_ox", ox)
+# one-sample, mu = 5, symmetric delta 0.3
+emit_tost_t("tost_one_sample_sym",
+            t.test(ox, mu = 5 - 0.3, alternative = "greater"),
+            t.test(ox, mu = 5 + 0.3, alternative = "less"))
+# one-sample, mu = 4.9, raw bounds (-0.1, 0.4)
+emit_tost_t("tost_one_sample_raw",
+            t.test(ox, mu = 4.9 - 0.1, alternative = "greater"),
+            t.test(ox, mu = 4.9 + 0.4, alternative = "less"))
+
+tx2 <- c(10.4, 11.2, 9.8, 10.9, 10.1, 11.5, 10.6, 9.9, 10.8, 11.0, 10.3)
+ty2 <- c(10.7, 10.2, 11.9, 9.6, 10.5, 11.3, 12.0, 9.4, 10.0, 11.6, 10.9, 9.8, 11.1)
+emit("tost", "in_tx", tx2); emit("tost", "in_ty", ty2)
+# two-sample, symmetric delta 0.8, Welch and Student
+emit_tost_t("tost_two_sample_welch",
+            t.test(tx2, ty2, mu = -0.8, alternative = "greater"),
+            t.test(tx2, ty2, mu = 0.8, alternative = "less"))
+emit_tost_t("tost_two_sample_pooled",
+            t.test(tx2, ty2, mu = -0.8, alternative = "greater", var.equal = TRUE),
+            t.test(tx2, ty2, mu = 0.8, alternative = "less", var.equal = TRUE))
+
+px2 <- c(20.1, 19.4, 21.3, 18.8, 20.6, 22.0, 19.9, 20.4, 21.1, 19.2, 20.8, 21.6)
+py2 <- c(20.3, 19.1, 21.0, 19.5, 20.2, 21.4, 20.5, 20.1, 21.5, 19.0, 20.0, 21.9)
+emit("tost", "in_px", px2); emit("tost", "in_py", py2)
+# paired, raw bounds (-0.4, 0.5)
+emit_tost_t("tost_paired_raw",
+            t.test(px2, py2, paired = TRUE, mu = -0.4, alternative = "greater"),
+            t.test(px2, py2, paired = TRUE, mu = 0.5, alternative = "less"))
+
+# correlation (Fisher z)
+cx2 <- c(1.2, 2.5, 3.1, 4.8, 5.0, 6.3, 7.7, 8.1, 9.4, 10.2, 11.9, 12.4, 13.8, 14.1,
+         15.6, 16.0, 17.5, 18.2, 19.9, 20.3)
+cy2 <- c(3.4, 2.2, 5.1, 4.0, 7.3, 5.9, 6.8, 9.9, 8.2, 7.1, 10.5, 9.0, 12.8, 11.1,
+         10.2, 13.9, 12.5, 15.0, 13.3, 16.4)
+emit("tost", "in_cx", cx2); emit("tost", "in_cy", cy2)
+tost_cor_ref <- function(case, r, n, rho0, lo, up) {
+  se <- 1 / sqrt(n - 3)
+  zl <- (atanh(r) - atanh(lo + rho0)) / se
+  zu <- (atanh(r) - atanh(up + rho0)) / se
+  emit_tost(case,
+            list(statistic = zl, p.value = pnorm(zl, lower.tail = FALSE)),
+            list(statistic = zu, p.value = pnorm(zu)),
+            n - 3)
+}
+# pearson, rho_null 0.9, symmetric delta 0.08
+tost_cor_ref("tost_correlation_pearson", cor(cx2, cy2), length(cx2), 0.9, -0.08, 0.08)
+# spearman, rho_null 0.85, raw bounds (-0.1, 0.12)
+tost_cor_ref("tost_correlation_spearman", cor(cx2, cy2, method = "spearman"),
+             length(cx2), 0.85, -0.1, 0.12)
+
+# proportions (Wald z, unpooled)
+tost_wald <- function(case, est, se, lo, up) {
+  zl <- (est - lo) / se; zu <- (est - up) / se
+  emit_tost(case,
+            list(statistic = zl, p.value = pnorm(zl, lower.tail = FALSE)),
+            list(statistic = zu, p.value = pnorm(zu)))
+}
+# one proportion: 46 / 90, p0 = 0.5, symmetric delta 0.15
+tost_wald("tost_prop_one", 46 / 90 - 0.5, sqrt((46 / 90) * (1 - 46 / 90) / 90), -0.15, 0.15)
+# two proportions: 52 / 120 vs 47 / 110, raw bounds (-0.12, 0.1)
+tp1 <- 52 / 120; tp2 <- 47 / 110
+tost_wald("tost_prop_two", tp1 - tp2,
+          sqrt(tp1 * (1 - tp1) / 120 + tp2 * (1 - tp2) / 110), -0.12, 0.1)
+
+# Wilcoxon (normal approximation with continuity and tie correction). The data
+# and bounds (half-cent two-sample bounds) are chosen so that no shifted
+# difference is zero or tied only by rounding.
+wx <- c(3.12, 2.87, 3.55, 3.04, 2.66, 3.31, 2.93, 3.48, 2.79, 3.22, 3.01, 2.58, 3.37, 3.15)
+wy <- c(3.05, 2.98, 3.41, 3.20, 2.71, 3.12, 3.06, 3.33, 2.95, 3.09, 3.18, 2.69, 3.24, 3.02)
+wz <- c(2.91, 3.44, 3.07, 2.62, 3.29, 3.53, 2.84, 3.16, 2.73, 3.38, 3.11)
+emit("tost", "in_wx", wx); emit("tost", "in_wy", wy); emit("tost", "in_wz", wz)
+emit_tost("tost_wilcoxon_paired",
+          wilcox.test(wx, wy, paired = TRUE, mu = -0.1, alternative = "greater",
+                      exact = FALSE, correct = TRUE),
+          wilcox.test(wx, wy, paired = TRUE, mu = 0.12, alternative = "less",
+                      exact = FALSE, correct = TRUE))
+emit_tost("tost_wilcoxon_two_sample",
+          wilcox.test(wx, wz, mu = -0.215, alternative = "greater",
+                      exact = FALSE, correct = TRUE),
+          wilcox.test(wx, wz, mu = 0.305, alternative = "less",
+                      exact = FALSE, correct = TRUE))
+
+# Yuen TOST on the yuen section's data, trim 0.2, symmetric delta 1.5
+yuen_tost_ref <- function(case, x, y, tr, lo, up) {
+  hx <- length(x) - 2 * floor(tr * length(x))
+  hy <- length(y) - 2 * floor(tr * length(y))
+  dx_ <- (length(x) - 1) * winvar(x, tr) / (hx * (hx - 1))
+  dy_ <- (length(y) - 1) * winvar(y, tr) / (hy * (hy - 1))
+  diff <- mean(x, trim = tr) - mean(y, trim = tr); se <- sqrt(dx_ + dy_)
+  df <- (dx_ + dy_)^2 / (dx_^2 / (hx - 1) + dy_^2 / (hy - 1))
+  tl <- (diff - lo) / se; tu <- (diff - up) / se
+  emit_tost(case,
+            list(statistic = tl, p.value = pt(tl, df, lower.tail = FALSE)),
+            list(statistic = tu, p.value = pt(tu, df)), df)
+}
+yuen_tost_ref("tost_yuen", yx, yy, 0.2, -1.5, 1.5)
