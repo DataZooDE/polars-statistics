@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `summary()`, `to_dict()` and `__repr__` of every model and test class now list
+  their fields in a fixed, process-independent order (headline statistics and the
+  coefficient table first, other fields alphabetically, bulky per-observation arrays
+  and `model_info` last). Previously the order changed between Python processes.
+- `PSpline.fit`, `.predict` and `.score` accept a 1-D `x` of shape `(n_samples,)`
+  (treated as the single predictor column). Input that is neither a 1-D nor a 2-D
+  float64 array now raises a `TypeError` naming the accepted shapes instead of
+  `'ndarray' object is not an instance of 'ndarray'`.
+- `StationaryBootstrap`, `CircularBlockBootstrap` and `MovingBlockBootstrap` expose
+  their parameters as properties (`expected_block_length` / `block_length`, `seed`);
+  `to_dict()` returns them instead of `{}`, and `__repr__` / `summary()` show them.
+- The signatures of `LmDynamic` (`lowess_span=0.3, max_models=4096`) and
+  `LogisticRegression` (`penalty="l2"`) show their real defaults instead of `...`
+  in `help()`, `inspect.signature` and the type stubs. `None` is still accepted for
+  `lowess_span` / `max_models`.
+- Documentation images rendered from pre-0.10 outputs were regenerated.
+
 ## [0.10.0] - 2026-12-14
 
 Engine and stack upgrade: `anofox-statistics` 0.4.7 → 0.10.1 and `anofox-regression`
