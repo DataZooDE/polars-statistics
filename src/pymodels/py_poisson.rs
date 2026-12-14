@@ -38,6 +38,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 /// error_on_non_convergence : bool, default True
 ///     ``True`` raises when IRLS does not converge within ``max_iter``;
 ///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 #[pyclass(name = "Poisson")]
 pub struct PyPoisson {
     with_intercept: bool,
@@ -49,13 +58,14 @@ pub struct PyPoisson {
     estimate_dispersion: bool,
     link: PoissonLink,
     error_on_non_convergence: bool,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedPoisson>,
 }
 
 #[pymethods]
 impl PyPoisson {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, estimate_dispersion=false, link="log", error_on_non_convergence=true))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, max_iter=25, tol=1e-8, lambda_=0.0, estimate_dispersion=false, link="log", error_on_non_convergence=true, na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -69,6 +79,7 @@ impl PyPoisson {
         estimate_dispersion: bool,
         link: &str,
         error_on_non_convergence: bool,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         let link = match link {
             "log" => PoissonLink::Log,
@@ -97,6 +108,7 @@ impl PyPoisson {
             estimate_dispersion,
             link,
             error_on_non_convergence,
+            na_action: crate::pymodels::na_action::parse("Poisson", na_action.as_deref())?,
             fitted: None,
         })
     }
@@ -144,6 +156,9 @@ impl PyPoisson {
         }
         if let Some(o) = o_col {
             builder = builder.offset(o);
+        }
+        if let Some(a) = slf.na_action {
+            builder = builder.na_action(a);
         }
         let model = builder.build();
 
@@ -395,7 +410,11 @@ impl PyPoisson {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
 
-        Ok(fitted.deviance_residuals().into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &fitted.deviance_residuals(),
+        )
+        .into_numpy(py))
     }
 
     /// Get Pearson residuals.
@@ -406,7 +425,11 @@ impl PyPoisson {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
 
-        Ok(fitted.pearson_residuals().into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &fitted.pearson_residuals(),
+        )
+        .into_numpy(py))
     }
 
     /// Per-observation diagnostics of the fit (R ``broom::augment``; deviance
@@ -522,7 +545,11 @@ impl PyPoisson {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
-        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &crate::pymodels::glm_common::ClassicGlm::glm_working(fitted),
+        )
+        .into_numpy(py))
     }
 
     /// Prior weights the model was fitted with (``None``: all 1).
@@ -561,6 +588,52 @@ impl PyPoisson {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
         crate::pymodels::model_info::model_info_dict(py, fitted.model_info())
+    }
+
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
+    }
+
+    /// Response residuals ``y - fitted`` (R ``residuals(fit, type =
+    /// "response")``); NaN at the dropped rows under ``na_action="exclude"``.
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .residuals_expanded()
+            .into_numpy(py))
+    }
+
+    /// Fitted values (the mean on the response scale); NaN at the dropped
+    /// rows under ``na_action="exclude"`` (R ``fitted()`` with ``na.exclude``).
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Poisson"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .fitted_expanded()
+            .into_numpy(py))
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.

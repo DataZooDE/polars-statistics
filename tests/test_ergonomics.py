@@ -185,7 +185,8 @@ def test_to_dict_values_are_json_like(reg_data):
                 f"model_info has unexpected shape {v!r}"
             )
             continue
-        assert v is None or isinstance(v, (int, float, bool, np.ndarray)), (
+        # str: setting names such as ``na_action`` (0.11.0)
+        assert v is None or isinstance(v, (int, float, bool, str, np.ndarray)), (
             f"{k} has unexpected type {type(v)}"
         )
 

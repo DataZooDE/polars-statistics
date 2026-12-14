@@ -28,6 +28,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Solver for the weighted normal equations: ``"qr"`` (default),
 ///     ``"svd"`` or ``"cholesky"`` (anofox-regression
 ///     ``WlsRegressorBuilder::solve_method``).
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 ///
 /// Notes
 /// -----
@@ -55,13 +64,14 @@ pub struct PyWLS {
     confidence_level: f64,
     alias_tolerance: f64,
     solve_method: Option<String>,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedWls>,
 }
 
 #[pymethods]
 impl PyWLS {
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, alias_tolerance=1e-7, solve_method=None))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, alias_tolerance=1e-7, solve_method=None, na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -71,6 +81,7 @@ impl PyWLS {
         confidence_level: f64,
         alias_tolerance: f64,
         solve_method: Option<String>,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         crate::pymodels::surface::parse_solve_method(solve_method.as_deref())?;
         if !(alias_tolerance.is_finite() && alias_tolerance >= 0.0) {
@@ -86,6 +97,7 @@ impl PyWLS {
             confidence_level,
             alias_tolerance,
             solve_method,
+            na_action: crate::pymodels::na_action::parse("WLS", na_action.as_deref())?,
             fitted: None,
         })
     }
@@ -121,6 +133,9 @@ impl PyWLS {
             crate::pymodels::surface::parse_solve_method(slf.solve_method.as_deref())?
         {
             builder = builder.solve_method(solver);
+        }
+        if let Some(a) = slf.na_action {
+            builder = builder.na_action(a);
         }
         let model = builder.build();
 
@@ -777,13 +792,13 @@ impl PyWLS {
     /// Response residuals ``y - ŷ`` (unweighted, R ``residuals(lm)``).
     #[getter]
     fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        Ok((&self.get()?.result().residuals).into_numpy(py))
+        Ok(self.get()?.result().residuals_expanded().into_numpy(py))
     }
 
     /// Fitted values ``ŷ``.
     #[getter]
     fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        Ok((&self.get()?.result().fitted_values).into_numpy(py))
+        Ok(self.get()?.result().fitted_expanded().into_numpy(py))
     }
 
     /// Number of observations used in the fit.
@@ -819,6 +834,26 @@ impl PyWLS {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("WLS"))?;
         crate::pymodels::model_info::model_info_dict(py, fitted.model_info())
+    }
+
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("WLS"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {

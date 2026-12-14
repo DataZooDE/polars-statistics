@@ -32,6 +32,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     solves glmnet's objective ``(1/2n)||y - Xβ||² + λ[(1-α)/2 ||β||² +
 ///     α||β||₁]`` directly (as ``glmnet(standardize = FALSE)``;
 ///     anofox-regression ``LambdaScaling::Glmnet``).
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 #[pyclass(name = "ElasticNet")]
 pub struct PyElasticNet {
     lambda_: f64,
@@ -40,6 +49,7 @@ pub struct PyElasticNet {
     max_iter: usize,
     tol: f64,
     lambda_scaling: String,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedElasticNet>,
     /// Captured from the concrete fit at `fit` time — `HasModelInfo` is not a
     /// supertrait of `FittedRegressor`, so it cannot be read back from the
@@ -50,7 +60,7 @@ pub struct PyElasticNet {
 #[pymethods]
 impl PyElasticNet {
     #[new]
-    #[pyo3(signature = (lambda_=1.0, alpha=0.5, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-4, lambda_scaling="raw"))]
+    #[pyo3(signature = (lambda_=1.0, alpha=0.5, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-4, lambda_scaling="raw", na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -61,6 +71,7 @@ impl PyElasticNet {
         max_iter: usize,
         tol: f64,
         lambda_scaling: &str,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         crate::pymodels::surface::parse_lambda_scaling(lambda_scaling)?;
         let with_intercept =
@@ -72,6 +83,7 @@ impl PyElasticNet {
             max_iter,
             tol,
             lambda_scaling: lambda_scaling.to_ascii_lowercase(),
+            na_action: crate::pymodels::na_action::parse("ElasticNet", na_action.as_deref())?,
             fitted: None,
             model_info: None,
         })
@@ -86,7 +98,7 @@ impl PyElasticNet {
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
 
-        let model = ElasticNetRegressor::builder()
+        let mut builder = ElasticNetRegressor::builder()
             .lambda(slf.lambda_)
             .alpha(slf.alpha)
             .with_intercept(slf.with_intercept)
@@ -94,8 +106,11 @@ impl PyElasticNet {
             .tolerance(slf.tol)
             .lambda_scaling(crate::pymodels::surface::parse_lambda_scaling(
                 &slf.lambda_scaling,
-            )?)
-            .build();
+            )?);
+        if let Some(a) = slf.na_action {
+            builder = builder.na_action(a);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -203,6 +218,52 @@ impl PyElasticNet {
             .model_info
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ElasticNet"))?;
         crate::pymodels::model_info::model_info_dict(py, info)
+    }
+
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ElasticNet"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
+    }
+
+    /// Response residuals ``y - fitted`` (R ``residuals(fit, type =
+    /// "response")``); NaN at the dropped rows under ``na_action="exclude"``.
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ElasticNet"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .residuals_expanded()
+            .into_numpy(py))
+    }
+
+    /// Fitted values (the mean on the response scale); NaN at the dropped
+    /// rows under ``na_action="exclude"`` (R ``fitted()`` with ``na.exclude``).
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ElasticNet"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .fitted_expanded()
+            .into_numpy(py))
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.

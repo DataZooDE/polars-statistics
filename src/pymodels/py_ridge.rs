@@ -38,6 +38,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     ``n·λ`` so that ``lambda_`` is on glmnet's scale
 ///     (``glmnet(alpha = 0, standardize = FALSE)``; anofox-regression
 ///     ``LambdaScaling::Glmnet``).
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 ///
 /// Examples
 /// --------
@@ -59,13 +68,14 @@ pub struct PyRidge {
     conditioning_aware: Option<(f64, f64)>,
     solve_method: Option<String>,
     lambda_scaling: String,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedRidge>,
 }
 
 #[pymethods]
 impl PyRidge {
     #[new]
-    #[pyo3(signature = (lambda_=1.0, add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, conditioning_aware=None, solve_method=None, lambda_scaling="raw"))]
+    #[pyo3(signature = (lambda_=1.0, add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, conditioning_aware=None, solve_method=None, lambda_scaling="raw", na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -77,6 +87,7 @@ impl PyRidge {
         conditioning_aware: Option<(f64, f64)>,
         solve_method: Option<String>,
         lambda_scaling: &str,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         crate::pymodels::surface::parse_solve_method(solve_method.as_deref())?;
         crate::pymodels::surface::parse_lambda_scaling(lambda_scaling)?;
@@ -102,6 +113,7 @@ impl PyRidge {
             conditioning_aware,
             solve_method,
             lambda_scaling: lambda_scaling.to_ascii_lowercase(),
+            na_action: crate::pymodels::na_action::parse("Ridge", na_action.as_deref())?,
             fitted: None,
         })
     }
@@ -580,6 +592,52 @@ impl PyRidge {
         crate::pymodels::model_info::model_info_dict(py, fitted.model_info())
     }
 
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
+    }
+
+    /// Response residuals ``y - fitted`` (R ``residuals(fit, type =
+    /// "response")``); NaN at the dropped rows under ``na_action="exclude"``.
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .residuals_expanded()
+            .into_numpy(py))
+    }
+
+    /// Fitted values (the mean on the response scale); NaN at the dropped
+    /// rows under ``na_action="exclude"`` (R ``fitted()`` with ``na.exclude``).
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .fitted_expanded()
+            .into_numpy(py))
+    }
+
     /// Informative repr: class name plus key state; never panics if unfitted.
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
         crate::pymodels::ergonomics::repr(slf.as_any())
@@ -614,6 +672,9 @@ impl PyRidge {
         }
         if let Some((lambda_small, cond_threshold)) = self.conditioning_aware {
             builder = builder.conditioning_aware(lambda_small, cond_threshold);
+        }
+        if let Some(a) = self.na_action {
+            builder = builder.na_action(a);
         }
         Ok(builder.build())
     }

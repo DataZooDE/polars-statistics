@@ -36,6 +36,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     (anofox-regression ``OlsRegressorBuilder::rank_tolerance``). The
 ///     R-``lm`` aliasing test of the default QR solver is set by
 ///     ``alias_tolerance``.
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 ///
 /// Examples
 /// --------
@@ -59,6 +68,7 @@ pub struct PyOLS {
     solve_method: Option<String>,
     alias_tolerance: f64,
     rank_tolerance: f64,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedOls>,
 }
 
@@ -66,7 +76,7 @@ pub struct PyOLS {
 impl PyOLS {
     /// Create a new OLS model.
     #[new]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, solve_method=None, alias_tolerance=1e-7, rank_tolerance=1e-10))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, solve_method=None, alias_tolerance=1e-7, rank_tolerance=1e-10, na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -77,6 +87,7 @@ impl PyOLS {
         solve_method: Option<String>,
         alias_tolerance: f64,
         rank_tolerance: f64,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         if !(alias_tolerance.is_finite() && alias_tolerance >= 0.0) {
             return Err(PyValueError::new_err(format!(
@@ -97,6 +108,7 @@ impl PyOLS {
             solve_method,
             alias_tolerance,
             rank_tolerance,
+            na_action: crate::pymodels::na_action::parse("OLS", na_action.as_deref())?,
             fitted: None,
         })
     }
@@ -136,6 +148,9 @@ impl PyOLS {
                 _ => SolverType::Qr,
             };
             builder = builder.solve_method(solver);
+        }
+        if let Some(a) = slf.na_action {
+            builder = builder.na_action(a);
         }
         let model = builder.build();
 
@@ -451,7 +466,7 @@ impl PyOLS {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("OLS"))?;
 
-        Ok((&fitted.result().residuals).into_numpy(py))
+        Ok(fitted.result().residuals_expanded().into_numpy(py))
     }
 
     /// Get fitted values.
@@ -462,7 +477,7 @@ impl PyOLS {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("OLS"))?;
 
-        Ok((&fitted.result().fitted_values).into_numpy(py))
+        Ok(fitted.result().fitted_expanded().into_numpy(py))
     }
 
     /// Get number of observations.
@@ -996,6 +1011,26 @@ impl PyOLS {
         crate::pymodels::model_info::model_info_dict(py, fitted.model_info())
     }
 
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("OLS"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
+    }
+
     /// Informative repr, e.g. ``OLS(fitted=True, r_squared=0.9820, ...)``.
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
         crate::pymodels::ergonomics::repr(slf.as_any())
@@ -1026,6 +1061,7 @@ impl PyOLS {
             solve_method: None,
             alias_tolerance: anofox_regression::utils::LM_ALIAS_TOLERANCE,
             rank_tolerance: 1e-10,
+            na_action: None,
             fitted: Some(fitted),
         }
     }

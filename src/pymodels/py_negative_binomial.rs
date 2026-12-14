@@ -44,6 +44,15 @@ use crate::utils::{IntoNumpy, ToFaer};
 /// error_on_non_convergence : bool, default True
 ///     ``True`` raises when IRLS does not converge within ``max_iter``;
 ///     ``False`` keeps the last iterate and sets :attr:`converged` to ``False``.
+/// na_action : {"omit", "exclude", "fail", "pass"}, optional
+///     Handling of rows of ``X`` / ``y`` with NaN, as R ``na.action``
+///     (anofox-regression ``NaAction``). ``None`` keeps the default,
+///     ``"omit"``: fit the complete cases. ``"exclude"`` fits the same rows
+///     but pads ``residuals`` / ``fitted_values`` (and the GLM residual
+///     accessors) back to the input length with NaN (``na.exclude``);
+///     ``"fail"`` raises on any NaN; ``"pass"`` hands NaN to the solver.
+///     Rows cannot be dropped when ``weights`` or ``offset`` are given:
+///     with NaN present that raises (clean all inputs first).
 #[pyclass(name = "NegativeBinomial")]
 pub struct PyNegativeBinomial {
     theta: Option<f64>,
@@ -58,13 +67,14 @@ pub struct PyNegativeBinomial {
     theta_max_iter: Option<usize>,
     theta_tolerance: Option<f64>,
     error_on_non_convergence: bool,
+    na_action: Option<anofox_regression::core::NaAction>,
     fitted: Option<FittedNegativeBinomial>,
 }
 
 #[pymethods]
 impl PyNegativeBinomial {
     #[new]
-    #[pyo3(signature = (theta=None, estimate_theta=true, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, estimate_dispersion=false, compute_inference=true, confidence_level=0.95, theta_max_iter=None, theta_tolerance=None, error_on_non_convergence=true))]
+    #[pyo3(signature = (theta=None, estimate_theta=true, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-8, lambda_=0.0, estimate_dispersion=false, compute_inference=true, confidence_level=0.95, theta_max_iter=None, theta_tolerance=None, error_on_non_convergence=true, na_action=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -81,6 +91,7 @@ impl PyNegativeBinomial {
         theta_max_iter: Option<usize>,
         theta_tolerance: Option<f64>,
         error_on_non_convergence: bool,
+        na_action: Option<String>,
     ) -> PyResult<Self> {
         if let Some(t) = theta_tolerance {
             if !(t.is_finite() && t > 0.0) {
@@ -109,6 +120,7 @@ impl PyNegativeBinomial {
             theta_max_iter,
             theta_tolerance,
             error_on_non_convergence,
+            na_action: crate::pymodels::na_action::parse("NegativeBinomial", na_action.as_deref())?,
             fitted: None,
         })
     }
@@ -161,6 +173,9 @@ impl PyNegativeBinomial {
         }
         builder = builder.error_on_non_convergence(slf.error_on_non_convergence);
 
+        if let Some(a) = slf.na_action {
+            builder = builder.na_action(a);
+        }
         let model = builder.build();
 
         let fitted = model
@@ -519,7 +534,11 @@ impl PyNegativeBinomial {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
-        Ok(crate::pymodels::glm_common::ClassicGlm::glm_working(fitted).into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &crate::pymodels::glm_common::ClassicGlm::glm_working(fitted),
+        )
+        .into_numpy(py))
     }
 
     /// Whether IRLS converged (``False`` only with
@@ -542,7 +561,11 @@ impl PyNegativeBinomial {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
-        Ok(crate::pymodels::glm_common::ClassicGlm::glm_pearson(fitted).into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &crate::pymodels::glm_common::ClassicGlm::glm_pearson(fitted),
+        )
+        .into_numpy(py))
     }
 
     /// Deviance residuals (R ``residuals(glm, type = "deviance")``).
@@ -552,7 +575,11 @@ impl PyNegativeBinomial {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
-        Ok(crate::pymodels::glm_common::ClassicGlm::glm_deviance(fitted).into_numpy(py))
+        Ok(crate::pymodels::na_action::pad(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+            &crate::pymodels::glm_common::ClassicGlm::glm_deviance(fitted),
+        )
+        .into_numpy(py))
     }
 
     /// Variance-to-mean ratio ``1 + μ̄/θ`` at the mean fitted value.
@@ -575,6 +602,52 @@ impl PyNegativeBinomial {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
         crate::pymodels::model_info::model_info_dict(py, fitted.model_info())
+    }
+
+    /// NA handling of the fit (R ``na.action``): ``"omit"`` (the default),
+    /// ``"exclude"``, ``"fail"`` or ``"pass"`` (anofox-regression ``NaAction``).
+    #[getter(na_action)]
+    fn na_action_name(&self) -> &'static str {
+        crate::pymodels::na_action::name(self.na_action)
+    }
+
+    /// Input rows dropped because ``X`` or ``y`` had a NaN (``na_action``
+    /// ``"omit"`` / ``"exclude"``; 0 otherwise).
+    #[getter]
+    fn n_na_removed(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
+        Ok(crate::pymodels::na_action::n_removed(
+            anofox_regression::solvers::FittedRegressor::result(fitted),
+        ))
+    }
+
+    /// Response residuals ``y - fitted`` (R ``residuals(fit, type =
+    /// "response")``); NaN at the dropped rows under ``na_action="exclude"``.
+    #[getter]
+    fn residuals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .residuals_expanded()
+            .into_numpy(py))
+    }
+
+    /// Fitted values (the mean on the response scale); NaN at the dropped
+    /// rows under ``na_action="exclude"`` (R ``fitted()`` with ``na.exclude``).
+    #[getter]
+    fn fitted_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("NegativeBinomial"))?;
+        Ok(anofox_regression::solvers::FittedRegressor::result(fitted)
+            .fitted_expanded()
+            .into_numpy(py))
     }
 
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
