@@ -245,6 +245,10 @@ Every PyModel class shares this interface:
 | Positive, right-skewed outcome (costs, durations) | `ps.gamma("y","x")` | `Gamma` | expression form new in 0.11.0 |
 | Has the distribution drifted? (distance + p-value) | `ps.wasserstein_test("x","y")` | — | `distance_normed` is evidently's drift score (0.11.0); see polars-statistics-hypothesis-tests |
 | Binary outcome | `ps.logistic("y","x")` | `Logistic`, `LogisticRegression` | `Logistic`=lower-level; `LogisticRegression`=sklearn-style |
+| Ordered outcome (low < medium < high, ratings, stages) | `ps.ordinal("grade","x")` / `ps.continuation_ratio(...)` | `Ordinal`, `ContinuationRatio` | R `rms::orm` / `MASS::polr` (0.12.0); cast a String outcome to `pl.Enum` for its order; see polars-statistics-regression |
+| Unordered multi-class outcome | `ps.multinomial_logistic("y","x")` | `MultinomialLogistic` | sklearn objective, `C=float("inf")` = `nnet::multinom` (0.12.0) |
+| Repeated measures with correlated errors within subjects | `ps.gls("y","x", group="id", correlation="ar1")` | `GLS` | R `nlme::gls` (0.12.0) |
+| Is a treatment effect mediated? (indirect effect) | `ps.mediate("y","m","x")` | `Mediation` | R `mediation::mediate`, linear models (0.12.0) |
 | Flexible GLM (25 families) | `ps.alm("y","x", distribution="normal")` | `ALM` | Augmented Linear Model |
 | Mixed effects | — | `GLMM()` | not available as expression |
 | Tidy coefficient table | `ps.ols_summary("y","x")` | `.to_dict()` | `List[Struct]` ready for `.explode().unnest()` |
