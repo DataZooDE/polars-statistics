@@ -14,6 +14,7 @@ from polars_statistics._polars_statistics import (
     ARD,
     BLS,
     GLMM,
+    GLS,
     # Streaming & Online
     LARS,
     # Linear models
@@ -30,6 +31,7 @@ from polars_statistics._polars_statistics import (
     BrunnerMunzel,
     CircularBlockBootstrap,
     Cloglog,
+    ContinuationRatio,
     CoxPH,
     DAgostino,
     ElasticNet,
@@ -44,9 +46,12 @@ from polars_statistics._polars_statistics import (
     LogisticRegression,
     # Non-Parametric Tests
     MannWhitneyU,
+    Mediation,
     MomentAccumulator,
     MovingBlockBootstrap,
+    MultinomialLogistic,
     NegativeBinomial,
+    Ordinal,
     PassiveAggressive,
     # Penalized GLM
     PenalizedGLM,
@@ -129,6 +134,9 @@ from polars_statistics.exprs import (
     # Diagnostics expressions
     condition_number,
     contingency_coef,
+    continuation_ratio,
+    continuation_ratio_predict,
+    continuation_ratio_summary,
     cooks_distance,
     cox_zph,
     coxph,
@@ -171,6 +179,9 @@ from polars_statistics.exprs import (
     gamma_summary,
     generalized_vif,
     glm_score_test,
+    gls,
+    gls_predict,
+    gls_summary,
     high_leverage_points,
     high_vif_predictors,
     huber,
@@ -213,10 +224,14 @@ from polars_statistics.exprs import (
     matched_pairs_rank_biserial,
     mcnemar_exact,
     mcnemar_test,
+    mediate,
+    mediate_summary,
     mmd_test,
     mmd_test_nd,
     model_confidence_set,
     mspe_adjusted,
+    multinomial_logistic,
+    multinomial_logistic_predict,
     negative_binomial,
     negative_binomial_formula,
     negative_binomial_predict,
@@ -238,6 +253,11 @@ from polars_statistics.exprs import (
     # Summary expressions
     ols_summary,
     one_way_anova,
+    ordinal,
+    ordinal_po_test,
+    ordinal_predict,
+    ordinal_predict_proba,
+    ordinal_summary,
     # Post-hoc / p-value adjustment expressions
     p_adjust,
     pacf,
@@ -382,6 +402,12 @@ __all__ = [
     # Survival
     "AFT",
     "CoxPH",
+    # Ordinal / multi-class, GLS and mediation
+    "Ordinal",
+    "ContinuationRatio",
+    "MultinomialLogistic",
+    "GLS",
+    "Mediation",
     # Augmented Linear Model
     "ALM",
     # Dynamic Linear Model
@@ -580,6 +606,24 @@ __all__ = [
     "coxph_summary",
     "coxph_predict",
     "cox_zph",
+    # Ordinal / multi-class expressions
+    "ordinal",
+    "ordinal_summary",
+    "ordinal_predict",
+    "ordinal_predict_proba",
+    "ordinal_po_test",
+    "continuation_ratio",
+    "continuation_ratio_summary",
+    "continuation_ratio_predict",
+    "multinomial_logistic",
+    "multinomial_logistic_predict",
+    # GLS expressions
+    "gls",
+    "gls_summary",
+    "gls_predict",
+    # Mediation expressions
+    "mediate",
+    "mediate_summary",
     # Summary expressions
     "ols_summary",
     "ridge_summary",
