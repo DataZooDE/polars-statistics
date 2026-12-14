@@ -386,8 +386,8 @@ PSpline(
     penalty_order: int = 2,
     lambda_: float | None = None,         # None = GCV-selected
 )
-  .fit(x, y) -> PSpline                  # x: 2-D (n, 1) array -- a 1-D array raises TypeError; use x[:, None]
-  .predict(x) -> np.ndarray              # x: (n, 1) as for fit
+  .fit(x, y) -> PSpline                  # x: 1-D (n,) or single-column 2-D (n, 1) array
+  .predict(x) -> np.ndarray              # x: (n,) or (n, 1) as for fit
   .coefficients, .r_squared, .rmse, .edf, .sigma2
   .lambda_                               # (0.10.0) smoothing parameter used: GCV-selected (mgcv `sp`) or the fixed lambda_
   # (0.10.0) the smoother is mgcv's s(x, bs="ps") -- fitted values differ from pre-0.10 releases
@@ -762,7 +762,9 @@ MovingBlockBootstrap(                     # (0.10.0) moving (non-circular) block
 )
   .sample(data: np.ndarray, length: int | None = None) -> np.ndarray
   .samples(data: np.ndarray, n_samples: int, length: int | None = None) -> np.ndarray
-# All three also have .summary() / .to_dict(). Full documentation (and the matching
+# All three expose their constructor parameters as properties (.expected_block_length or
+# .block_length, and .seed), returned by .to_dict() and shown by repr() / .summary(),
+# e.g. repr -> "StationaryBootstrap(expected_block_length=10.0, seed=None)". Full documentation (and the matching
 # ps.bootstrap_ci(method="moving_block") / ps.model_confidence_set(bootstrap_method="moving_block")) lives in the
 # polars-statistics-hypothesis-tests skill.
 ```
@@ -1774,7 +1776,7 @@ print(gm.satterthwaite_df, inf["p_values"])
 print(gm.vcov.shape, gm.random_effects_se.shape)      # (3, 3), one SE per group
 
 # P-spline: the GCV-selected smoothing parameter (mgcv sp)
-xs = np.sort(rng.uniform(0, 10, 80))                  # PSpline takes an (n, 1) column
+xs = np.sort(rng.uniform(0, 10, 80))
 sp = PSpline(n_basis=12).fit(xs[:, None], np.sin(xs) + rng.normal(scale=0.2, size=80))
 print("lambda:", sp.lambda_)
 ```

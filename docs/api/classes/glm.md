@@ -629,7 +629,7 @@ model = PSpline(
     penalty_order: int = 2,       # Order of the difference penalty (2 = mgcv default)
     lambda_: float | None = None, # Smoothing parameter; None = GCV selection
 )
-model.fit(x, y)   # x: 2-D array with exactly one column (e.g. x.reshape(-1, 1)), y: 1-D
+model.fit(x, y)   # x: 1-D array (n,) or 2-D array with exactly one column (n, 1); y: 1-D
 
 # Properties
 model.coefficients      # np.ndarray — B-spline coefficients
