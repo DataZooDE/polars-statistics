@@ -2,7 +2,10 @@
 
 The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
-plus ``tests/r_validation_pspline.rs``), pinned by the SHA-256 digests in
+plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
+``tests/r_validation_quantile_predict_interval.rs``, ``tests/issue205_na_exclude.rs`` and
+``tests/r_scripts/generate_na_exclude_validation.R``),
+pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
 Python values, so the numbers are read from the upstream text rather than
@@ -39,11 +42,23 @@ SHA256 = {
     "tests/fixtures/covariance_012_validation.rs": (
         "dc2f7570f1d5ae6b6833ca5d50b90eafe6c375f7f1f91e4f9a0ddf5e4a40f1af"
     ),
+    "tests/fixtures/glm_vcov_validation.rs": (
+        "c4b645cba604c6da204da6517b40099d66185bb757d0cdb32cfbfd285cf7ed08"
+    ),
+    "tests/fixtures/glmm_nagq_validation.rs": (
+        "6e0f791d95b9e64352cd60ce6d9872195ac8aac82fe3ff645dcbd9161bb4d318"
+    ),
     "tests/fixtures/glm_weights_validation.rs": (
         "07ebf70122b3030f121cb8e3321eecb6801f6af7d4b1a888e703fbfa1646b0da"
     ),
     "tests/fixtures/huber_joint_validation.rs": (
         "da8ae9361c73da0e7e8047c776f7f65777d9d3f02e925aff6d0bd2764c47c5e0"
+    ),
+    "tests/fixtures/likelihood_validation.rs": (
+        "ed46afd5e95824b55c3c7064fa8de730ae21b7fae5159271a6be90526a1fd30c"
+    ),
+    "tests/fixtures/anova_validation.rs": (
+        "266c60026ca5b2502fca9bd018dd225f593be07b8bef678343f7351ae74163c4"
     ),
     "tests/fixtures/loo_press_validation.rs": (
         "d2abddd3e502c1b3dde73b09a05a7cbb3320c650863973a0f4c5b2472ef3a50d"
@@ -51,8 +66,23 @@ SHA256 = {
     "tests/fixtures/predict_se_validation.rs": (
         "2c31c2088ace2f750f5c9e25240acc591075d7d85fc8ae8f24366c0acd1d6f0f"
     ),
+    "tests/fixtures/quantile_inference_validation.rs": (
+        "3a5ffbfac2f97b268ad37af8e5bca83bbac6dd76cae729d616ea4e71c5344a5d"
+    ),
+    "tests/r_validation_quantile_predict_interval.rs": (
+        "2bef0ec4eb14c4f9fb136ada794ef2bf4ae6e7b3f3ab7ccde19871ea654f73b8"
+    ),
+    "tests/issue205_na_exclude.rs": (
+        "068df84a2aefeff0755d734f688c529006c4e8d42ac11b533f7cf2f2eb9b445c"
+    ),
+    "tests/r_scripts/generate_na_exclude_validation.R": (
+        "3186c69cf365899dad0b6e9c174e75390b5c196017701eb2e02f67698c642fa6"
+    ),
     "tests/fixtures/quantile_l1_validation.rs": (
         "da48d611c3b82ea91b784bee1f4cee8966c7797c8f45362c7a33feec9fb4c3c8"
+    ),
+    "tests/r_validation_210_part15.rs": (
+        "8af2f1d80f6d1f025dd220a8d51a08e78273ffed35873c1b659c912a579966b9"
     ),
     "tests/r_validation_pspline.rs": (
         "2bf1c066ec9d41536264b44adbd662df8be5c4dd16609b333a0d0f66b37223eb"

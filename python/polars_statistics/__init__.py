@@ -161,12 +161,16 @@ from polars_statistics.exprs import (
     fisher_exact,
     fisher_exact_conditional,
     g_test,
+    gamma,
     gamma_dispersion_deviance,
     gamma_dispersion_pearson,
     gamma_pearson_chi_squared,
+    gamma_predict,
     gamma_standardized_deviance_residuals,
     gamma_standardized_pearson_residuals,
+    gamma_summary,
     generalized_vif,
+    glm_score_test,
     high_leverage_points,
     high_vif_predictors,
     huber,
@@ -203,6 +207,7 @@ from polars_statistics.exprs import (
     logistic_regression,
     logistic_summary,
     logistic_working_residuals,
+    lr_test,
     # Non-parametric tests
     mann_whitney_u,
     matched_pairs_rank_biserial,
@@ -265,12 +270,14 @@ from polars_statistics.exprs import (
     probit_formula,
     probit_predict,
     probit_summary,
+    profile_confint,
     prop_test_one,
     prop_test_two,
     ptukey,
     qtukey,
     quantile,
     quantile_predict,
+    quantile_process,
     # Summary / predict completeness (issue #18)
     quantile_summary,
     rank_biserial,
@@ -315,6 +322,7 @@ from polars_statistics.exprs import (
     tweedie_predict,
     tweedie_summary,
     two_way_anova,
+    variance_decomposition,
     vif,
     wasserstein_distance,
     wasserstein_test,
@@ -328,6 +336,7 @@ from polars_statistics.exprs import (
 )
 
 # Result-ergonomics helpers for the expression (Struct-column) surface
+from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
 __version__ = "0.10.1"
@@ -517,6 +526,10 @@ __all__ = [
     "breusch_pagan",
     "detect_separation",
     "nested_f_test",
+    "wald_test",
+    "glm_score_test",
+    "lr_test",
+    "profile_confint",
     "white_test",
     "check_count_sparsity",
     "vif",
@@ -532,6 +545,7 @@ __all__ = [
     "high_leverage_points",
     "high_vif_predictors",
     "generalized_vif",
+    "variance_decomposition",
     "pearson_chi_squared_logistic",
     "pearson_chi_squared_poisson",
     "logistic_pearson_residuals",
@@ -549,6 +563,7 @@ __all__ = [
     "logistic",
     "logistic_regression",
     "poisson",
+    "gamma",
     "negative_binomial",
     "tweedie",
     "probit",
@@ -575,6 +590,7 @@ __all__ = [
     "bls_summary",
     "logistic_summary",
     "poisson_summary",
+    "gamma_summary",
     "negative_binomial_summary",
     "tweedie_summary",
     "probit_summary",
@@ -593,6 +609,7 @@ __all__ = [
     "nnls_predict",
     "logistic_predict",
     "poisson_predict",
+    "gamma_predict",
     "negative_binomial_predict",
     "tweedie_predict",
     "probit_predict",
@@ -653,6 +670,7 @@ __all__ = [
     # Summary / predict completeness (issue #18)
     "quantile_summary",
     "quantile_predict",
+    "quantile_process",
     "isotonic_predict",
     "lm_dynamic_predict",
     # Result-ergonomics helpers (expression Struct-column surface)

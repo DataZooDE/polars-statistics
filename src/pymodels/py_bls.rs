@@ -25,6 +25,13 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of iterations for the active set algorithm.
 /// tol : float, default 1e-6
 ///     Convergence tolerance.
+/// lower_bounds : sequence of float, optional
+///     Per-coefficient lower bounds (one per feature; ``-inf`` for
+///     unbounded). Overrides ``lower_bound`` (anofox-regression
+///     ``BlsRegressorBuilder::lower_bounds``; R ``bvls(bl=)``).
+/// upper_bounds : sequence of float, optional
+///     Per-coefficient upper bounds (one per feature; ``inf`` for
+///     unbounded). Overrides ``upper_bound`` (R ``bvls(bu=)``).
 #[pyclass(name = "BLS")]
 pub struct PyBLS {
     lower_bound: Option<f64>,
@@ -32,6 +39,8 @@ pub struct PyBLS {
     with_intercept: bool,
     max_iter: usize,
     tol: f64,
+    lower_bounds: Option<Vec<f64>>,
+    upper_bounds: Option<Vec<f64>>,
     fitted: Option<Box<dyn FittedRegressor + Send + Sync>>,
     /// Captured from the concrete fit at `fit` time — `HasModelInfo` is not a
     /// supertrait of `FittedRegressor`, so it cannot be read back from the
@@ -43,7 +52,8 @@ pub struct PyBLS {
 #[pymethods]
 impl PyBLS {
     #[new]
-    #[pyo3(signature = (lower_bound=None, upper_bound=None, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-6))]
+    #[pyo3(signature = (lower_bound=None, upper_bound=None, add_intercept=None, with_intercept=None, max_iter=1000, tol=1e-6, lower_bounds=None, upper_bounds=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         lower_bound: Option<f64>,
@@ -52,7 +62,18 @@ impl PyBLS {
         with_intercept: Option<bool>,
         max_iter: usize,
         tol: f64,
+        lower_bounds: Option<Vec<f64>>,
+        upper_bounds: Option<Vec<f64>>,
     ) -> PyResult<Self> {
+        if let (Some(lo), Some(up)) = (&lower_bounds, &upper_bounds) {
+            if lo.len() != up.len() {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "lower_bounds has {} entries but upper_bounds has {}",
+                    lo.len(),
+                    up.len()
+                )));
+            }
+        }
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -61,6 +82,8 @@ impl PyBLS {
             with_intercept,
             max_iter,
             tol,
+            lower_bounds,
+            upper_bounds,
             fitted: None,
             model_info: None,
         })
@@ -76,6 +99,8 @@ impl PyBLS {
             with_intercept,
             max_iter,
             tol,
+            lower_bounds: None,
+            upper_bounds: None,
             fitted: None,
             model_info: None,
         }
@@ -100,6 +125,26 @@ impl PyBLS {
         }
         if let Some(ub) = slf.upper_bound {
             builder = builder.upper_bound_all(ub);
+        }
+        for (name, bounds) in [
+            ("lower_bounds", &slf.lower_bounds),
+            ("upper_bounds", &slf.upper_bounds),
+        ] {
+            if let Some(b) = bounds {
+                if b.len() != x_mat.ncols() {
+                    return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                        "{name} has {} entries but X has {} columns",
+                        b.len(),
+                        x_mat.ncols()
+                    )));
+                }
+            }
+        }
+        if let Some(lo) = &slf.lower_bounds {
+            builder = builder.lower_bounds(lo.clone());
+        }
+        if let Some(up) = &slf.upper_bounds {
+            builder = builder.upper_bounds(up.clone());
         }
 
         let model = builder.build();

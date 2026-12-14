@@ -266,7 +266,37 @@ df.select(
 )
 ```
 
-For single-column groups GVIF coincides with `vif`.
+For single-column groups GVIF coincides with `vif`. Since 0.11.0 the output also
+carries `df` (columns per group) and `adjusted_gvif` = `GVIF^(1/(2·df))`, the `Df` and
+`GVIF^(1/(2*Df))` columns of R `car::vif` (validated against car 3.1-5 to 1e-9).
+
+---
+
+### `variance_decomposition`
+
+Belsley–Kuh–Welsch collinearity diagnostics (0.11.0): variance-decomposition
+proportions of the unit-column-length design, as R `olsrr::ols_eigen_cindex` /
+`perturb::colldiag`.
+
+```python
+ps.variance_decomposition(
+    *x: Union[pl.Expr, str],
+    add_intercept: bool = True,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{eigenvalue: List[Float64], condition_index: List[Float64],
+proportions: List[List[Float64]], n_observations: UInt32}` — one entry per component
+(decreasing singular value); `proportions[k][j]` is the share of the variance of
+coefficient `j` (intercept first) associated with component `k`. Two or more
+proportions above 0.5 on a component with a high condition index (> 30) point to a near
+dependency. Rows with a null or non-finite value are dropped. Validated against olsrr
+0.7.0 on `mtcars` (`mpg ~ wt + hp + disp + drat`) to 1e-8.
+
+```python
+bkw = df.select(ps.variance_decomposition("wt", "hp", "disp", "drat").alias("b"))["b"][0]
+bkw["condition_index"], bkw["proportions"]
+```
 
 ---
 

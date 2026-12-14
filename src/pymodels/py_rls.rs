@@ -3,7 +3,7 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{FittedRegressor, Regressor, RlsRegressor};
+use anofox_regression::solvers::{FittedRegressor, FittedRls, Regressor, RlsRegressor};
 use anofox_regression::{HasModelInfo, ModelInfo};
 
 use crate::utils::{IntoNumpy, ToFaer};
@@ -30,7 +30,7 @@ pub struct PyRLS {
     forgetting_factor: f64,
     with_intercept: bool,
     initial_p_diagonal: f64,
-    fitted: Option<Box<dyn FittedRegressor + Send + Sync>>,
+    fitted: Option<FittedRls>,
     /// Captured from the concrete fit at `fit` time — `HasModelInfo` is not a
     /// supertrait of `FittedRegressor`, so it cannot be read back from the
     /// boxed `fitted` field once type-erased.
@@ -79,7 +79,7 @@ impl PyRLS {
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
 
         slf.model_info = Some(fitted.model_info());
-        slf.fitted = Some(Box::new(fitted));
+        slf.fitted = Some(fitted);
         Ok(slf)
     }
 
@@ -159,6 +159,51 @@ impl PyRLS {
     #[getter]
     fn initial_p_diagonal_value(&self) -> f64 {
         self.initial_p_diagonal
+    }
+
+    /// Current ``P`` matrix (inverse covariance estimate, intercept first when
+    /// fitted; anofox-regression ``FittedRls::p_matrix``).
+    #[getter]
+    fn p_matrix<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("RLS"))?;
+        Ok(fitted.p_matrix().into_numpy(py))
+    }
+
+    /// Online update with one new observation (anofox-regression
+    /// ``FittedRls::update``): returns the prediction for ``x`` made *before*
+    /// the update, then updates the coefficients and ``p_matrix``. A
+    /// non-finite ``y`` or feature value skips the row (state unchanged) and
+    /// returns NaN. Fit statistics (``r_squared`` ...) keep describing the
+    /// batch passed to :meth:`fit`.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_features,)
+    ///     The new feature row.
+    /// y : float
+    ///     The new response.
+    ///
+    /// Returns
+    /// -------
+    /// float
+    ///     The a-priori prediction for ``x``.
+    fn update<'py>(&mut self, x: PyReadonlyArray1<'py, f64>, y: f64) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_mut()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("RLS"))?;
+        let x_col = x.to_faer();
+        let p = fitted.coefficients().nrows();
+        if x_col.nrows() != p {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "x has {} values but the model has {p} features",
+                x_col.nrows()
+            )));
+        }
+        Ok(fitted.update(&x_col, y))
     }
 
     /// Model type, error family (R naming; None for estimators without a

@@ -46,10 +46,17 @@ ps.logistic_regression(
     max_iter: int = 100,
     tol: float = 1e-8,
     with_intercept: bool = True,
+    compute_inference: bool = False,   # 0.11.0
+    confidence_level: float = 0.95,    # 0.11.0
 ) -> pl.Expr
 ```
 
-**Returns:** See [GLM Output](../outputs.md#glm-output)
+**Returns:** See [GLM Output](../outputs.md#glm-output), plus (0.11.0) trailing Wald
+inference fields `std_errors`, `z_values`, `p_values`, `conf_interval_lower`,
+`conf_interval_upper` (lists over the slopes) and `intercept_std_error`,
+`intercept_p_value` — empty / `NaN` unless `compute_inference=True`. With
+`penalty="none"` they match R `summary(glm(..., family = binomial))` and
+`confint.default`.
 
 **Example:**
 ```python
@@ -116,8 +123,12 @@ ps.tweedie(
     var_power: float = 1.5,      # 0=Gaussian, 1=Poisson, 2=Gamma, 3=InvGaussian
     lambda_: float = 0.0,        # L2 (Ridge) regularization strength
     with_intercept: bool = True,
+    link_power: float | None = None,  # 0.11.0: η = μ^q (0 = log); None = canonical 1 - var_power
 ) -> pl.Expr
 ```
+
+`link_power` is also accepted by `tweedie_summary` and `tweedie_predict` (R
+`statmod::tweedie(var.power, link.power)`).
 
 **Returns:** See [GLM Output](../outputs.md#glm-output)
 
@@ -136,6 +147,30 @@ density (and therefore a well-defined likelihood) exists only for `var_power` in
 closed-form density, so `aic`/`bic` are `NaN` by design — this is not a bug. See
 [GLM Output](../outputs.md#glm-output) and [Tweedie](../classes/glm.md#tweedie)
 for the full behaviour.
+
+---
+
+## `gamma`
+
+Gamma GLM (variance `φ μ²`, strictly positive response), as R
+`glm(family = Gamma(link = "log"))` (0.11.0). Equal to `tweedie(var_power=2)` and to the
+[`Gamma`](../classes/glm.md#gamma) class; `gamma_summary` and `gamma_predict` mirror
+`poisson_summary` / `poisson_predict` (including `se=True`).
+
+```python
+ps.gamma(
+    y: Union[pl.Expr, str],
+    *x: Union[pl.Expr, str],
+    lambda_: float = 0.0,
+    with_intercept: bool = True,
+    link_power: float = 0.0,     # 0 = log (default), -1 = inverse (canonical), 1 = identity
+) -> pl.Expr
+ps.gamma_summary("cost", "x1", "x2")                    # term, estimate, std_error, statistic, p_value
+ps.gamma_predict("cost", "x1", "x2", interval="confidence", se=True)   # prefix "gamma"
+```
+
+**Returns:** See [GLM Output](../outputs.md#glm-output). Validated against R `glm`
+(coefficients, `summary` table, `predict(se.fit = TRUE)`, AIC).
 
 ---
 

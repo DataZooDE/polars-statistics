@@ -55,7 +55,20 @@ model.aic               # float
 model.bic               # float
 model.std_errors        # np.ndarray (if compute_inference=True)
 model.p_values          # np.ndarray (if compute_inference=True)
+
+# 0.11.0
+model.vcov()                    # covariance, intercept first (R vcov(greybox::alm)) | None
+model.t_statistics              # estimate / SE of the slopes | None
+model.conf_interval_lower, model.conf_interval_upper   # | None
+model.intercept_std_error, model.intercept_t_statistic, model.intercept_p_value
+model.intercept_conf_interval   # (lo, hi) | None
+model.loss                      # "likelihood", "mse", "mae", "ham" or "role"
+model.extra_parameter           # df / shape / size of the fit, None if the family has none
+model.converged, model.iterations
 ```
+
+`vcov()` and the intervals follow greybox (`vcov.alm`, `confint.alm`); validated for the
+normal, Laplace, Poisson and log-normal families against greybox 2.0.9 (1e-3).
 
 ---
 

@@ -31,16 +31,19 @@ medians = model.predict_median(x)            # predict_quantile(x, p=0.5)
 survival = model.predict_survival(x, t=5.0)  # S(t | x) = P(T > t | x)
 cdf = model.predict_cdf(x, t=5.0)            # F(t | x) = 1 - S(t | x)
 
-curves = model.survival_curve(x, times=[1.0, 5.0, 10.0])  # (n, 3): S(t | x) per row and time
-qs = model.quantiles(x, probs=[0.1, 0.5, 0.9])            # (n, 3) survival-time quantiles
-z = model.standardized_residuals(x, time)                 # (log t - lp) / scale
-cs = model.cox_snell_residuals(x, time)                   # -log S(t | x)
-scores = model.score_contributions(x, time, event)        # (n, k), vcov order
-v_cl = model.cluster_vcov(x, time, event, cluster_ids)    # survreg(..., cluster = id)
+# 0.11.0: whole curves, residuals and score contributions
+curves = model.survival_curve(x, times=[1, 2, 5])   # (n_rows, n_times) — psurvreg(lower.tail = FALSE)
+qs = model.quantiles(x, probs=[0.1, 0.5, 0.9])       # (n_rows, n_probs) — predict(type = "quantile")
+z = model.standardized_residuals(x, time)            # (log t − η)/σ
+cs = model.cox_snell_residuals(x, time)              # −log S(t | x)
+S = model.score_contributions(x, time, event)        # (n, k) score rows, order of model.vcov
+robust = model.vcov @ S.T @ S @ model.vcov           # = survreg(robust = TRUE)$var
+v_cl = model.cluster_vcov(x, time, event, cluster_ids)  # survreg(..., cluster = id)
 ```
 
-`cluster_vcov` takes 1-D (one-way) or `(n, d)` cluster labels and `cluster_type="robcov"`
-(default: survreg's infinitesimal jackknife) or `"hc0"`…`"hc3"` with `cadjust`; it needs
+`cluster_vcov` takes 1-D (one-way) or `(n, d)` cluster labels and `cluster_type="hc0"`
+(default, without `cadjust`: survreg's infinitesimal jackknife, also spelled `"robcov"`) or
+`"hc1"`…`"hc3"` with `cadjust`; it needs
 `compute_inference=True`. The parameter order is that of `vcov` (intercept, coefficients,
 `log(scale)`). Validated against R `survreg(..., cluster = id)`; the standardized and
 Cox–Snell residuals against `survreg` Weibull fits.

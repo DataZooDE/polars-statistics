@@ -79,6 +79,7 @@ fn _polars_statistics(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Survival
     m.add_class::<pymodels::PyAFT>()?;
+    m.add_function(wrap_pyfunction!(pymodels::glm_common::wald_test_fn, m)?)?;
     m.add_class::<pymodels::PyCoxPH>()?;
 
     // Augmented Linear Model

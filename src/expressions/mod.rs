@@ -9,6 +9,7 @@ mod correlation;
 mod cox;
 mod distributional;
 mod forecast;
+mod glm_likelihood;
 mod inputs;
 mod modern;
 mod nonparametric;
@@ -37,6 +38,8 @@ pub use cox::*;
 pub use distributional::*;
 #[allow(unused_imports)]
 pub use forecast::*;
+#[allow(unused_imports)]
+pub use glm_likelihood::*;
 #[allow(unused_imports)]
 pub use modern::*;
 #[allow(unused_imports)]

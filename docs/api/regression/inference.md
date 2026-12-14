@@ -20,7 +20,7 @@ F test of a reduced linear model against a full model that contains it — R
 ```python
 ps.nested_f_test(
     y: Union[pl.Expr, str],
-    reduced: Sequence[Union[pl.Expr, str]],   # may be empty: intercept-only model
+    reduced: Sequence[Union[pl.Expr, str]] | Sequence[int],   # may be empty: intercept-only
     full: Sequence[Union[pl.Expr, str]],
     add_intercept: bool = True,
 ) -> pl.Expr
@@ -31,6 +31,11 @@ ps.nested_f_test(
 columns add nothing (as R). The reduced design must lie in the column span of the full
 design (checked numerically); otherwise every field is NaN / null. An empty `reduced`
 gives the overall F test of the full model.
+
+**Reduced model by index** (0.11.0): a sequence of `int` for `reduced` selects the reduced
+model as 0-based positions in `full` (anofox-regression `nested_f_test_indices`), so the
+models are nested by construction — `reduced=[0, 2], full=["x1", "x2", "x3", "x4"]` is
+`anova(lm(y ~ x1 + x3), lm(y ~ x1 + x2 + x3 + x4))`. Out-of-range or repeated indices raise.
 
 **Returns:** `Struct{f_statistic, df1, df2, p_value, rss_reduced, rss_full,
 adj_r_squared_reduced, adj_r_squared_full, n_observations}` — see
@@ -60,8 +65,12 @@ ps.anova_table(
     terms: Sequence[Sequence[int]] | None = None,   # group columns into terms
     term_names: Sequence[str] | None = None,
     add_intercept: bool = True,
+    rank_tolerance: float = 1e-10,   # 0.11.0
 ) -> pl.Expr
 ```
+
+`rank_tolerance` (0.11.0) is the relative rank tolerance of the QR fits: a column whose
+pivot falls below it is aliased (`df = 0`).
 
 Every F test uses the full model's residual mean square, so the type I sums of squares
 add up to `TSS − RSS` and depend on the column order; type II is order-invariant. By
@@ -100,8 +109,13 @@ ps.breusch_pagan(
     *x: Union[pl.Expr, str],
     studentize: bool = True,     # Koenker (1981) n·R² (bptest default); False: BP (1979)
     add_intercept: bool = True,
+    z: Sequence[Union[pl.Expr, str]] | None = None,   # 0.11.0: auxiliary regressors
 ) -> pl.Expr
 ```
+
+`z` (0.11.0) gives the variance model its own regressors, as
+`bptest(lm(y ~ x), varformula = ~ z)` (default: `x`). Validated against lmtest 0.9-40
+for both statistics (1e-9).
 
 **Returns:** `Struct{statistic, df, p_value}` — `statistic ~ χ²(df)` under
 homoskedasticity. See [Heteroskedasticity Test Output](../outputs.md#heteroskedasticity-test-output).
@@ -134,6 +148,65 @@ df.group_by("store").agg(
     ps.white_test("y", "x1", "x2").alias("white"),
 )
 ```
+
+---
+
+## `lr_test`
+
+Likelihood-ratio test of nested GLMs, R `anova(glm(y ~ reduced), glm(y ~ full), test =
+"LRT")`: `(D_reduced − D_full)/φ` on `k_full − k_reduced` d.f. (φ = 1 for binomial /
+Poisson / negative binomial, the full model's Pearson dispersion otherwise). Both models
+are fitted by IRLS on the complete rows.
+
+```python
+ps.lr_test(
+    y, reduced, full,
+    family="binomial",      # "poisson", "gamma", "tweedie", "negative_binomial", "gaussian"
+    link=None,              # binomial: logit/probit/cloglog; poisson: log/identity/sqrt
+    var_power=1.5, link_power=0.0, theta=None,   # tweedie / gamma / negative_binomial
+    weights=None, offset=None, add_intercept=True,
+)
+```
+
+**Returns:** `{statistic, df, p_value, deviance_reduced, deviance_full, dispersion,
+n_observations}`. `reduced` may be empty (intercept-only) or a list of positions in
+`full`.
+
+## `glm_score_test`
+
+Rao score test for adding `added` to the reduced GLM, evaluated at the reduced fit only:
+`statistic` / `p_value` as `anova(fit0, fit1, test = "Rao")` (scaled by the larger
+model's dispersion), `z` per added column as `statmod::glm.scoretest`. Same family
+options as `lr_test`.
+
+```python
+ps.glm_score_test(y, reduced=["x1"], added=["x2", "x3"], family="poisson", offset="log_expo")
+```
+
+**Returns:** `{statistic, df, p_value, z (list), n_observations}`.
+
+## `profile_confint`
+
+Profile-likelihood confidence intervals, R `confint(glm(...), level=)` (R >= 4.4;
+`MASS::confint.glm` before). A bound the profiling grid does not reach is NaN.
+
+```python
+ps.profile_confint(y, *x, family="binomial", level=0.95, ...)
+```
+
+**Returns:** `{estimate, lower, upper, n_observations}` (lists, intercept first).
+
+## `wald_test`
+
+A plain function (not an expression) on any estimate and covariance:
+`ps.wald_test(beta, vcov, contrast, rhs=None, df_residual=None)` tests `H0: C β = r`
+with `W = (Cβ − r)ᵀ (C V Cᵀ)⁻¹ (Cβ − r)` on `q = rows(C)` d.f. (χ²), or `F = W/q` on
+`(q, df_residual)` when `df_residual` is given — `car::linearHypothesis`. Returns
+`{statistic, df, p_value, f_statistic, df_residual}`. Pass a `cluster_vcov` for a
+cluster-robust test; GLM classes also have `.wald_test(C, rhs=, vcov=)`.
+
+Validated against upstream `r_validation_likelihood` (glm, anova LRT / Rao,
+glm.scoretest, confint) and `r_validation_anova` (linearHypothesis).
 
 ---
 

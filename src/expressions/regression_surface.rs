@@ -15,10 +15,12 @@ use pyo3_polars::derive::polars_expr;
 use serde::Deserialize;
 
 use anofox_regression::diagnostics::{
-    breusch_pagan, detect_separation, white_test, HeteroskedasticityTest,
+    breusch_pagan, condition_diagnostic, detect_separation, variance_decomposition_proportions,
+    white_test, HeteroskedasticityTest,
 };
 use anofox_regression::inference::{
-    anova_table, nested_f_test, AnovaTableOptions, AnovaType, NestedFTestOptions,
+    anova_table, nested_f_test, nested_f_test_indices, AnovaTableOptions, AnovaType, NestedFTest,
+    NestedFTestOptions,
 };
 use anofox_regression::solvers::{FittedRegressor, OlsRegressor, Regressor};
 
@@ -157,6 +159,54 @@ pub fn white_test_fit(inputs: &[Series], kwargs: &WhiteTestKwargs) -> PolarsResu
     let (x, y) = complete_cases(inputs, 1)?;
     let test = ols_residuals(&x, &y, kwargs.with_intercept).and_then(|e| white_test(&e, &x).ok());
     heteroskedasticity_output(test)
+}
+
+/// Kwargs of `pl_breusch_pagan_z` (Breusch-Pagan with custom auxiliary
+/// regressors).
+#[derive(Deserialize, Clone, Debug)]
+pub struct BreuschPaganZKwargs {
+    /// Number of auxiliary-regressor columns `z` (the last `n_z` inputs).
+    pub n_z: usize,
+    /// Fit the linear model (and the auxiliary regression) with an intercept.
+    #[serde(default = "default_true")]
+    pub with_intercept: bool,
+    /// Koenker's studentized statistic (default) or the original one.
+    #[serde(default = "default_true")]
+    pub studentize: bool,
+}
+
+/// Public Rust-callable variant of `ps.breusch_pagan(..., z=...)`.
+///
+/// Input contract: `inputs[0]` = y, `inputs[1..len - n_z]` = model x columns,
+/// the last `n_z` inputs = auxiliary regressors z (R
+/// `lmtest::bptest(lm(y ~ x), varformula = ~ z)`). Complete cases over every
+/// column.
+pub fn breusch_pagan_z_fit(
+    inputs: &[Series],
+    kwargs: &BreuschPaganZKwargs,
+) -> PolarsResult<Series> {
+    let k = kwargs.n_z;
+    if k == 0 || inputs.len() < 2 + k {
+        return Err(polars_err!(
+            ComputeError: "breusch_pagan: expected y, at least one x column and {} z column(s)",
+            k
+        ));
+    }
+    let (all, y) = complete_cases(inputs, 1)?;
+    let p = all.ncols() - k;
+    let x = Mat::from_fn(all.nrows(), p, |i, j| all[(i, j)]);
+    let z = Mat::from_fn(all.nrows(), k, |i, j| all[(i, p + j)]);
+    let test = ols_residuals(&x, &y, kwargs.with_intercept)
+        .and_then(|e| breusch_pagan(&e, &z, kwargs.studentize).ok());
+    heteroskedasticity_output(test)
+}
+
+/// Breusch-Pagan test with custom auxiliary regressors.
+/// inputs[0] = y, then x columns, then the last `n_z` z columns.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=heteroskedasticity_output_dtype)]
+fn pl_breusch_pagan_z(inputs: &[Series], kwargs: BreuschPaganZKwargs) -> PolarsResult<Series> {
+    breusch_pagan_z_fit(inputs, &kwargs)
 }
 
 /// Breusch-Pagan heteroskedasticity test expression.
@@ -321,6 +371,68 @@ pub fn nested_f_test_fit(inputs: &[Series], kwargs: &NestedFTestKwargs) -> Polar
     } else {
         None
     };
+    nested_f_test_output(r)
+}
+
+/// Kwargs of `pl_nested_f_test_indices`.
+#[derive(Deserialize, Clone, Debug)]
+pub struct NestedFTestIndicesKwargs {
+    /// 0-based indices (into the full-model columns) of the reduced model's
+    /// columns; empty for the intercept-only model.
+    pub reduced: Vec<usize>,
+    /// Fit both models with an intercept.
+    #[serde(default = "default_true")]
+    pub with_intercept: bool,
+}
+
+/// Public Rust-callable variant of `ps.nested_f_test(y, reduced=[indices],
+/// full=[...])` (anofox-regression `nested_f_test_indices`): the reduced
+/// model is the subset `reduced` of the full-model columns, so the models are
+/// nested by construction.
+///
+/// Input contract: `inputs[0]` = y, `inputs[1..]` = full-model columns.
+/// Invalid (out-of-range or repeated) indices raise.
+pub fn nested_f_test_indices_fit(
+    inputs: &[Series],
+    kwargs: &NestedFTestIndicesKwargs,
+) -> PolarsResult<Series> {
+    if inputs.len() < 2 {
+        return Err(polars_err!(
+            ComputeError: "nested_f_test: expected y and at least one full-model column"
+        ));
+    }
+    let p = inputs.len() - 1;
+    for (k, &j) in kwargs.reduced.iter().enumerate() {
+        if j >= p || kwargs.reduced[..k].contains(&j) {
+            return Err(polars_err!(
+                ComputeError: "nested_f_test: reduced index {} is out of range or repeated ({} full-model columns)",
+                j,
+                p
+            ));
+        }
+    }
+    let (x, y) = complete_cases(inputs, 1)?;
+    let options = NestedFTestOptions::default().with_intercept(kwargs.with_intercept);
+    let r = if x.nrows() > 0 {
+        nested_f_test_indices(&x, &y, &kwargs.reduced, &options).ok()
+    } else {
+        None
+    };
+    nested_f_test_output(r)
+}
+
+/// Nested-model F test with the reduced model given as column indices.
+/// inputs[0] = y, inputs[1..] = full-model columns.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=nested_f_test_output_dtype)]
+fn pl_nested_f_test_indices(
+    inputs: &[Series],
+    kwargs: NestedFTestIndicesKwargs,
+) -> PolarsResult<Series> {
+    nested_f_test_indices_fit(inputs, &kwargs)
+}
+
+fn nested_f_test_output(r: Option<NestedFTest>) -> PolarsResult<Series> {
     let u32_opt = |v: Option<usize>| Series::new("".into(), [v.map(|v| v as u32)]);
     let fields = [
         Series::new(
@@ -420,6 +532,51 @@ fn anova_table_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
 /// uses the residual mean square of the full model. Invalid `terms` raise; a
 /// failed fit gives empty lists and NaN / null residual fields.
 pub fn anova_table_fit(inputs: &[Series], kwargs: &AnovaTableKwargs) -> PolarsResult<Series> {
+    anova_table_fit_with(inputs, kwargs, &AnovaTableToleranceKwargs::default())
+}
+
+/// Additional kwargs of `pl_anova_table`: the rank tolerance of the fits.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct AnovaTableToleranceKwargs {
+    /// Relative rank tolerance of the QR fits (anofox-regression
+    /// `AnovaTableOptions::rank_tolerance`, default `1e-10`): a column whose
+    /// pivot is below it is aliased and adds no degree of freedom.
+    pub rank_tolerance: f64,
+}
+
+impl Default for AnovaTableToleranceKwargs {
+    fn default() -> Self {
+        Self {
+            rank_tolerance: 1e-10,
+        }
+    }
+}
+
+/// Every kwarg of the `pl_anova_table` shim.
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct AnovaTableShimKwargs {
+    /// Table options.
+    #[serde(flatten)]
+    pub base: AnovaTableKwargs,
+    /// Rank tolerance.
+    #[serde(flatten)]
+    pub tolerance: AnovaTableToleranceKwargs,
+}
+
+/// Additive variant of [`anova_table_fit`] taking the rank tolerance. Same
+/// input contract.
+pub fn anova_table_fit_with(
+    inputs: &[Series],
+    kwargs: &AnovaTableKwargs,
+    tolerance: &AnovaTableToleranceKwargs,
+) -> PolarsResult<Series> {
+    if !(tolerance.rank_tolerance.is_finite() && tolerance.rank_tolerance >= 0.0) {
+        return Err(polars_err!(
+            ComputeError: "anova_table: rank_tolerance must be finite and >= 0, got {}",
+            tolerance.rank_tolerance
+        ));
+    }
     if inputs.len() < 2 {
         return Err(polars_err!(ComputeError: "anova_table: expected y and at least one x column"));
     }
@@ -450,7 +607,8 @@ pub fn anova_table_fit(inputs: &[Series], kwargs: &AnovaTableKwargs) -> PolarsRe
     let (x, y) = complete_cases(inputs, 1)?;
     let options = AnovaTableOptions::default()
         .anova_type(anova_type)
-        .with_intercept(kwargs.with_intercept);
+        .with_intercept(kwargs.with_intercept)
+        .rank_tolerance(tolerance.rank_tolerance);
     let table = match anova_table(&x, &y, kwargs.terms.as_deref(), &options) {
         Ok(t) => Some(t),
         Err(anofox_regression::inference::AnovaTableError::InvalidTerms(m)) => {
@@ -504,6 +662,105 @@ pub fn anova_table_fit(inputs: &[Series], kwargs: &AnovaTableKwargs) -> PolarsRe
 /// inputs[0] = y, inputs[1..] = x columns.
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=anova_table_output_dtype)]
-fn pl_anova_table(inputs: &[Series], kwargs: AnovaTableKwargs) -> PolarsResult<Series> {
-    anova_table_fit(inputs, &kwargs)
+fn pl_anova_table(inputs: &[Series], kwargs: AnovaTableShimKwargs) -> PolarsResult<Series> {
+    anova_table_fit_with(inputs, &kwargs.base, &kwargs.tolerance)
+}
+
+// ============================================================================
+// Belsley-Kuh-Welsch variance-decomposition proportions
+// ============================================================================
+
+/// Kwargs of `pl_variance_decomposition`.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct VarianceDecompositionKwargs {
+    /// Include the intercept column in the design.
+    pub with_intercept: bool,
+}
+
+impl Default for VarianceDecompositionKwargs {
+    fn default() -> Self {
+        Self {
+            with_intercept: true,
+        }
+    }
+}
+
+/// Output dtype of `pl_variance_decomposition`.
+#[cfg(feature = "python")]
+fn variance_decomposition_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let list = |t: DataType| DataType::List(Box::new(t));
+    Ok(Field::new(
+        "variance_decomposition".into(),
+        DataType::Struct(vec![
+            Field::new("eigenvalue".into(), list(DataType::Float64)),
+            Field::new("condition_index".into(), list(DataType::Float64)),
+            Field::new("proportions".into(), list(list(DataType::Float64))),
+            Field::new("n_observations".into(), DataType::UInt32),
+        ]),
+    ))
+}
+
+/// Public Rust-callable variant of `ps.variance_decomposition`.
+///
+/// Input contract: `inputs` = x columns (complete cases). Belsley, Kuh &
+/// Welsch (1980) on the unit-column-length design (with the intercept column
+/// when `with_intercept`): per component `k` (decreasing singular value),
+/// `eigenvalue` = `d_k²`, `condition_index` = `d_max / d_k` and
+/// `proportions[k][j]` = share of the variance of coefficient `j` (intercept
+/// first) associated with component `k` — the rows of
+/// `olsrr::ols_eigen_cindex` / `perturb::colldiag`.
+pub fn variance_decomposition_fit(
+    inputs: &[Series],
+    kwargs: &VarianceDecompositionKwargs,
+) -> PolarsResult<Series> {
+    if inputs.is_empty() {
+        return Err(polars_err!(
+            ComputeError: "variance_decomposition: expected at least one x column"
+        ));
+    }
+    let xs: Vec<Float64Chunked> = inputs
+        .iter()
+        .map(super::inputs::as_f64)
+        .collect::<PolarsResult<Vec<_>>>()?;
+    let rows: Vec<usize> = (0..xs[0].len())
+        .filter(|&i| xs.iter().all(|c| c.get(i).is_some_and(f64::is_finite)))
+        .collect();
+    let x = Mat::from_fn(rows.len(), xs.len(), |r, j| {
+        xs[j].get(rows[r]).unwrap_or(f64::NAN)
+    });
+    let (eig, ci, props) = if x.nrows() > 0 {
+        let diag = condition_diagnostic(&x, kwargs.with_intercept);
+        let pi = variance_decomposition_proportions(&x, kwargs.with_intercept);
+        let eig: Vec<f64> = diag.singular_values.iter().map(|d| d * d).collect();
+        let props: Vec<Vec<f64>> = (0..pi.ncols())
+            .map(|k| (0..pi.nrows()).map(|j| pi[(j, k)]).collect())
+            .collect();
+        (eig, diag.condition_indices, props)
+    } else {
+        (vec![], vec![], vec![])
+    };
+    let inner: Vec<Series> = props
+        .into_iter()
+        .map(|row| Series::new("item".into(), row))
+        .collect();
+    let props_s = Series::new("item".into(), inner);
+    let fields = [
+        Series::new("eigenvalue".into(), [Series::new("item".into(), eig)]),
+        Series::new("condition_index".into(), [Series::new("item".into(), ci)]),
+        Series::new("proportions".into(), [props_s]),
+        Series::new("n_observations".into(), [x.nrows() as u32]),
+    ];
+    StructChunked::from_series("variance_decomposition".into(), 1, fields.iter())
+        .map(|ca| ca.into_series())
+}
+
+/// BKW variance-decomposition proportions expression. inputs = x columns.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=variance_decomposition_output_dtype)]
+fn pl_variance_decomposition(
+    inputs: &[Series],
+    kwargs: VarianceDecompositionKwargs,
+) -> PolarsResult<Series> {
+    variance_decomposition_fit(inputs, &kwargs)
 }

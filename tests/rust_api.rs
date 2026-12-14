@@ -4452,3 +4452,269 @@ fn stats_surface_v010_fits() {
         assert_eq!(out.struct_().unwrap().fields_as_series().len(), 6);
     }
 }
+
+/// v0.11.0 Phase 27 slice B: the additive `*_fit_with` variants and the new
+/// linear-side expressions are reachable through the rlib, and their default
+/// kwargs reproduce the original functions.
+#[test]
+fn linear_f1b_fits() {
+    let (x1, x2, x3, y) = nested_f_data();
+
+    // ridge / elastic net: default PenaltyKwargs == the original fit.
+    let r_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("lambda", 0.5),
+        scalar_bool("with_intercept", true),
+        scalar_str_null("solve_method"),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let a = ridge_fit(&r_inputs).expect("ridge_fit");
+    let b = ridge_fit_with(&r_inputs, &PenaltyKwargs::default()).expect("ridge_fit_with");
+    assert_eq!(
+        struct_f64_field(&a, "intercept"),
+        struct_f64_field(&b, "intercept")
+    );
+    let glmnet = PenaltyKwargs {
+        lambda_scaling: Some("glmnet".into()),
+        ..Default::default()
+    };
+    let g = ridge_fit_with(&r_inputs, &glmnet).expect("ridge glmnet");
+    assert!(struct_f64_field(&g, "intercept").is_finite());
+    assert!(ridge_summary_fit_with(&r_inputs, &glmnet).is_ok());
+    let bad = PenaltyKwargs {
+        lambda_scaling: Some("sklearn".into()),
+        ..Default::default()
+    };
+    assert!(ridge_fit_with(&r_inputs, &bad).is_err());
+
+    let e_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("lambda", 0.5),
+        scalar_f64("alpha", 0.5),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let e = elastic_net_fit_with(
+        &e_inputs,
+        &PenaltyKwargs {
+            lambda_scaling: None,
+            max_iter: Some(5000),
+            tol: Some(1e-10),
+        },
+    )
+    .expect("elastic_net_fit_with");
+    assert!(struct_f64_field(&e, "intercept").is_finite());
+    assert!(elastic_net_summary_fit_with(&e_inputs, &PenaltyKwargs::default()).is_ok());
+
+    // quantile summary with an L1 penalty.
+    let q_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("tau", 0.5),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+    ];
+    assert!(quantile_summary_fit_with(&q_inputs, &QuantileKwargs { alpha: 0.01 }).is_ok());
+
+    // BKW variance-decomposition proportions: one row per component.
+    let out = variance_decomposition_fit(
+        &[
+            series_f64("x1", &x1),
+            series_f64("x2", &x2),
+            series_f64("x3", &x3),
+        ],
+        &VarianceDecompositionKwargs::default(),
+    )
+    .expect("variance_decomposition_fit");
+    let props = out
+        .struct_()
+        .unwrap()
+        .field_by_name("proportions")
+        .unwrap()
+        .list()
+        .unwrap()
+        .get_as_series(0)
+        .unwrap();
+    assert_eq!(props.len(), 4);
+
+    // nested F test by index == by columns: anova(lm(y ~ x1), lm(y ~ x1 + x2 + x3)).
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+        series_f64("x3", &x3),
+    ];
+    let out = nested_f_test_indices_fit(
+        &inputs,
+        &NestedFTestIndicesKwargs {
+            reduced: vec![0],
+            with_intercept: true,
+        },
+    )
+    .expect("nested_f_test_indices_fit");
+    let f = struct_f64_field(&out, "f_statistic");
+    assert!((f - 39.167501469777505).abs() < 1e-8 * f, "F = {f}");
+    assert!(nested_f_test_indices_fit(
+        &inputs,
+        &NestedFTestIndicesKwargs {
+            reduced: vec![5],
+            with_intercept: true,
+        },
+    )
+    .is_err());
+
+    // anova_table_fit_with: the default tolerance reproduces anova_table_fit.
+    let a = anova_table_fit(&inputs, &AnovaTableKwargs::default()).expect("anova");
+    let b = anova_table_fit_with(
+        &inputs,
+        &AnovaTableKwargs::default(),
+        &AnovaTableToleranceKwargs::default(),
+    )
+    .expect("anova_table_fit_with");
+    assert_eq!(
+        struct_f64_field(&a, "residual_sum_sq"),
+        struct_f64_field(&b, "residual_sum_sq")
+    );
+
+    // breusch_pagan_z_fit with z = x reproduces breusch_pagan_fit.
+    let bp = breusch_pagan_fit(&inputs[..3], &BreuschPaganKwargs::default()).expect("bp");
+    let z_inputs = vec![
+        series_f64("y", &y),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+        series_f64("z1", &x1),
+        series_f64("z2", &x2),
+    ];
+    let bpz = breusch_pagan_z_fit(
+        &z_inputs,
+        &BreuschPaganZKwargs {
+            n_z: 2,
+            with_intercept: true,
+            studentize: true,
+        },
+    )
+    .expect("breusch_pagan_z_fit");
+    let (s, sz) = (
+        struct_f64_field(&bp, "statistic"),
+        struct_f64_field(&bpz, "statistic"),
+    );
+    assert!((s - sz).abs() < 1e-10 * s.abs().max(1.0), "{s} vs {sz}");
+}
+
+/// v0.11.0 Phase 27 slice C: quantile inference through the rlib. The default
+/// `QuantileSummaryKwargs` reproduces `quantile_summary_fit` (NaN inference
+/// columns); `se` fills them; the quantile process runs.
+#[test]
+fn quantile_inference_fits() {
+    let (x1, x2, _x3, y) = nested_f_data();
+    let q_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("tau", 0.5),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let se_col = |s: &Series| -> Vec<f64> {
+        let list = s.list().expect("list");
+        let rows = list.get_as_series(0).expect("rows");
+        rows.struct_()
+            .expect("struct")
+            .field_by_name("std_error")
+            .expect("std_error")
+            .f64()
+            .expect("f64")
+            .iter()
+            .map(|v| v.unwrap_or(f64::NAN))
+            .collect()
+    };
+    let base = quantile_summary_fit(&q_inputs).expect("quantile_summary_fit");
+    let dflt = quantile_summary_fit_se(&q_inputs, &QuantileSummaryKwargs::default())
+        .expect("quantile_summary_fit_se default");
+    assert!(se_col(&base).iter().all(|v| v.is_nan()));
+    assert!(se_col(&dflt).iter().all(|v| v.is_nan()));
+    let nid = QuantileSummaryKwargs {
+        se: Some("nid".into()),
+        ..Default::default()
+    };
+    let s = quantile_summary_fit_se(&q_inputs, &nid).expect("nid");
+    assert!(se_col(&s).iter().all(|v| v.is_finite() && *v > 0.0));
+    let bad = QuantileSummaryKwargs {
+        se: Some("rank".into()),
+        ..Default::default()
+    };
+    assert!(quantile_summary_fit_se(&q_inputs, &bad).is_err());
+
+    let p_inputs = vec![
+        series_f64("y", &y),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let process = quantile_process_fit(
+        &p_inputs,
+        &QuantileProcessKwargs {
+            taus: vec![0.25, 0.5, 0.75],
+            se: Some("iid".into()),
+            level: None,
+            n_boot: None,
+            seed: None,
+        },
+    )
+    .expect("quantile_process_fit");
+    let rows = process
+        .list()
+        .expect("list")
+        .get_as_series(0)
+        .expect("rows");
+    assert_eq!(rows.len(), 9);
+}
+
+#[test]
+fn glm_likelihood_fits() {
+    // Poisson counts on two predictors; the LR, score and profile-CI
+    // expressions are reachable and give finite results.
+    let x1: Vec<f64> = (0..40).map(|i| (i as f64) / 10.0).collect();
+    let x2: Vec<f64> = (0..40).map(|i| ((i * 7) % 11) as f64 / 5.0).collect();
+    let y: Vec<f64> = (0..40).map(|i| ((i * 3) % 7 + i / 8) as f64).collect();
+    let family = GlmFamilyKwargs {
+        family: "poisson".into(),
+        ..GlmFamilyKwargs::default()
+    };
+    let nested = GlmNestedKwargs {
+        n_reduced: 1,
+        family: family.clone(),
+    };
+    let lr_inputs = vec![
+        series_f64("y", &y),
+        series_f64("r1", &x1),
+        series_f64("f1", &x1),
+        series_f64("f2", &x2),
+    ];
+    let out = glm_lr_test_fit(&lr_inputs, &nested).expect("glm_lr_test_fit");
+    let lr = struct_f64_field(&out, "statistic");
+    assert!(lr.is_finite() && lr >= 0.0, "LR = {lr}");
+
+    let sc_inputs = vec![
+        series_f64("y", &y),
+        series_f64("r1", &x1),
+        series_f64("a1", &x2),
+    ];
+    let out = glm_score_test_fit(&sc_inputs, &nested).expect("glm_score_test_fit");
+    let rao = struct_f64_field(&out, "statistic");
+    assert!(rao.is_finite() && rao >= 0.0, "Rao = {rao}");
+
+    let ci_inputs = vec![series_f64("y", &y), series_f64("x1", &x1)];
+    let out = glm_profile_confint_fit(
+        &ci_inputs,
+        &GlmProfileKwargs {
+            level: 0.95,
+            family,
+        },
+    )
+    .expect("glm_profile_confint_fit");
+    let st = out.struct_().unwrap();
+    let lower = st.field_by_name("lower").unwrap();
+    let lower = lower.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(lower.len(), 2);
+}

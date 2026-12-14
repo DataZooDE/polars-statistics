@@ -419,6 +419,27 @@ impl PyTheilSen {
         Ok(fitted.bootstrap_replicates())
     }
 
+    /// Whether the spatial-median iteration met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the spatial-median iteration used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("TheilSen"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

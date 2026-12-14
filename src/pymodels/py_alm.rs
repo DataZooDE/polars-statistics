@@ -530,6 +530,160 @@ impl PyALM {
         Ok(fitted.result().n_observations)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Loss the fit minimised: ``"likelihood"``, ``"mse"``, ``"mae"``, ``"ham"``
+    /// or ``"role"``.
+    #[getter]
+    fn loss(&self) -> PyResult<String> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(match fitted.loss() {
+            AlmLoss::Likelihood => "likelihood".to_string(),
+            AlmLoss::MSE => "mse".to_string(),
+            AlmLoss::MAE => "mae".to_string(),
+            AlmLoss::HAM => "ham".to_string(),
+            AlmLoss::ROLE { .. } => "role".to_string(),
+            other => format!("{other:?}").to_lowercase(),
+        })
+    }
+
+    /// Extra distribution parameter of the fit (degrees of freedom, shape,
+    /// size, ...; estimated unless set), ``None`` for distributions without one.
+    #[getter]
+    fn extra_parameter(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.extra_parameter())
+    }
+
+    /// Coefficient covariance as R ``vcov(greybox::alm)``, intercept first;
+    /// ``None`` without ``compute_inference=True``.
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.vcov().map(|m| m.into_numpy(py)))
+    }
+
+    /// Wald statistics ``estimate / SE`` of the slopes (``None`` without
+    /// ``compute_inference=True``).
+    #[getter]
+    fn t_statistics<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, numpy::PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted
+            .result()
+            .t_statistics
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+
+    /// Lower confidence bounds of the slopes at ``confidence_level`` (``None``
+    /// without ``compute_inference=True``).
+    #[getter]
+    fn conf_interval_lower<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, numpy::PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted
+            .result()
+            .conf_interval_lower
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+
+    /// Upper confidence bounds of the slopes at ``confidence_level`` (``None``
+    /// without ``compute_inference=True``).
+    #[getter]
+    fn conf_interval_upper<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, numpy::PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted
+            .result()
+            .conf_interval_upper
+            .as_ref()
+            .map(|v| v.into_numpy(py)))
+    }
+
+    /// Standard error of the intercept (``None`` without inference or intercept).
+    #[getter]
+    fn intercept_std_error(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.result().intercept_std_error)
+    }
+
+    /// Wald statistic of the intercept.
+    #[getter]
+    fn intercept_t_statistic(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.result().intercept_t_statistic)
+    }
+
+    /// p-value of the intercept.
+    #[getter]
+    fn intercept_p_value(&self) -> PyResult<Option<f64>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.result().intercept_p_value)
+    }
+
+    /// Confidence interval of the intercept as ``(lower, upper)``.
+    #[getter]
+    fn intercept_conf_interval(&self) -> PyResult<Option<(f64, f64)>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(fitted.result().intercept_conf_interval)
+    }
+
+    /// Whether the optimiser met its stopping rule (anofox-regression
+    /// ``IterativeFit::converged``).
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(anofox_regression::solvers::IterativeFit::converged(fitted))
+    }
+
+    /// Iterations the optimiser used (anofox-regression ``IterativeFit::iterations``).
+    #[getter]
+    fn iterations(&self) -> PyResult<usize> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ALM"))?;
+        Ok(anofox_regression::solvers::IterativeFit::iterations(fitted))
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

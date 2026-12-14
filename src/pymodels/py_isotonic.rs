@@ -22,6 +22,9 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     - "clip": Clip to boundary values
 ///     - "nan": Return NaN for out-of-bounds
 ///     - "extrapolate": Use nearest boundary value (same as clip for step function)
+/// tolerance : float, default 1e-10
+///     Two x values closer than this are tied (pooled into one block)
+///     (anofox-regression ``IsotonicRegressorBuilder::tolerance``).
 ///
 /// Examples
 /// --------
@@ -38,6 +41,7 @@ use crate::utils::{IntoNumpy, ToFaer};
 pub struct PyIsotonic {
     increasing: bool,
     out_of_bounds: String,
+    tolerance: f64,
     fitted: Option<FittedIsotonic>,
 }
 
@@ -45,13 +49,19 @@ pub struct PyIsotonic {
 impl PyIsotonic {
     /// Create a new Isotonic regression model.
     #[new]
-    #[pyo3(signature = (increasing=true, out_of_bounds="clip"))]
-    fn new(increasing: bool, out_of_bounds: &str) -> Self {
-        Self {
+    #[pyo3(signature = (increasing=true, out_of_bounds="clip", tolerance=1e-10))]
+    fn new(increasing: bool, out_of_bounds: &str, tolerance: f64) -> PyResult<Self> {
+        if !(tolerance.is_finite() && tolerance >= 0.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "tolerance must be finite and >= 0, got {tolerance}"
+            )));
+        }
+        Ok(Self {
             increasing,
             out_of_bounds: out_of_bounds.to_string(),
+            tolerance,
             fitted: None,
-        }
+        })
     }
 
     /// Fit the model to 1D data.
@@ -63,14 +73,20 @@ impl PyIsotonic {
     /// y : array-like of shape (n_samples,)
     ///     Target values.
     ///
+    /// weights : array-like of shape (n_samples,), optional
+    ///     Non-negative observation weights (weighted pool-adjacent-violators,
+    ///     R ``Iso::pava(y, w)``).
+    ///
     /// Returns
     /// -------
     /// self
     ///     Fitted model.
+    #[pyo3(signature = (x, y, weights=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray1<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let x_col = x.to_faer();
         let y_col = y.to_faer();
@@ -81,10 +97,16 @@ impl PyIsotonic {
             _ => OutOfBounds::Clip,
         };
 
-        let model = IsotonicRegressor::builder()
+        let mut builder = IsotonicRegressor::builder()
             .increasing(slf.increasing)
             .out_of_bounds(oob)
-            .build();
+            .tolerance(slf.tolerance);
+        if let Some(w) =
+            crate::pymodels::surface::prior_weights("Isotonic", weights, y_col.nrows())?
+        {
+            builder = builder.weights(w);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit_1d(&x_col, &y_col)
@@ -107,10 +129,12 @@ impl PyIsotonic {
     /// -------
     /// self
     ///     Fitted model.
+    #[pyo3(signature = (x, y, weights=None))]
     fn fit_2d<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
@@ -130,10 +154,16 @@ impl PyIsotonic {
             _ => OutOfBounds::Clip,
         };
 
-        let model = IsotonicRegressor::builder()
+        let mut builder = IsotonicRegressor::builder()
             .increasing(slf.increasing)
             .out_of_bounds(oob)
-            .build();
+            .tolerance(slf.tolerance);
+        if let Some(w) =
+            crate::pymodels::surface::prior_weights("Isotonic", weights, y_col.nrows())?
+        {
+            builder = builder.weights(w);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit_1d(&x_col, &y_col)

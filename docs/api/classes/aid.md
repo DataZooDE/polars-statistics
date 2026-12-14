@@ -10,10 +10,14 @@ from polars_statistics import Aid
 classifier = Aid(
     intermittent_threshold: float = 0.3,  # Zero proportion threshold
     ic: str = "aicc",                     # "aic", "aicc", "bic"
+    anomaly_alpha: float = 0.05,          # 0.11.0: significance of the anomaly tests
 )
 
 result = classifier.classify(y)  # y: 1D numpy array
 ```
+
+`anomaly_alpha` (0.11.0) is the significance level of the stockout / anomaly tests
+(greybox `aid(level = 1 - anomaly_alpha)`); smaller values flag fewer observations.
 
 ---
 

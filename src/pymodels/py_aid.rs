@@ -236,18 +236,30 @@ pub struct PyAid {
     intermittent_threshold: f64,
     detect_anomalies: bool,
     ic: String,
+    anomaly_alpha: f64,
 }
 
 #[pymethods]
 impl PyAid {
     #[new]
-    #[pyo3(signature = (intermittent_threshold=0.3, detect_anomalies=true, ic="aicc"))]
-    fn new(intermittent_threshold: f64, detect_anomalies: bool, ic: &str) -> Self {
-        Self {
+    #[pyo3(signature = (intermittent_threshold=0.3, detect_anomalies=true, ic="aicc", anomaly_alpha=0.05))]
+    fn new(
+        intermittent_threshold: f64,
+        detect_anomalies: bool,
+        ic: &str,
+        anomaly_alpha: f64,
+    ) -> PyResult<Self> {
+        if !(anomaly_alpha > 0.0 && anomaly_alpha < 1.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "anomaly_alpha must be in (0, 1), got {anomaly_alpha}"
+            )));
+        }
+        Ok(Self {
             intermittent_threshold,
             detect_anomalies,
             ic: ic.to_string(),
-        }
+            anomaly_alpha,
+        })
     }
 
     /// Classify the demand pattern.
@@ -268,6 +280,7 @@ impl PyAid {
         let classifier = AidClassifier::builder()
             .intermittent_threshold(self.intermittent_threshold)
             .detect_anomalies(self.detect_anomalies)
+            .anomaly_alpha(self.anomaly_alpha)
             .build();
 
         let result = classifier.classify(&y_col);

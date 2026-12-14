@@ -189,6 +189,67 @@ impl PyPls {
         Ok(fitted.result().n_observations)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// X-weight matrix ``W`` (``p x n_components``; R ``pls::plsr(method =
+    /// "oscorespls")$loading.weights``).
+    #[getter]
+    fn weights<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.weights().into_numpy(py))
+    }
+
+    /// X-loadings ``P`` (``p x n_components``; R ``$loadings``).
+    #[getter]
+    fn x_loadings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.x_loadings().into_numpy(py))
+    }
+
+    /// Y-loadings ``Q`` (length ``n_components``; R ``$Yloadings``).
+    #[getter]
+    fn y_loadings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.y_loadings().into_numpy(py))
+    }
+
+    /// Training scores ``T`` (``n x n_components``; R ``$scores``).
+    #[getter]
+    fn scores<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.scores().into_numpy(py))
+    }
+
+    /// Column means of X used for centring (R ``$Xmeans``).
+    #[getter]
+    fn x_means<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.x_means().into_numpy(py))
+    }
+
+    /// Mean of y used for centring (R ``$Ymeans``).
+    #[getter]
+    fn y_mean(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PLS"))?;
+        Ok(fitted.y_mean())
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
