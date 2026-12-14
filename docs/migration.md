@@ -3,6 +3,32 @@
 This page documents API changes that require you to update existing code, with
 old-vs-new examples side by side.
 
+## Upgrading from 0.9 to 0.10
+
+0.10.0 adds API but removes none from Python: existing calls keep working. Some
+**outputs and defaults change**, because the backing crates (`anofox-statistics` 0.10.1,
+`anofox-regression` 0.12.2) fixed bugs and now match R or scikit-learn more closely. If
+you store results or compare them against earlier runs, check these:
+
+| Area | What changed | What to do |
+|------|--------------|------------|
+| `spa_test` / `mspe_adjusted` | `p_value_consistent` and `p_value_upper` were **swapped** before 0.10; now `p_value_consistent <= p_value_upper`. `statistic` is Hansen's studentized statistic (about √n smaller). | Code that read one column as the other gets the right value by name now; re-check stored thresholds on `statistic`. |
+| `model_confidence_set` | Follows `MCS::MCSprocedure` (shared bootstrap indices, running-max p-values). | `mcs_p_value` and `included_models` can differ from 0.9. |
+| `elastic_net` / `ElasticNet` | Returned a soft-thresholded ridge fit; now the elastic-net solution by coordinate descent. | Coefficients change for every fit with `alpha > 0` and `lambda > 0`. |
+| `PenalizedGLM` | `model_info["model_type"]` is `"glm"` (was `"penalized_glm"`); `vcov` no longer applies the dispersion twice. | Update code that branches on `model_type`. |
+| `condition_number` | `severity` labels use the scale-free Belsley–Kuh–Welsch condition index. | Labels can change for designs whose columns differ in scale; the `condition_number` field is still the raw κ. |
+| PyModels with NaN | `fit` drops rows with NaN in `X` or `y` (R `na.omit`) instead of raising or returning NaN coefficients. | `n_observations`, `residuals` and `fitted_values` cover complete cases only. Polars expressions still follow `null_policy`. |
+| GLM tolerance | `NegativeBinomial`, `Probit`, `Cloglog` and `Tweedie` default to `tol=1e-8` (was 1e-6), R's default. | Estimates move in the 5th–6th significant digit; pass `tol=1e-6` for the old setting. |
+| `LmDynamic` / `lm_dynamic` | `max_models` defaults to 4096 (was 64). | Fits with 7 or more predictors no longer fail. |
+| Python polars | Supported range is `polars>=1.10,<3`. | Upgrade polars if you are on an older 1.x release. |
+
+Other corrected outputs: `pairwise_t_test` confidence intervals (no longer NaN), ICC(2,·)
+intervals, one-sided `TTestInd`/`TTestPaired` intervals, `semi_partial_cor` with several
+covariates, repeated-measures Huynh–Feldt ε, exact one-sided rank tests, Poisson
+standard errors, PSpline fits and several GLM details. The
+[changelog](https://github.com/DataZooDE/polars-statistics/blob/main/CHANGELOG.md) lists
+each change and the reference it now matches.
+
 ## `icc`: single-column → matrix input
 
 **Affected version:** the `icc` contract changed when real ICC computation landed.

@@ -177,6 +177,8 @@ model = NegativeBinomial(
     estimate_theta: bool = True,
     lambda_: float = 0.0,
     with_intercept: bool = True,
+    max_iter: int = 100,
+    tol: float = 1e-8,           # R glm.control epsilon (was 1e-6 before 0.10)
     estimate_dispersion: bool = False,
     compute_inference: bool = True,
     confidence_level: float = 0.95,
@@ -223,6 +225,8 @@ model = Tweedie(
     link_power: float | None = None,  # None = canonical link (1 - var_power)
     lambda_: float = 0.0,
     with_intercept: bool = True,
+    max_iter: int = 100,
+    tol: float = 1e-8,           # R glm.control epsilon (was 1e-6 before 0.10)
     compute_inference: bool = True,
     confidence_level: float = 0.95,
 )
@@ -270,7 +274,7 @@ model = Probit(
     lambda_: float = 0.0,
     with_intercept: bool = True,
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,         # R glm.control epsilon (was 1e-6 before 0.10)
     compute_inference: bool = True,
     confidence_level: float = 0.95,
 )
@@ -301,7 +305,7 @@ model = Cloglog(
     lambda_: float = 0.0,
     with_intercept: bool = True,
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,         # R glm.control epsilon (was 1e-6 before 0.10)
     compute_inference: bool = True,
     confidence_level: float = 0.95,
 )
@@ -621,19 +625,19 @@ B-spline basis functions with a difference-based roughness penalty.
 from polars_statistics import PSpline
 
 model = PSpline(
-    n_knots: int = 20,            # Number of interior knots
-    degree: int = 3,              # B-spline degree (3 = cubic)
-    lambda_: float = 1.0,        # Smoothing penalty
-    with_intercept: bool = True,
+    n_basis: int = 0,             # Number of B-spline basis functions; 0 = automatic (≈ n/4, in [6, 40])
+    penalty_order: int = 2,       # Order of the difference penalty (2 = mgcv default)
+    lambda_: float | None = None, # Smoothing parameter; None = GCV selection
 )
-model.fit(x, y)   # x, y: 1D numpy arrays
+model.fit(x, y)   # x: 2-D array with exactly one column (e.g. x.reshape(-1, 1)), y: 1-D
 
 # Properties
 model.coefficients      # np.ndarray — B-spline coefficients
-model.intercept         # float or None
-model.knots             # np.ndarray — knot locations
+model.lambda_           # float — smoothing parameter used (GCV-selected or given)
+model.edf               # float — effective degrees of freedom
 model.r_squared         # float
-model.n_observations    # int
+model.rmse              # float
+model.sigma2            # float — residual variance
 
 # Predict
 smooth = model.predict(x_new)
@@ -649,12 +653,14 @@ used — the GCV-selected value when constructed with `lambda_=None`, which matc
 import numpy as np
 from polars_statistics import PSpline
 
-x = np.linspace(0, 2 * np.pi, 100)
-y = np.sin(x) + np.random.normal(0, 0.1, 100)
+x = np.linspace(0, 2 * np.pi, 100).reshape(-1, 1)
+y = np.sin(x.ravel()) + np.random.normal(0, 0.1, 100)
 
-model = PSpline(n_knots=15, lambda_=0.1)
-model.fit(x, y)
+model = PSpline().fit(x, y)       # lambda_ chosen by GCV
+print(model.lambda_, model.edf)
 smooth = model.predict(x)
+
+fixed = PSpline(n_basis=15, lambda_=0.1).fit(x, y)   # fixed basis size and penalty
 ```
 
 ---
@@ -673,7 +679,7 @@ smooth = model.predict(x)
 | `Gamma` | `lambda_`, `with_intercept` |
 | `PenalizedGLM` | `family`, `link`, `theta`, `power`, `threshold`, `lambda_`, `estimate_dispersion`, `priors`, `vcov_type`, `add_intercept`, `max_iter`, `tol`, `compute_inference`, `confidence_level` |
 | `GLMM` | `family`, `link`, `with_intercept`, `max_iter`, `tol` |
-| `PSpline` | `n_knots`, `degree`, `lambda_`, `with_intercept` |
+| `PSpline` | `n_basis`, `penalty_order`, `lambda_` |
 
 ---
 

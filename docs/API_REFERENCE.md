@@ -8,6 +8,59 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
+## New in 0.10.0
+
+Upstream crate refresh (`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2).
+The modular pages below hold the full signatures and output structs; this list is
+only an index.
+
+- **New tests** — `ttest_1samp` ([Parametric Tests](api/tests/parametric.md));
+  `ks_test_2sample`, `ad_test_ksamp`, `cvm_test_2sample`, `epps_singleton_test`
+  ([Non-Parametric Tests](api/tests/nonparametric.md#two-sample-and-k-sample-distribution-tests)).
+- **Time-series diagnostics** — `acf`, `pacf`, `ljung_box`, `box_pierce`,
+  `durbin_watson_test`. See [Time-Series Diagnostics](api/tests/timeseries.md).
+- **New options and fields on existing tests** — `p_adjust(n=)`,
+  `pairwise_t_test(conf_level=)` with real `ci_lower`/`ci_upper`;
+  `spa_test`/`mspe_adjusted` gain `p_value_lower`; `model_confidence_set` gains
+  `bootstrap_method` and the fields `mcs_p_values`, `elimination_order`;
+  `mmd_test(bandwidth=)` with a trailing `bandwidth` field;
+  `bootstrap_mean_ci(method=)` / `bootstrap_ci(method=, block_length=)`; new
+  `MovingBlockBootstrap` class. See [Forecast Tests](api/tests/forecast.md),
+  [Post-hoc Tests](api/tests/posthoc.md),
+  [Effect Sizes & Bootstrap CIs](api/tests/effect-sizes.md) and
+  [Bootstrap Classes](api/classes/bootstrap.md).
+- **Regression inference** — `predict_se()` on `OLS`, `WLS`, `Ridge`, `Logistic`, `Probit`,
+  `Cloglog`, `Poisson`, `NegativeBinomial`, `Tweedie` and `Gamma`,
+  `se=True` on the `*_predict` expressions, `OLS`/`WLS` `vcov()` / `hc_vcov()` /
+  `cluster_vcov()`. See [Summary & Predict](api/regression/summary-predict.md) and
+  [Linear Model Classes](api/classes/linear.md).
+- **Model comparison and heteroskedasticity** — `nested_f_test`, `anova_table`,
+  `breusch_pagan`, `white_test`. See
+  [Model Comparison & Heteroskedasticity](api/regression/inference.md).
+- **Diagnostics** — `partial_residuals`, `added_variable`, `press` on `OLS`/`WLS`,
+  `Ridge.loo`, `detect_separation`, and leave-one-out fields in `augment`. See
+  [Diagnostics](api/regression/diagnostics.md) and [Linear Model Classes](api/classes/linear.md).
+- **Model options** — `weights=` for `Poisson`/`Gamma`/`Tweedie`/`Quantile` `fit`,
+  `Poisson(estimate_dispersion=True)` + `dispersion`, `Quantile(alpha=)` /
+  `quantile(alpha=)`, `Huber(scale="joint")` / `huber(scale="joint")`,
+  `Ridge(conditioning_aware=...)` + `effective_lambda`,
+  `TheilSen(compute_inference=True, ci_method=...)`, GLMM Satterthwaite inference
+  (`satterthwaite`, `satterthwaite_df`, `vcov`, `inference`, `random_effects_se`,
+  `random_effects_se_matrix`), `BayesianRidge`/`ARD` `credible_intervals` and
+  `predict_std`, `PSpline.lambda_`. See [Linear Model Classes](api/classes/linear.md)
+  and [GLM Model Classes](api/classes/glm.md).
+
+**Behaviour changes** (details in the
+[changelog](https://github.com/DataZooDE/polars-statistics/blob/main/CHANGELOG.md) and
+the [Migration Guide](migration.md#upgrading-from-09-to-010)):
+`spa_test` `p_value_consistent` and `p_value_upper` were swapped before 0.10 and the
+statistic is now studentized; `model_confidence_set` follows `MCS::MCSprocedure`;
+`elastic_net` / `ElasticNet` now return the true elastic-net solution;
+`PenalizedGLM.model_info["model_type"]` is `"glm"`; condition-number severity labels
+use the scale-free Belsley–Kuh–Welsch index; PyModels drop rows with NaN in `fit`;
+`NegativeBinomial`/`Probit`/`Cloglog`/`Tweedie` default to `tol=1e-8`;
+`LmDynamic` defaults to `max_models=4096`; supported Python polars is `>=1.10,<3`.
+
 ## New in 0.8.0
 
 Upstream crate refresh (`anofox-statistics` 0.4.6, `anofox-regression` 0.5.16) —
@@ -379,8 +432,8 @@ Superior Predictive Ability (SPA) test.
 
 ```python
 ps.spa_test(
-    benchmark_loss: Union[pl.Expr, str],
-    *model_losses: Union[pl.Expr, str],
+    benchmark: Union[pl.Expr, str],     # benchmark losses
+    *models: Union[pl.Expr, str],       # one loss column per model
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
@@ -397,7 +450,7 @@ Model Confidence Set (MCS) for model selection.
 
 ```python
 ps.model_confidence_set(
-    *model_losses: Union[pl.Expr, str],
+    *models: Union[pl.Expr, str],       # one loss column per model
     alpha: float = 0.1,
     statistic: str = "range",  # "range" or "semi-quadratic"
     n_bootstrap: int = 999,
@@ -416,8 +469,8 @@ MSPE-Adjusted SPA test for nested models.
 
 ```python
 ps.mspe_adjusted(
-    benchmark_errors: Union[pl.Expr, str],
-    *model_errors: Union[pl.Expr, str],
+    benchmark: Union[pl.Expr, str],     # benchmark forecast errors
+    *models: Union[pl.Expr, str],       # errors of the competing models
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
@@ -1671,7 +1724,7 @@ probs = model.predict_proba(X_new)  # For classification models
 | `Cloglog` | `lambda_`, `with_intercept` |
 | `Gamma` *(new 0.6.0)* | `lambda_`, `with_intercept` |
 | `GLMM` *(new 0.6.0)* | `family`, `link`, `with_intercept`, `max_iter`, `tol` |
-| `PSpline` *(new 0.6.0)* | `n_knots`, `degree`, `lambda_`, `with_intercept` |
+| `PSpline` *(new 0.6.0)* | `n_basis`, `penalty_order`, `lambda_` (`None` = GCV) |
 
 ---
 

@@ -432,7 +432,7 @@ error of the predicted mean (R `se.fit`, response scale for GLMs).
 
 ## Statistical Test Output
 
-Returned by most statistical tests.
+Returned by most statistical tests (for example `durbin_watson_test`, see [Time-Series Diagnostics](tests/timeseries.md#durbin_watson_test)).
 
 ```
 Struct {
