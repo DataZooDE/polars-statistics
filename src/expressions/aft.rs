@@ -23,7 +23,7 @@ use pyo3_polars::derive::polars_expr;
 use serde::Deserialize;
 use statrs::distribution::{ContinuousCDF, Normal};
 
-use anofox_regression::solvers::aft::{AftDistribution, AftRegressor};
+use anofox_regression::solvers::aft::{AftDistribution, AftRegressor, FittedAft};
 
 #[cfg(feature = "python")]
 use crate::expressions::penalized_glm::inference_summary_output_dtype;
@@ -74,6 +74,15 @@ pub struct AftKwargs {
     /// Null-row handling for the Plan 05 Task 3 predict expressions. Unused
     /// by [`aft_fit`].
     pub null_policy: String,
+    /// Times at which `aft_predict_survival_curve` evaluates `S(t | x)`.
+    pub times: Vec<f64>,
+    /// Probabilities at which `aft_predict_quantiles` evaluates the
+    /// survival-time quantiles.
+    pub probs: Vec<f64>,
+    /// `aft_summary` only: a cluster column follows `event` (`[time, event,
+    /// cluster, *x]`) and the standard errors are cluster-robust
+    /// (`survreg(..., cluster = id)`).
+    pub has_cluster: bool,
 }
 
 impl Default for AftKwargs {
@@ -90,6 +99,9 @@ impl Default for AftKwargs {
             p: 0.5,
             t: f64::NAN,
             null_policy: "drop".to_string(),
+            times: Vec::new(),
+            probs: Vec::new(),
+            has_cluster: false,
         }
     }
 }
@@ -405,6 +417,26 @@ fn normal_quantile(p: f64) -> f64 {
 pub fn aft_summary_fit(inputs: &[Series], kwargs: &AftKwargs) -> PolarsResult<Series> {
     let regressor = build_aft(kwargs, true).map_err(|e| polars_err!(ComputeError: "{}", e))?;
 
+    // With a cluster column, drop it from the data inputs and mask the time
+    // of rows without a cluster label so they leave the fit.
+    let (data_inputs, cluster) = if kwargs.has_cluster {
+        let codes = match crate::expressions::cox::label_codes(&inputs[2]) {
+            Ok(c) => c,
+            Err(_) => return inference_summary_nan_output(),
+        };
+        let time = super::inputs::as_f64(&inputs[0])?;
+        let masked: Vec<Option<f64>> = (0..time.len()).map(|i| codes[i].and(time.get(i))).collect();
+        let mut v = vec![
+            Series::new(inputs[0].name().clone(), masked),
+            inputs[1].clone(),
+        ];
+        v.extend(inputs[3..].iter().cloned());
+        (v, Some(codes))
+    } else {
+        (inputs.to_vec(), None)
+    };
+    let inputs = data_inputs.as_slice();
+
     let (x, time, event) = match aft_inputs(inputs) {
         Ok(v) => v,
         Err(_) => return inference_summary_nan_output(),
@@ -415,6 +447,9 @@ pub fn aft_summary_fit(inputs: &[Series], kwargs: &AftKwargs) -> PolarsResult<Se
             let with_intercept = kwargs.with_intercept;
             let n_features = inputs.len() - 2;
             let inference = fitted.inference();
+            if let Some(codes) = cluster {
+                return aft_robust_summary(&fitted, &x, &time, &event, &codes, kwargs);
+            }
 
             let mut terms = Vec::new();
             let mut estimates = Vec::new();
@@ -493,6 +528,63 @@ pub fn aft_summary_fit(inputs: &[Series], kwargs: &AftKwargs) -> PolarsResult<Se
     }
 }
 
+/// Cluster-robust `aft_summary` (`survreg(..., cluster = id)`): the
+/// estimates of the fit with standard errors from upstream's
+/// `FittedAft::cluster_vcov` (`ClusterOptions::robcov`, the infinitesimal
+/// jackknife of survreg), and Wald z / p / CIs from them.
+fn aft_robust_summary(
+    fitted: &FittedAft,
+    x: &Mat<f64>,
+    time: &Col<f64>,
+    event: &[bool],
+    codes: &[Option<usize>],
+    kwargs: &AftKwargs,
+) -> PolarsResult<Series> {
+    // The data of the fit: rows with a finite time and finite features.
+    let rows: Vec<usize> = (0..time.nrows())
+        .filter(|&i| time[i].is_finite() && (0..x.ncols()).all(|j| x[(i, j)].is_finite()))
+        .collect();
+    let xf = Mat::from_fn(rows.len(), x.ncols(), |r, j| x[(rows[r], j)]);
+    let tf = Col::from_fn(rows.len(), |r| time[rows[r]]);
+    let ef: Vec<bool> = rows.iter().map(|&i| event[i]).collect();
+    let cf: Vec<usize> = rows.iter().map(|&i| codes[i].unwrap_or(0)).collect();
+    let vcov = match fitted.cluster_vcov(
+        &xf,
+        &tf,
+        &ef,
+        &[cf.as_slice()],
+        &anofox_regression::inference::ClusterOptions::robcov(),
+    ) {
+        Ok(v) => v,
+        Err(_) => return inference_summary_nan_output(),
+    };
+    let mut terms = Vec::new();
+    let mut estimates = Vec::new();
+    if let Some(b0) = fitted.intercept() {
+        terms.push("intercept".to_string());
+        estimates.push(b0);
+    }
+    for (j, b) in col_to_vec(fitted.coefficients()).into_iter().enumerate() {
+        terms.push(format!("x{}", j + 1));
+        estimates.push(b);
+    }
+    if vcov.nrows() > estimates.len() {
+        terms.push("log_scale".to_string());
+        estimates.push(fitted.scale().ln());
+    }
+    let (mut se, mut z, mut p, mut lo, mut hi) = (vec![], vec![], vec![], vec![], vec![]);
+    for (k, &b) in estimates.iter().enumerate() {
+        let s = vcov[(k, k)].sqrt();
+        let (zk, pk, l, h) = log_scale_wald(b, s, kwargs.conf_level);
+        se.push(s);
+        z.push(zk);
+        p.push(pk);
+        lo.push(l);
+        hi.push(h);
+    }
+    inference_summary_output(terms, estimates, se, z, p, lo, hi)
+}
+
 /// AFT coefficient summary expression (`ps.aft_summary`). Same input
 /// contract as `pl_aft`. kwargs: see [`AftKwargs`] (`conf_level` /
 /// `vcov_type` are read here).
@@ -535,28 +627,12 @@ fn aft_predict_output_dtype(input_fields: &[Field], kwargs: AftKwargs) -> Polars
 /// and `event` gathered for the valid rows. `lower`/`upper` are always NaN —
 /// the upstream engine has no interval-prediction method for any of the four
 /// quantities.
-fn aft_predict_impl(
+#[allow(clippy::type_complexity)]
+fn aft_predict_refit(
     inputs: &[Series],
     kwargs: &AftKwargs,
-    kind: AftPredictKind,
-) -> PolarsResult<Series> {
+) -> PolarsResult<Option<(FittedAft, Mat<f64>, Vec<bool>)>> {
     let n_rows = inputs[0].len();
-    let prefix = &kwargs.prefix;
-
-    if let AftPredictKind::Quantile(p) = kind {
-        if !(0.0..=1.0).contains(&p) {
-            return Err(
-                polars_err!(ComputeError: "aft_predict_quantile: p must be in [0, 1] (got {})", p),
-            );
-        }
-    }
-    if let AftPredictKind::Survival(t) | AftPredictKind::Cdf(t) = kind {
-        if !t.is_finite() || t <= 0.0 {
-            return Err(
-                polars_err!(ComputeError: "aft_predict: t must be finite and > 0 (got {})", t),
-            );
-        }
-    }
 
     // Mask time at rows whose event is null, exactly like `aft_inputs`, so
     // the null-policy split below excludes them from the fit under every
@@ -586,7 +662,7 @@ fn aft_predict_impl(
                 match ca.get(i) {
                     Some(0.0) => event_bool[i] = Some(false),
                     Some(1.0) => event_bool[i] = Some(true),
-                    Some(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+                    Some(_) => return Ok(None),
                     None => event_null_mask[i] = true,
                 }
             }
@@ -609,7 +685,7 @@ fn aft_predict_impl(
     let (x_fit, time_fit, valid_mask, x_pred) =
         match build_xy_with_null_policy(&processed_inputs, 0, 2, &kwargs.null_policy) {
             Ok(data) => data,
-            Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+            Err(_) => return Ok(None),
         };
 
     let valid_indices: Vec<usize> = (0..n_rows).filter(|&i| valid_mask[i]).collect();
@@ -621,7 +697,39 @@ fn aft_predict_impl(
     let regressor = build_aft(kwargs, false).map_err(|e| polars_err!(ComputeError: "{}", e))?;
 
     match regressor.fit(&x_fit, &time_fit, &event_fit) {
-        Ok(fitted) => {
+        Ok(fitted) => Ok(Some((fitted, x_pred, valid_mask))),
+        Err(_) => Ok(None),
+    }
+}
+
+/// Shared implementation for the four AFT scalar predict expressions:
+/// refit with [`aft_predict_refit`], then predict every row. `lower`/`upper`
+/// are always NaN — upstream has no interval prediction for these.
+fn aft_predict_impl(
+    inputs: &[Series],
+    kwargs: &AftKwargs,
+    kind: AftPredictKind,
+) -> PolarsResult<Series> {
+    let n_rows = inputs[0].len();
+    let prefix = &kwargs.prefix;
+
+    if let AftPredictKind::Quantile(p) = kind {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(
+                polars_err!(ComputeError: "aft_predict_quantile: p must be in [0, 1] (got {})", p),
+            );
+        }
+    }
+    if let AftPredictKind::Survival(t) | AftPredictKind::Cdf(t) = kind {
+        if !t.is_finite() || t <= 0.0 {
+            return Err(
+                polars_err!(ComputeError: "aft_predict: t must be finite and > 0 (got {})", t),
+            );
+        }
+    }
+
+    match aft_predict_refit(inputs, kwargs)? {
+        Some((fitted, x_pred, valid_mask)) => {
             let raw: Vec<f64> = match kind {
                 AftPredictKind::Quantile(p) => col_to_vec(&fitted.predict_quantile(&x_pred, p)),
                 AftPredictKind::Median => col_to_vec(&fitted.predict_median(&x_pred)),
@@ -652,7 +760,7 @@ fn aft_predict_impl(
                 prefix,
             )
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        None => prediction_nan_output_with_prefix(n_rows, prefix),
     }
 }
 
@@ -709,6 +817,93 @@ fn pl_aft_predict_survival(inputs: &[Series], kwargs: AftKwargs) -> PolarsResult
 #[polars_expr(output_type_func_with_kwargs=aft_predict_output_dtype)]
 fn pl_aft_predict_cdf(inputs: &[Series], kwargs: AftKwargs) -> PolarsResult<Series> {
     aft_predict_cdf_fit(inputs, &kwargs)
+}
+
+// ============================================================================
+// Vector predictions (survival curve / quantiles) per row
+// ============================================================================
+
+/// Output dtype of the two list predict expressions: a `List(Float64)`
+/// column named after the prefix.
+#[cfg(feature = "python")]
+fn aft_list_output_dtype(_input_fields: &[Field], kwargs: AftKwargs) -> PolarsResult<Field> {
+    Ok(Field::new(
+        kwargs.prefix.into(),
+        DataType::List(Box::new(DataType::Float64)),
+    ))
+}
+
+/// Refit, then evaluate `f(fitted, x_row)` for every predicted row (a list
+/// of NaN for rows the `"drop"` policy excludes or on a failed fit).
+fn aft_list_impl(
+    inputs: &[Series],
+    kwargs: &AftKwargs,
+    len: usize,
+    f: impl Fn(&FittedAft, &[f64]) -> Vec<f64>,
+) -> PolarsResult<Series> {
+    let n_rows = inputs[0].len();
+    let nan_row = || Series::new("item".into(), vec![f64::NAN; len]);
+    let rows: Vec<Series> = match aft_predict_refit(inputs, kwargs)? {
+        Some((fitted, x_pred, valid_mask)) => (0..n_rows)
+            .map(|i| {
+                if kwargs.null_policy == "drop" && !valid_mask[i] {
+                    nan_row()
+                } else {
+                    let row: Vec<f64> = (0..x_pred.ncols()).map(|j| x_pred[(i, j)]).collect();
+                    Series::new("item".into(), f(&fitted, &row))
+                }
+            })
+            .collect(),
+        None => (0..n_rows).map(|_| nan_row()).collect(),
+    };
+    Ok(Series::new(kwargs.prefix.as_str().into(), rows))
+}
+
+/// Public Rust-callable variant of `ps.aft_predict_survival_curve`: per row
+/// the list `S(t | x)` at each of `kwargs.times` (upstream
+/// `FittedAft::survival_curve`, R's `psurvreg(..., lower.tail = FALSE)`).
+pub fn aft_predict_survival_curve_fit(
+    inputs: &[Series],
+    kwargs: &AftKwargs,
+) -> PolarsResult<Series> {
+    if kwargs.times.is_empty() {
+        return Err(polars_err!(ComputeError: "aft_predict_survival_curve: times is empty"));
+    }
+    let times = kwargs.times.clone();
+    aft_list_impl(inputs, kwargs, times.len(), move |f, row| {
+        f.survival_curve(row, &times)
+    })
+}
+
+/// Public Rust-callable variant of `ps.aft_predict_quantiles`: per row the
+/// list of survival-time quantiles at each of `kwargs.probs` (upstream
+/// `FittedAft::quantiles`, R's `predict(survreg, type = "quantile", p =)`).
+pub fn aft_predict_quantiles_fit(inputs: &[Series], kwargs: &AftKwargs) -> PolarsResult<Series> {
+    if kwargs.probs.is_empty() {
+        return Err(polars_err!(ComputeError: "aft_predict_quantiles: probs is empty"));
+    }
+    if let Some(p) = kwargs.probs.iter().find(|p| !(0.0..=1.0).contains(*p)) {
+        return Err(polars_err!(ComputeError:
+            "aft_predict_quantiles: probs must be in [0, 1] (got {})", p));
+    }
+    let probs = kwargs.probs.clone();
+    aft_list_impl(inputs, kwargs, probs.len(), move |f, row| {
+        f.quantiles(row, &probs)
+    })
+}
+
+/// AFT survival-curve prediction expression (`ps.aft_predict_survival_curve`).
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func_with_kwargs=aft_list_output_dtype)]
+fn pl_aft_predict_survival_curve(inputs: &[Series], kwargs: AftKwargs) -> PolarsResult<Series> {
+    aft_predict_survival_curve_fit(inputs, &kwargs)
+}
+
+/// AFT multi-quantile prediction expression (`ps.aft_predict_quantiles`).
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func_with_kwargs=aft_list_output_dtype)]
+fn pl_aft_predict_quantiles(inputs: &[Series], kwargs: AftKwargs) -> PolarsResult<Series> {
+    aft_predict_quantiles_fit(inputs, &kwargs)
 }
 
 #[cfg(test)]
