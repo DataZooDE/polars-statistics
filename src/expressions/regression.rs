@@ -1027,6 +1027,69 @@ fn pl_huber(inputs: &[Series], kwargs: HuberKwargs) -> PolarsResult<Series> {
 /// Input contract: `[y, c (f64), penalty (str: "none" | "l2"), threshold (f64),
 ///                   with_intercept (bool), max_iter (u32), tol (f64), x_0, ...]`.
 pub fn logistic_regression_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    let out = logistic_regression_fit_with(inputs, &LogisticRegressionKwargs::default())?;
+    // The original five-field GLM struct.
+    let ca = out.struct_()?;
+    let fields: Vec<Series> = ca.fields_as_series().into_iter().take(5).collect();
+    StructChunked::from_series("glm".into(), 1, fields.iter()).map(|ca| ca.into_series())
+}
+
+/// Named kwargs of the `pl_logistic_regression` shim (additive; defaults keep
+/// the inference fields NaN / empty).
+#[derive(Deserialize, Clone, Debug)]
+pub struct LogisticRegressionKwargs {
+    /// Compute Wald standard errors, z values, p-values and intervals.
+    #[serde(default)]
+    pub compute_inference: bool,
+    /// Level of the Wald intervals.
+    #[serde(default = "default_confidence_level")]
+    pub confidence_level: f64,
+}
+
+impl Default for LogisticRegressionKwargs {
+    fn default() -> Self {
+        Self {
+            compute_inference: false,
+            confidence_level: 0.95,
+        }
+    }
+}
+
+fn default_confidence_level() -> f64 {
+    0.95
+}
+
+/// Output type of `pl_logistic_regression`: the GLM struct plus trailing
+/// Wald inference fields (slopes as lists, the intercept as scalars).
+#[cfg(feature = "python")]
+fn logistic_regression_output_dtype(input_fields: &[Field]) -> PolarsResult<Field> {
+    let base = glm_output_dtype(input_fields)?;
+    let DataType::Struct(mut fields) = base.dtype().clone() else {
+        unreachable!("glm_output_dtype is a struct")
+    };
+    let list = || DataType::List(Box::new(DataType::Float64));
+    fields.extend([
+        Field::new("std_errors".into(), list()),
+        Field::new("z_values".into(), list()),
+        Field::new("p_values".into(), list()),
+        Field::new("conf_interval_lower".into(), list()),
+        Field::new("conf_interval_upper".into(), list()),
+        Field::new("intercept_std_error".into(), DataType::Float64),
+        Field::new("intercept_p_value".into(), DataType::Float64),
+    ]);
+    Ok(Field::new("glm".into(), DataType::Struct(fields)))
+}
+
+/// [`logistic_regression_fit`] with the named `compute_inference` /
+/// `confidence_level` options; returns the GLM struct plus trailing
+/// `std_errors`, `z_values`, `p_values`, `conf_interval_lower`,
+/// `conf_interval_upper` (slopes) and `intercept_std_error`,
+/// `intercept_p_value` (NaN / empty without inference). Same positional
+/// input contract.
+pub fn logistic_regression_fit_with(
+    inputs: &[Series],
+    kwargs: &LogisticRegressionKwargs,
+) -> PolarsResult<Series> {
     let c = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.0);
     let penalty = inputs[2].str()?.get(0).unwrap_or("l2");
     let threshold = super::inputs::as_f64(&inputs[3])?.get(0).unwrap_or(0.5);
@@ -1034,9 +1097,10 @@ pub fn logistic_regression_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let max_iter = super::inputs::as_u32(&inputs[5])?.get(0).unwrap_or(100) as usize;
     let tol = super::inputs::as_f64(&inputs[6])?.get(0).unwrap_or(1e-6);
 
+    let nan_out = || logistic_regression_output(glm_nan_output()?, None);
     let (x, y) = match build_xy_data(inputs, 0, 7) {
         Ok(data) => data,
-        Err(_) => return glm_nan_output(),
+        Err(_) => return nan_out(),
     };
 
     let penalty_enum = match penalty {
@@ -1044,38 +1108,86 @@ pub fn logistic_regression_fit(inputs: &[Series]) -> PolarsResult<Series> {
         _ => Penalty::L2(1.0 / c),
     };
 
+    let level = kwargs.confidence_level;
     let model = LogisticRegressor::builder()
         .penalty(penalty_enum)
         .threshold(threshold)
         .with_intercept(with_intercept)
         .max_iterations(max_iter)
         .tolerance(tol)
+        .compute_inference(kwargs.compute_inference)
+        .confidence_level(if level > 0.0 && level < 1.0 {
+            level
+        } else {
+            0.95
+        })
         .build();
 
     match model.fit(&x, &y) {
         Ok(fitted) => {
             let inner = fitted.inner();
             let result = inner.result();
-            glm_output(
+            let base = glm_output(
                 fitted.intercept(),
                 &col_to_vec(fitted.coefficients()),
                 result.aic,
                 result.bic,
                 result.n_observations,
-            )
+            )?;
+            logistic_regression_output(base, kwargs.compute_inference.then_some(result))
         }
-        Err(_) => glm_nan_output(),
+        Err(_) => nan_out(),
     }
+}
+
+/// Append the Wald inference fields of `result` (or NaN / empty) to the GLM
+/// struct `base`.
+fn logistic_regression_output(
+    base: Series,
+    result: Option<&anofox_regression::core::RegressionResult>,
+) -> PolarsResult<Series> {
+    let list = |name: &str, v: Option<&faer::Col<f64>>| {
+        let inner = Series::new("item".into(), v.map(col_to_vec).unwrap_or_default());
+        Series::new(name.into(), &[inner])
+    };
+    let scalar = |name: &str, v: Option<f64>| Series::new(name.into(), &[v.unwrap_or(f64::NAN)]);
+    let mut fields: Vec<Series> = base.struct_()?.fields_as_series();
+    fields.extend([
+        list("std_errors", result.and_then(|r| r.std_errors.as_ref())),
+        list("z_values", result.and_then(|r| r.t_statistics.as_ref())),
+        list("p_values", result.and_then(|r| r.p_values.as_ref())),
+        list(
+            "conf_interval_lower",
+            result.and_then(|r| r.conf_interval_lower.as_ref()),
+        ),
+        list(
+            "conf_interval_upper",
+            result.and_then(|r| r.conf_interval_upper.as_ref()),
+        ),
+        scalar(
+            "intercept_std_error",
+            result.and_then(|r| r.intercept_std_error),
+        ),
+        scalar(
+            "intercept_p_value",
+            result.and_then(|r| r.intercept_p_value),
+        ),
+    ]);
+    StructChunked::from_series("glm".into(), 1, fields.iter()).map(|ca| ca.into_series())
 }
 
 /// Sklearn-style logistic regression expression.
 /// inputs[0] = y, inputs[1] = C, inputs[2] = penalty ("none"|"l2"),
 /// inputs[3] = threshold, inputs[4] = with_intercept, inputs[5] = max_iter (u32),
 /// inputs[6] = tol, inputs[7..] = x columns
+/// kwargs: `compute_inference`, `confidence_level` (see [`LogisticRegressionKwargs`]).
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=glm_output_dtype)]
-fn pl_logistic_regression(inputs: &[Series]) -> PolarsResult<Series> {
-    logistic_regression_fit(inputs)
+#[polars_expr(output_type_func=logistic_regression_output_dtype)]
+fn pl_logistic_regression(
+    inputs: &[Series],
+    kwargs: LogisticRegressionKwargs,
+) -> PolarsResult<Series> {
+    logistic_regression_fit_with(inputs, &kwargs)
 }
 
 /// PLS regression fit callable from Rust callers.
@@ -2756,6 +2868,21 @@ pub struct NegativeBinomialPredictKwargs {
     pub estimate_dispersion: bool,
 }
 
+/// Kwargs of the Negative Binomial predict shim: [`NegativeBinomialPredictKwargs`]
+/// plus `se` (append `{prefix}_se`, the standard error of the predicted mean,
+/// R `predict.glm(se.fit = TRUE, type = "response")`).
+#[derive(Deserialize, Clone, Debug)]
+pub struct NegativeBinomialPredictSeKwargs {
+    /// Prefix for output column names.
+    pub prefix: String,
+    /// See [`NegativeBinomialKwargs::estimate_dispersion`].
+    #[serde(default)]
+    pub estimate_dispersion: bool,
+    /// Append the standard error of the predicted mean as `{prefix}_se`.
+    #[serde(default)]
+    pub se: bool,
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_negative_binomial` expression shim.
 pub fn negative_binomial_fit(inputs: &[Series]) -> PolarsResult<Series> {
     negative_binomial_fit_with(inputs, &NegativeBinomialKwargs::default())
@@ -2816,8 +2943,23 @@ fn pl_negative_binomial(inputs: &[Series], kwargs: NegativeBinomialKwargs) -> Po
     negative_binomial_fit_with(inputs, &kwargs)
 }
 
+/// Named kwargs of the Tweedie fit / summary shims (additive; the default
+/// keeps the canonical link `link_power = 1 - var_power`).
+#[derive(Deserialize, Default, Clone, Debug)]
+pub struct TweedieKwargs {
+    /// Link power `q` (`η = μ^q`, `q = 0` is log). `None`: canonical link.
+    #[serde(default)]
+    pub link_power: Option<f64>,
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_tweedie` expression shim.
 pub fn tweedie_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    tweedie_fit_with(inputs, &TweedieKwargs::default())
+}
+
+/// Additive variant of [`tweedie_fit`] taking the named `link_power` option.
+/// Same positional input contract.
+pub fn tweedie_fit_with(inputs: &[Series], kwargs: &TweedieKwargs) -> PolarsResult<Series> {
     let var_power = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.5);
     let lambda = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[3].bool()?.get(0).unwrap_or(true);
@@ -2833,6 +2975,9 @@ pub fn tweedie_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     if lambda > 0.0 {
         builder = builder.lambda(lambda);
+    }
+    if let Some(q) = kwargs.link_power {
+        builder = builder.link_power(q);
     }
 
     let model = builder.build();
@@ -2856,8 +3001,8 @@ pub fn tweedie_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = var_power, inputs[2] = lambda (L2 regularization), inputs[3] = with_intercept, inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=glm_output_dtype)]
-fn pl_tweedie(inputs: &[Series]) -> PolarsResult<Series> {
-    tweedie_fit(inputs)
+fn pl_tweedie(inputs: &[Series], kwargs: TweedieKwargs) -> PolarsResult<Series> {
+    tweedie_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_probit` expression shim.
@@ -4199,6 +4344,12 @@ fn pl_negative_binomial_summary(
 
 /// Public Rust-callable variant. Same input contract as the `pl_tweedie_summary` expression shim.
 pub fn tweedie_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
+    tweedie_summary_fit_with(inputs, &TweedieKwargs::default())
+}
+
+/// Additive variant of [`tweedie_summary_fit`] taking the named `link_power`
+/// option. Same positional input contract.
+pub fn tweedie_summary_fit_with(inputs: &[Series], kwargs: &TweedieKwargs) -> PolarsResult<Series> {
     let var_power = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(1.5);
     let lambda = super::inputs::as_f64(&inputs[2])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[3].bool()?.get(0).unwrap_or(true);
@@ -4215,6 +4366,9 @@ pub fn tweedie_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     if lambda > 0.0 {
         builder = builder.lambda(lambda);
+    }
+    if let Some(q) = kwargs.link_power {
+        builder = builder.link_power(q);
     }
 
     let model = builder.build();
@@ -4267,8 +4421,8 @@ pub fn tweedie_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
 /// inputs[0] = y, inputs[1] = var_power, inputs[2] = lambda (L2 regularization), inputs[3] = with_intercept, inputs[4..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=summary_output_dtype)]
-fn pl_tweedie_summary(inputs: &[Series]) -> PolarsResult<Series> {
-    tweedie_summary_fit(inputs)
+fn pl_tweedie_summary(inputs: &[Series], kwargs: TweedieKwargs) -> PolarsResult<Series> {
+    tweedie_summary_fit_with(inputs, &kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_probit_summary` expression shim.
@@ -5658,6 +5812,22 @@ pub fn negative_binomial_predict_fit_with(
     inputs: &[Series],
     kwargs: NegativeBinomialPredictKwargs,
 ) -> PolarsResult<Series> {
+    negative_binomial_predict_fit_se(
+        inputs,
+        NegativeBinomialPredictSeKwargs {
+            prefix: kwargs.prefix,
+            estimate_dispersion: kwargs.estimate_dispersion,
+            se: false,
+        },
+    )
+}
+
+/// Additive variant of [`negative_binomial_predict_fit_with`] taking the named
+/// `se` option. Same positional input contract.
+pub fn negative_binomial_predict_fit_se(
+    inputs: &[Series],
+    kwargs: NegativeBinomialPredictSeKwargs,
+) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5670,7 +5840,7 @@ pub fn negative_binomial_predict_fit_with(
     let (x_fit, y, valid_mask, x_pred) = match build_xy_with_null_policy(inputs, 0, 6, null_policy)
     {
         Ok(data) => data,
-        Err(_) => return prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => return prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     };
 
     let mut builder = NegativeBinomialRegressor::builder()
@@ -5725,9 +5895,12 @@ pub fn negative_binomial_predict_fit_with(
                 (vec![f64::NAN; n_rows], vec![f64::NAN; n_rows])
             };
 
-            prediction_output_with_prefix(predictions, lower, upper, prefix)
+            let se = kwargs
+                .se
+                .then(|| predict_se_column(&fitted, &x_pred, &valid_mask, null_policy));
+            prediction_output_with_prefix_se(predictions, lower, upper, se, prefix)
         }
-        Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
+        Err(_) => prediction_nan_output_with_prefix_se(n_rows, prefix, kwargs.se),
     }
 }
 
@@ -5736,12 +5909,13 @@ pub fn negative_binomial_predict_fit_with(
 #[cfg(feature = "python")]
 fn negative_binomial_predict_output_dtype(
     input_fields: &[Field],
-    kwargs: NegativeBinomialPredictKwargs,
+    kwargs: NegativeBinomialPredictSeKwargs,
 ) -> PolarsResult<Field> {
-    predict_output_dtype_with_prefix(
+    predict_se_output_dtype(
         input_fields,
-        PredictKwargs {
+        PredictSeKwargs {
             prefix: kwargs.prefix,
+            se: kwargs.se,
         },
     )
 }
@@ -5749,14 +5923,14 @@ fn negative_binomial_predict_output_dtype(
 /// Negative Binomial prediction expression
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6..] = x columns
-/// kwargs: `prefix`, `estimate_dispersion` (named, additive — see [`NegativeBinomialPredictKwargs`]).
+/// kwargs: `prefix`, `estimate_dispersion`, `se` (named, additive — see [`NegativeBinomialPredictSeKwargs`]).
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func_with_kwargs=negative_binomial_predict_output_dtype)]
 fn pl_negative_binomial_predict(
     inputs: &[Series],
-    kwargs: NegativeBinomialPredictKwargs,
+    kwargs: NegativeBinomialPredictSeKwargs,
 ) -> PolarsResult<Series> {
-    negative_binomial_predict_fit_with(inputs, kwargs)
+    negative_binomial_predict_fit_se(inputs, kwargs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_tweedie_predict` expression shim.
@@ -5775,6 +5949,35 @@ pub fn tweedie_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsRe
 /// R `predict.glm(se.fit = TRUE, type = "response")`). Same positional input
 /// contract.
 pub fn tweedie_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
+    tweedie_predict_fit_with(
+        inputs,
+        TweediePredictKwargs {
+            prefix: kwargs.prefix,
+            se: kwargs.se,
+            link_power: None,
+        },
+    )
+}
+
+/// Kwargs of the Tweedie predict shim: [`PredictSeKwargs`] plus `link_power`.
+#[derive(Deserialize, Clone, Debug)]
+pub struct TweediePredictKwargs {
+    /// Prefix for output column names.
+    pub prefix: String,
+    /// Append the standard error of the predicted mean as `{prefix}_se`.
+    #[serde(default)]
+    pub se: bool,
+    /// See [`TweedieKwargs::link_power`].
+    #[serde(default)]
+    pub link_power: Option<f64>,
+}
+
+/// Additive variant of [`tweedie_predict_fit_se`] taking the named
+/// `link_power` option. Same positional input contract.
+pub fn tweedie_predict_fit_with(
+    inputs: &[Series],
+    kwargs: TweediePredictKwargs,
+) -> PolarsResult<Series> {
     let lambda = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.0);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let interval = inputs[3].str()?.get(0);
@@ -5797,6 +6000,9 @@ pub fn tweedie_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> Pol
 
     if lambda > 0.0 {
         builder = builder.lambda(lambda);
+    }
+    if let Some(q) = kwargs.link_power {
+        builder = builder.link_power(q);
     }
 
     let model = builder.build();
@@ -5858,9 +6064,24 @@ pub fn tweedie_predict_fit_se(inputs: &[Series], kwargs: PredictSeKwargs) -> Pol
 /// inputs[0] = y, inputs[1] = lambda (L2 regularization), inputs[2] = with_intercept, inputs[3] = interval, inputs[4] = level,
 /// inputs[5] = null_policy, inputs[6] = var_power, inputs[7..] = x columns
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func_with_kwargs=predict_se_output_dtype)]
-fn pl_tweedie_predict(inputs: &[Series], kwargs: PredictSeKwargs) -> PolarsResult<Series> {
-    tweedie_predict_fit_se(inputs, kwargs)
+#[polars_expr(output_type_func_with_kwargs=tweedie_predict_output_dtype)]
+fn pl_tweedie_predict(inputs: &[Series], kwargs: TweediePredictKwargs) -> PolarsResult<Series> {
+    tweedie_predict_fit_with(inputs, kwargs)
+}
+
+/// Output dtype of `pl_tweedie_predict` (shape of [`predict_se_output_dtype`]).
+#[cfg(feature = "python")]
+fn tweedie_predict_output_dtype(
+    input_fields: &[Field],
+    kwargs: TweediePredictKwargs,
+) -> PolarsResult<Field> {
+    predict_se_output_dtype(
+        input_fields,
+        PredictSeKwargs {
+            prefix: kwargs.prefix,
+            se: kwargs.se,
+        },
+    )
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_probit_predict` expression shim.

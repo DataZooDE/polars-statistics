@@ -1818,6 +1818,8 @@ def logistic_regression(
     with_intercept: bool | None = None,
     max_iter: int = 100,
     tol: float = 1e-8,
+    compute_inference: bool = False,
+    confidence_level: float = 0.95,
 ) -> pl.Expr:
     """Sklearn-style logistic regression as a Polars expression.
 
@@ -1840,12 +1842,23 @@ def logistic_regression(
     add_intercept : bool, default True
     max_iter : int, default 100
     tol : float, default 1e-8
+    compute_inference : bool, default False
+        Fill the trailing Wald inference fields (R ``summary(glm(...))`` for
+        ``penalty="none"``; the inverse penalized information otherwise).
+    confidence_level : float, default 0.95
+        Level of the Wald intervals, in (0, 1).
 
     Returns
     -------
     pl.Expr
-        Struct matching the GLM output schema.
+        Struct with the GLM fields (``intercept``, ``coefficients``, ``aic``,
+        ``bic``, ``n_observations``) plus ``std_errors``, ``z_values``,
+        ``p_values``, ``conf_interval_lower``, ``conf_interval_upper`` (slopes)
+        and ``intercept_std_error``, ``intercept_p_value``. They are empty /
+        NaN unless ``compute_inference=True``.
     """
+    if not 0.0 < confidence_level < 1.0:
+        raise ValueError(f"confidence_level must be in (0, 1), got {confidence_level}")
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     if isinstance(y, str):
         y = pl.col(y)
@@ -1869,6 +1882,10 @@ def logistic_regression(
             pl.lit(tol, dtype=pl.Float64),
             *x_exprs,
         ],
+        kwargs={
+            "compute_inference": bool(compute_inference),
+            "confidence_level": float(confidence_level),
+        },
         returns_scalar=True,
     )
 
@@ -1992,6 +2009,7 @@ def tweedie(
     lambda_: float = 0.0,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    link_power: float | None = None,
 ) -> pl.Expr:
     """Tweedie GLM as a Polars expression.
 
@@ -2007,6 +2025,10 @@ def tweedie(
         L2 (Ridge) regularization strength.
     add_intercept : bool, default True
         Whether to include an intercept term.
+    link_power : float, optional
+        Power link ``eta = mu**q`` (``0`` = log, ``1`` = identity, ``-1`` =
+        inverse), as R ``tweedie(link.power = )``. ``None`` (default) uses the
+        canonical ``1 - var_power``.
 
     Returns
     -------
@@ -2041,7 +2063,68 @@ def tweedie(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs={"link_power": _link_power(link_power)},
         returns_scalar=True,
+    )
+
+
+def _link_power(link_power: float | None) -> float | None:
+    """Validate an optional Tweedie / Gamma link power."""
+    if link_power is None:
+        return None
+    q = float(link_power)
+    if q != q or q in (float("inf"), float("-inf")):
+        raise ValueError(f"link_power must be finite, got {link_power}")
+    return q
+
+
+def gamma(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    lambda_: float = 0.0,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+    link_power: float = 0.0,
+) -> pl.Expr:
+    """Gamma GLM as a Polars expression (mirrors :func:`poisson`).
+
+    The Gamma family (variance ``phi * mu**2``) for strictly positive
+    responses, fitted by IRLS with the dispersion estimated as Pearson
+    chi2/df, as R ``glm(family = Gamma(link = "log"))``. Equal to
+    :func:`tweedie` with ``var_power=2`` and the :class:`Gamma` PyModel.
+
+    Parameters
+    ----------
+    y : pl.Expr or str
+        Strictly positive target variable.
+    *x : pl.Expr or str
+        Feature variables (one or more).
+    lambda_ : float, default 0.0
+        L2 (Ridge) regularization strength.
+    add_intercept : bool, default True
+        Whether to include an intercept term.
+    link_power : float, default 0.0
+        Power link ``eta = mu**q``: ``0`` log (default), ``-1`` the canonical
+        inverse link, ``1`` identity.
+
+    Returns
+    -------
+    pl.Expr
+        Struct containing GLM results (``intercept``, ``coefficients``,
+        ``aic``, ``bic``, ``n_observations``).
+
+    Examples
+    --------
+    >>> df.group_by("g").agg(ps.gamma("cost", "x1", "x2").alias("fit"))
+    """
+    return tweedie(
+        y,
+        *x,
+        var_power=2.0,
+        lambda_=lambda_,
+        add_intercept=add_intercept,
+        with_intercept=with_intercept,
+        link_power=link_power,
     )
 
 
@@ -3614,8 +3697,11 @@ def tweedie_summary(
     lambda_: float = 0.0,
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
+    link_power: float | None = None,
 ) -> pl.Expr:
     """Tweedie GLM coefficient summary in tidy format.
+
+    ``link_power`` is as in :func:`tweedie` (``None``: canonical link).
 
     Notes
     -----
@@ -3644,7 +3730,33 @@ def tweedie_summary(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
+        kwargs={"link_power": _link_power(link_power)},
         returns_scalar=True,
+    )
+
+
+def gamma_summary(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    lambda_: float = 0.0,
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+    link_power: float = 0.0,
+) -> pl.Expr:
+    """Gamma GLM coefficient summary in tidy format (mirrors :func:`poisson_summary`).
+
+    Rows ``term``, ``estimate``, ``std_error``, ``statistic`` (t, with the
+    Pearson dispersion), ``p_value``, as R ``summary(glm(family = Gamma))``.
+    ``link_power`` as in :func:`gamma`.
+    """
+    return tweedie_summary(
+        y,
+        *x,
+        var_power=2.0,
+        lambda_=lambda_,
+        add_intercept=add_intercept,
+        with_intercept=with_intercept,
+        link_power=link_power,
     )
 
 
@@ -4548,6 +4660,7 @@ def negative_binomial_predict(
     null_policy: str = "drop",
     name: str | None = None,
     estimate_dispersion: bool = False,
+    se: bool = False,
 ) -> pl.Expr:
     """Negative Binomial regression predictions with optional intervals.
 
@@ -4574,11 +4687,17 @@ def negative_binomial_predict(
         estimate, matching R ``summary.glm`` for
         ``family = negative.binomial(theta)``. The point prediction is
         unaffected; only interval width changes.
+    se : bool, default False
+        Append a ``{name}_se`` field: the delta-method standard error of the
+        predicted mean on the response scale (R
+        ``predict.glm(se.fit = TRUE, type = "response")`` of a
+        ``MASS::glm.nb`` fit).
 
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se when ``se=True``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -4604,7 +4723,11 @@ def negative_binomial_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix, "estimate_dispersion": estimate_dispersion},
+        kwargs={
+            "prefix": prefix,
+            "estimate_dispersion": estimate_dispersion,
+            "se": bool(se),
+        },
         returns_scalar=False,
     )
 
@@ -4620,6 +4743,7 @@ def tweedie_predict(
     null_policy: str = "drop",
     name: str | None = None,
     se: bool = False,
+    link_power: float | None = None,
 ) -> pl.Expr:
     """Tweedie GLM predictions with optional intervals.
 
@@ -4647,6 +4771,8 @@ def tweedie_predict(
         Append a ``{name}_se`` field: the delta-method standard error of the
         predicted mean on the response scale (R
         ``predict.glm(se.fit = TRUE, type = "response")``).
+    link_power : float, optional
+        As in :func:`tweedie` (``None``: canonical link ``1 - var_power``).
 
     Returns
     -------
@@ -4679,8 +4805,46 @@ def tweedie_predict(
             pl.lit(var_power, dtype=pl.Float64),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix, "se": bool(se)},
+        kwargs={"prefix": prefix, "se": bool(se), "link_power": _link_power(link_power)},
         returns_scalar=False,
+    )
+
+
+def gamma_predict(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    lambda_: float = 0.0,
+    add_intercept: bool = True,
+    interval: str | None = None,
+    level: float = 0.95,
+    null_policy: str = "drop",
+    name: str | None = None,
+    se: bool = False,
+    link_power: float = 0.0,
+) -> pl.Expr:
+    """Gamma GLM predictions with optional intervals (mirrors :func:`poisson_predict`).
+
+    Parameters are as in :func:`poisson_predict`; ``link_power`` as in
+    :func:`gamma`. The output prefix defaults to ``"gamma"``.
+
+    Returns
+    -------
+    pl.Expr
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se when ``se=True``.
+    """
+    return tweedie_predict(
+        y,
+        *x,
+        var_power=2.0,
+        lambda_=lambda_,
+        add_intercept=add_intercept,
+        interval=interval,
+        level=level,
+        null_policy=null_policy,
+        name=name if name is not None else "gamma",
+        se=se,
+        link_power=link_power,
     )
 
 
@@ -4848,6 +5012,9 @@ def penalized_glm_predict(
     predict_type: Literal["response", "link"] = "response",
     null_policy: Literal["drop", "drop_y_zero_x"] = "drop",
     name: str | None = None,
+    interval: Literal["confidence"] | None = None,
+    level: float = 0.95,
+    vcov_type: Literal["laplace", "sandwich", "naive"] = "laplace",
 ) -> pl.Expr:
     """Family-generic penalized GLM predictions (response or link scale).
 
@@ -4872,13 +5039,21 @@ def penalized_glm_predict(
           no way to guess a missing offset.
     name : str, optional
         Custom prefix for output column names. Defaults to ``"penalized_glm"``.
+    interval : {"confidence"} or None, default None
+        ``"confidence"`` fills ``lower``/``upper`` with Wald intervals
+        ``linkinv(eta -/+ z * se_link)`` on the ``predict_type`` scale, as R
+        ``predict.glm(se.fit = TRUE)``; ``None`` leaves them NaN.
+    level : float, default 0.95
+        Interval level, in (0, 1).
+    vcov_type : {"laplace", "sandwich", "naive"}, default "laplace"
+        Covariance at the mode used for the interval (only matters with
+        priors or ``lambda_ > 0``; see :class:`PenalizedGLM`).
 
     Returns
     -------
     pl.Expr
         Struct with ``{name}_prediction``/``{name}_lower``/``{name}_upper``
-        per row. ``lower``/``upper`` are always NaN: `FittedPenalizedGlm` has
-        no interval-prediction method (COVERAGE OPT-OUT).
+        per row (``lower``/``upper`` NaN unless ``interval="confidence"``).
 
     Examples
     --------
@@ -4904,14 +5079,20 @@ def penalized_glm_predict(
         lambda_=lambda_,
         estimate_dispersion=estimate_dispersion,
         priors=priors,
-        vcov_type="laplace",
+        vcov_type=vcov_type,
         add_intercept=add_intercept,
         max_iter=max_iter,
         tol=tol,
+        conf_level=level,
         prefix=prefix,
         predict_type=predict_type,
         null_policy=null_policy,
     )
+    if interval not in (None, "confidence"):
+        raise ValueError(f'interval must be None or "confidence", got {interval!r}')
+    if not 0.0 < level < 1.0:
+        raise ValueError(f"level must be in (0, 1), got {level}")
+    kwargs["interval"] = interval
 
     if isinstance(y, str):
         y = pl.col(y)
