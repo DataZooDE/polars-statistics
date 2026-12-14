@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
 Engine and stack upgrade: `anofox-statistics` 0.4.7 → 0.10.1 and `anofox-regression`
 0.5.22 → 0.12.2, built against polars 0.55 / pyo3 0.29. The release exposes the new
 statistics and regression surface of both crates and adopts their R-matching fixes,
@@ -937,7 +939,8 @@ because the new kwargs default to `None` / `"likelihood"`.
   - SIMD-optimized linear algebra via faer
   - Automatic parallelization for group operations
 
-[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.6.0...v0.7.0
