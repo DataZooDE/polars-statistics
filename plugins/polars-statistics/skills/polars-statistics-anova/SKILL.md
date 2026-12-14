@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-anova
-description: Use polars-statistics ANOVA — run one-way ANOVA (Fisher or Welch), two-way ANOVA, repeated-measures ANOVA, or intraclass correlation coefficient (ICC); follow up with post-hoc pairwise comparisons (Tukey HSD, pairwise t-tests, Dunn's test) and p-value adjustment (p_adjust) as Polars expressions.
+description: Use polars-statistics ANOVA — run one-way ANOVA (Fisher or Welch), two-way ANOVA, repeated-measures ANOVA with Greenhouse-Geisser / Huynh-Feldt sphericity corrections, or intraclass correlation coefficient (ICC); follow up with post-hoc pairwise comparisons (Tukey HSD, pairwise t-tests with confidence intervals, Dunn's test) and p-value adjustment (p_adjust, including R's n = total number of hypotheses) as Polars expressions.
 version: "0.9.0"
 user-invocable: false
 ---
@@ -140,10 +140,10 @@ ps.repeated_measures_anova(value, subject, condition, compute_sphericity=True)
 | `error_ss` | Error sum of squares |
 | `error_ms` | Error mean square |
 | `mauchly_w` | Mauchly's W statistic (NaN if `compute_sphericity=False`) |
-| `mauchly_p_value` | Mauchly's W p-value |
+| `mauchly_p_value` | Mauchly's W p-value (includes the second-order term of R `stats::mauchly.test` since 0.10.0) |
 | `gg_epsilon` | Greenhouse-Geisser epsilon |
 | `gg_p_value` | GG-corrected p-value |
-| `hf_epsilon` | Huynh-Feldt epsilon |
+| `hf_epsilon` | Huynh-Feldt epsilon — Lecoutre's corrected estimate, capped at 1, as R `afex`/`car` (since 0.10.0) |
 | `hf_p_value` | HF-corrected p-value |
 | `grand_mean` | Grand mean of `value` |
 
@@ -189,8 +189,11 @@ ps.icc(*rater_cols, icc_type="icc2")
 | `p_value` | f64 | p-value for H0: ICC = 0 |
 | `ci_lower` | f64 | Lower 95% confidence bound |
 | `ci_upper` | f64 | Upper 95% confidence bound |
-| `n_subjects` | f64 | Number of subjects (rows) |
-| `n_raters` | f64 | Number of raters (columns passed) |
+| `n_subjects` | u32 | Number of subjects (rows) |
+| `n_raters` | u32 | Number of raters (columns passed) |
+
+The CI follows R `psych::ICC`; for ICC(2,1) and ICC(2,k) it is the Shrout-Fleiss /
+McGraw-Wong interval with Satterthwaite degrees of freedom (since 0.10.0, see Gotcha 11).
 
 ---
 
@@ -205,9 +208,9 @@ follow up with one of these to find which pairs of groups actually differ. Unlik
 ```python
 # verify: skip -- function signature reference (not runnable Python; no DataFrame context)
 ps.tukey_hsd(values, groups, conf_level=0.95)
-ps.pairwise_t_test(values, groups, pooled_sd=True, p_adjust_method="holm", alternative="two-sided")
+ps.pairwise_t_test(values, groups, pooled_sd=True, p_adjust_method="holm", alternative="two-sided", conf_level=0.95)
 ps.dunn_test(values, groups, p_adjust_method="holm")
-ps.p_adjust(p, method="holm")
+ps.p_adjust(p, method="holm", n=None)
 ps.ptukey(q, nmeans, df, nranges=1, lower_tail=True)
 ps.qtukey(p, nmeans, df, nranges=1, lower_tail=True)
 ```
@@ -219,22 +222,26 @@ ps.qtukey(p, nmeans, df, nranges=1, lower_tail=True)
 | `pairwise_t_test` | `pooled_sd` | `True` | `True` pools the SD over all groups (R default); `False` runs a per-pair Welch t-test |
 | `pairwise_t_test` | `p_adjust_method` | `"holm"` | One of `"holm"`, `"hochberg"`, `"hommel"`, `"bonferroni"`, `"BH"` (alias `"fdr"`), `"BY"`, `"none"` (case-insensitive) |
 | `pairwise_t_test` | `alternative` | `"two-sided"` | `"two-sided"`/`"two_sided"`/`"two.sided"`, `"less"`, or `"greater"`, for `group2 - group1` |
+| `pairwise_t_test` | `conf_level` | `0.95` | Level of `ci_lower`/`ci_upper` (0.10.0); must be in `(0, 1)`, checked at build time |
 | `dunn_test` | `p_adjust_method` | `"holm"` | Same method set as `pairwise_t_test` |
 | `p_adjust` | `p`, `method` | `"holm"` | Column of raw p-values; same method set |
+| `p_adjust` | `n` | `None` | Total number of hypotheses (R `p.adjust(p, method, n)`, 0.10.0), for when only some p-values are in the column; must be at least the number of non-missing p-values. `None` uses that count |
 | `ptukey`/`qtukey` | `q`/`p`, `nmeans`, `df`, `nranges`, `lower_tail` | `nranges=1`, `lower_tail=True` | Studentized-range CDF / quantile; each arg may be a scalar or a column |
 
 **`tukey_hsd`/`pairwise_t_test`/`dunn_test` return** `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]` —
 one row per group pair (`k(k-1)/2` rows for `k` groups), ordered like R's `TukeyHSD`
 (B-A, C-A, C-B, ...). `dunn_test`'s `df`/`ci_lower`/`ci_upper` are `NaN` (`dunn.test`
 computes none of those). Since 0.10.0 `pairwise_t_test`'s `ci_lower`/`ci_upper` are real
-intervals (R `emmeans` pooled / `t.test` Welch; Bonferroni-adjusted unless
-`p_adjust_method="none"`; one-sided alternatives give an infinite bound). `p_adjust`/`ptukey`/`qtukey` return a bare `Float64` (`returns_scalar=False`, no
-Struct wrapper), same length as the input.
+`conf_level` intervals for `group2 - group1` (pooled: R `emmeans`; Welch: `t.test`),
+per-comparison for `p_adjust_method="none"` and Bonferroni-adjusted (simultaneous level
+`conf_level`) for every other method; one-sided alternatives give an infinite bound. They
+were NaN before 0.10.0. `p_adjust`/`ptukey`/`qtukey` return a bare `Float64`
+(`returns_scalar=False`, no Struct wrapper), same length as the input.
 
 **R equivalents:** `TukeyHSD(aov(values ~ factor(groups)), conf.level = conf_level)`;
 `pairwise.t.test(values, groups, p.adjust.method, pool.sd, alternative)`;
 `dunn.test::dunn.test(values, groups, method, altp = TRUE)` / `FSA::dunnTest`;
-`p.adjust(p, method)`; `ptukey(q, nmeans, df, nranges, lower.tail)`;
+`p.adjust(p, method, n)`; `ptukey(q, nmeans, df, nranges, lower.tail)`;
 `qtukey(p, nmeans, df, nranges, lower.tail)`.
 
 ---
@@ -434,6 +441,49 @@ adjusted = p_df.with_columns(
 print(adjusted)
 ```
 
+### Example 7: Pairwise t-test intervals and `p_adjust(n=)` (0.10.0)
+
+```python
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "value": [4.2, 5.1, 4.8, 5.5, 6.1, 6.8, 6.4, 7.0, 7.9, 8.3, 7.7, 8.8],
+    "group": ["a"] * 4 + ["b"] * 4 + ["c"] * 4,
+})
+
+def pairwise(**kw):
+    return (
+        df.select(ps.pairwise_t_test("value", "group", **kw).alias("pw"))
+        .select(pl.col("pw").explode().struct.unnest())
+        .select("group1", "group2", "estimate", "p_adj", "ci_lower", "ci_upper")
+    )
+
+# Pooled SD + Holm: Bonferroni-adjusted 95% intervals (R emmeans)
+holm = pairwise()
+print(holm)
+# a-b: estimate 1.675, CI [0.674273, 2.675727]
+assert round(holm["ci_lower"][0], 6) == 0.674273
+
+# p_adjust_method="none": per-comparison 90% intervals (narrower)
+print(pairwise(p_adjust_method="none", conf_level=0.9))   # a-b CI [1.049619, 2.300381]
+
+# Welch, one-sided: upper bound is +inf
+welch = pairwise(pooled_sd=False, alternative="greater")
+assert all(u == float("inf") for u in welch["ci_upper"])
+
+# p_adjust(n=): 3 p-values out of 10 tests run (R p.adjust(p, "bonferroni", n = 10))
+p = pl.DataFrame({"p": [0.01, 0.02, 0.04]})
+adj = p.with_columns(
+    ps.p_adjust("p", method="bonferroni").alias("bonf_3"),
+    ps.p_adjust("p", method="bonferroni", n=10).alias("bonf_10"),
+    ps.p_adjust("p", method="BH", n=10).alias("bh_10"),
+)
+print(adj)
+assert [round(v, 6) for v in adj["bonf_10"]] == [0.1, 0.2, 0.4]
+assert [round(v, 6) for v in adj["bh_10"]] == [0.1, 0.1, 0.133333]
+```
+
 ---
 
 ## Gotchas / Notes
@@ -628,6 +678,51 @@ length. Both functions return `NaN` (never raise) for `NaN` input or invalid par
 outside `[0, 1]`. `qtukey`'s Newton-Raphson solver converges to its own `1e-4` criterion,
 so `ptukey(qtukey(p, ...), ...)` round-trips only to `1e-6`, not full machine precision —
 this is expected, not a bug.
+
+### Gotcha 11: Behaviour changes in 0.10.0
+
+These outputs changed in 0.10.0 to match R more closely (each is locked by an R-reference
+test). Expect different numbers from the same call on an older release:
+
+- **`repeated_measures_anova` `hf_epsilon`** is now Lecoutre's (1991) corrected
+  Huynh-Feldt estimate, capped at 1 and **no longer floored at `gg_epsilon`**, as R
+  `afex`/`car`. `hf_p_value` changes with it. Earlier releases reported the uncorrected
+  estimate floored at `gg_epsilon`.
+- **`repeated_measures_anova` `mauchly_p_value`** gains the second-order term of R
+  `stats::mauchly.test`. This only changes results with 4 or more conditions (with 3
+  conditions the term vanishes).
+- **`icc` ICC(2,1) and ICC(2,k) (`icc_type="icc2"`/`"icc2k"`) `ci_lower`/`ci_upper`** use
+  the Shrout-Fleiss / McGraw-Wong interval with Satterthwaite degrees of freedom, as R
+  `psych::ICC`. The other four ICC types are unchanged.
+- **`pairwise_t_test` `ci_lower`/`ci_upper`** are real intervals instead of NaN (see the
+  post-hoc section above). Note that they are Bonferroni-adjusted for every
+  `p_adjust_method` other than `"none"` — the interval does not follow Holm/BH, only the
+  p-values do.
+- **`p_adjust(n=)`** is new; leaving it at `None` gives exactly the old results. An `n`
+  smaller than the number of non-missing p-values raises `polars.exceptions.ComputeError`
+  when the expression is evaluated; a negative `n` raises `ValueError` immediately.
+
+```python
+import polars as pl
+import polars_statistics as ps
+
+# 6 subjects x 4 conditions: hf_epsilon is capped at 1, not floored at gg_epsilon
+wide = pl.DataFrame({
+    "c1": [9.0, 6, 8, 7, 10, 6], "c2": [2.0, 1, 4, 1, 5, 2],
+    "c3": [5.0, 3, 6, 2, 6, 4], "c4": [8.0, 2, 8, 6, 9, 7],
+})
+long = wide.with_row_index("subject").unpivot(
+    index="subject", variable_name="cond", value_name="score"
+)
+rm = long.select(ps.repeated_measures_anova("score", "subject", "cond").alias("rm")).unnest("rm")
+print(rm.select("mauchly_w", "mauchly_p_value", "gg_epsilon", "hf_epsilon", "gg_p_value", "hf_p_value"))
+assert rm["hf_epsilon"][0] <= 1.0
+
+# Same ratings as ICC (each condition column = one rater): ICC(2,1) with Satterthwaite CI
+icc2 = wide.select(ps.icc("c1", "c2", "c3", "c4", icc_type="icc2").alias("i")).unnest("i")
+print(icc2.select("icc", "ci_lower", "ci_upper"))   # 0.289764, 0.018787, 0.761084
+assert round(icc2["ci_lower"][0], 6) == 0.018787
+```
 
 ---
 
