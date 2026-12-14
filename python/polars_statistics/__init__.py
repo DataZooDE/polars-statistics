@@ -339,7 +339,7 @@ from polars_statistics.exprs import (
 from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"
 
 # Library path for plugin registration
 LIB = Path(__file__).parent
