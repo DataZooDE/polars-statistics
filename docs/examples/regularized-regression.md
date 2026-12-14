@@ -562,7 +562,7 @@ The near-perfect R² reflects isotonic regression's flexibility -- it can fit an
 
     sqft = df["sqft"].to_numpy()
     kwh = df["kwh"].to_numpy()
-    fitted = model["fitted"]
+    fitted = model["fitted_values"]
 
     order = np.argsort(sqft)
     fig, ax = plt.subplots(figsize=(7, 5))
