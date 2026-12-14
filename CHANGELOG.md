@@ -64,7 +64,8 @@ plus `tests/fixtures/regression_surface_reference.{R,csv}`); tests in
 - **Prediction standard errors:** `predict_se(x, level=0.95, interval="confidence",
   scale="response")` on `OLS`, `WLS`, `Ridge`, `Logistic`, `Probit`, `Cloglog`,
   `Poisson`, `NegativeBinomial`, `Tweedie` and `Gamma` → dict `fit`, `se_fit`, `lower`,
-  `upper`, `df`, `residual_scale` (R `predict.lm` / `predict.glm(se.fit = TRUE)`). The
+  `upper`, `df`, `residual_scale`, plus the `level`, `interval` and `scale` used
+  (R `predict.lm` / `predict.glm(se.fit = TRUE)`). The
   `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`,
   `probit_predict` and `cloglog_predict` expressions take `se=True` for a trailing
   `{name}_se` field (default output unchanged).
