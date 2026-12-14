@@ -44,8 +44,28 @@ Struct{
     equivalent: Boolean,    # True if equivalence established
     alpha: Float64,
     n: UInt32,
+    lower_statistic: Float64,  # one-sided test of H0: effect <= bound_lower   (0.11.0)
+    lower_p_value: Float64,
+    upper_statistic: Float64,  # one-sided test of H0: effect >= bound_upper   (0.11.0)
+    upper_p_value: Float64,
+    df: Float64,               # degrees of freedom; NaN where the test has none (0.11.0)
 }
 ```
+
+`tost_p_value = max(lower_p_value, upper_p_value)`. The one-sided statistics and `df` per test:
+
+| Test | `lower_statistic` / `upper_statistic` | `df` |
+|------|---------------------------------------|------|
+| `tost_t_test_one_sample`, `_paired` | t = (estimate − bound) / se, as R `t.test(mu = bound, …)` | n − 1 |
+| `tost_t_test_two_sample` | Welch t (`pooled=False`) or Student t (`pooled=True`) | Welch–Satterthwaite / nx + ny − 2 |
+| `tost_yuen` | Yuen t on trimmed means | Welch-type df of the Winsorized variances |
+| `tost_correlation` | Fisher z = (atanh(r) − atanh(bound + rho_null)) · √(n − 3), normal p-values | n − 3 (reported, not used by the p-values) |
+| `tost_prop_one`, `tost_prop_two` | Wald z with the unpooled SE (±inf when the SE is 0) | NaN |
+| `tost_wilcoxon_paired` | signed-rank V of x − y − bound, normal approximation (continuity + tie correction), as R `wilcox.test(paired = TRUE, mu = bound, exact = FALSE)` | NaN |
+| `tost_wilcoxon_two_sample` | rank-sum W of x against y + bound, same approximation, as R `wilcox.test(mu = bound, exact = FALSE)` | NaN |
+| `tost_bootstrap` | both equal `estimate` (no test statistic); p-values are bootstrap proportions | NaN |
+
+On error all floats are `NaN`, `equivalent` is `False` and `n` is 0.
 
 **Decision rule:** If `tost_p_value < alpha`, equivalence is established (`equivalent = True`).
 

@@ -74,7 +74,14 @@ def dagostino(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64,
+        z_skewness: f64, z_kurtosis: f64}.
+
+        ``z_skewness`` is the skewness z-score of D'Agostino (1970) (R
+        ``moments::agostino.test``), ``z_kurtosis`` the kurtosis z-score of
+        Anscombe & Glynn (1983) (R ``moments::anscombe.test``), and
+        ``statistic = z_skewness**2 + z_kurtosis**2`` is K-squared with a
+        chi-square(2) p-value. The z-scores were added in 0.11.0. All NaN on error.
 
     Notes
     -----

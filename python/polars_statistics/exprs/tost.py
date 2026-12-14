@@ -49,8 +49,16 @@ def tost_t_test_one_sample(
     Returns
     -------
     pl.Expr
-        Expression returning struct with estimate, ci_lower, ci_upper,
-        bound_lower, bound_upper, tost_p_value, equivalent, alpha, n.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are t statistics ``(estimate - bound) / se`` with ``df = n - 1``,
+        as R ``t.test(x, mu = mu + bound, alternative = "greater" / "less")``.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -111,7 +119,17 @@ def tost_t_test_two_sample(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are t statistics ``(estimate - bound) / se`` with the Welch
+        (``pooled=False``) or Student (``pooled=True``, ``nx + ny - 2``) ``df``, as R
+        ``t.test(x, y, mu = bound, var.equal = pooled, alternative = ...)``.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -173,7 +191,16 @@ def tost_t_test_paired(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are t statistics of the differences ``x - y`` with
+        ``df = n - 1``, as R ``t.test(x, y, paired = TRUE, mu = bound, ...)``.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -241,7 +268,18 @@ def tost_correlation(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are Fisher-z statistics
+        ``(atanh(r) - atanh(bound + rho_null)) * sqrt(n - 3)`` with normal
+        p-values; ``df`` reports ``n - 3`` (the effective df of Fisher's z, not
+        used by the p-values).
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -307,7 +345,18 @@ def tost_prop_one(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are Wald z statistics
+        ``(p_hat - p0 - bound) / sqrt(p_hat (1 - p_hat) / n)`` with normal p-values;
+        ``df`` is NaN. If ``p_hat`` is 0 or 1 (zero standard error) the statistics
+        are +inf / -inf and the p-values 0 or 1.
     """
     return register_plugin_function(
         plugin_path=LIB,
@@ -367,7 +416,18 @@ def tost_prop_two(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are unpooled Wald z statistics
+        ``(p1 - p2 - bound) / sqrt(p1 (1 - p1) / n1 + p2 (1 - p2) / n2)`` with normal
+        p-values; ``df`` is NaN. With zero standard error the statistics are
+        +inf / -inf and the p-values 0 or 1.
     """
     return register_plugin_function(
         plugin_path=LIB,
@@ -422,7 +482,18 @@ def tost_wilcoxon_paired(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both statistics are the signed-rank sum V of ``x - y - bound`` with
+        normal-approximation p-values (continuity and tie corrected), as R
+        ``wilcox.test(x, y, paired = TRUE, mu = bound, exact = FALSE, ...)``;
+        ``df`` is NaN.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -483,7 +554,18 @@ def tost_wilcoxon_two_sample(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both statistics are the rank-sum W (Mann-Whitney U of ``x`` against
+        ``y + bound``) with normal-approximation p-values (continuity and tie
+        corrected), as R ``wilcox.test(x, y, mu = bound, exact = FALSE, ...)``;
+        ``df`` is NaN.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -550,7 +632,18 @@ def tost_bootstrap(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        The bootstrap has no test statistic: ``lower_statistic`` and
+        ``upper_statistic`` both equal ``estimate`` (as upstream). The p-values
+        are the proportions of bootstrap mean differences ``<= bound_lower`` and
+        ``>= bound_upper``; ``df`` is NaN.
     """
     if isinstance(x, str):
         x = pl.col(x)
@@ -618,7 +711,16 @@ def tost_yuen(
     Returns
     -------
     pl.Expr
-        Expression returning struct with equivalence test results.
+        Expression returning struct{estimate, ci_lower, ci_upper, bound_lower,
+        bound_upper, tost_p_value: f64, equivalent: bool, alpha: f64, n: u32,
+        lower_statistic, lower_p_value, upper_statistic, upper_p_value, df: f64}.
+
+        The last five fields were added in 0.11.0: ``lower_*`` is the one-sided
+        test of H0: effect <= ``bound_lower``, ``upper_*`` that of H0: effect >=
+        ``bound_upper``; ``tost_p_value = max(lower_p_value, upper_p_value)``.
+
+        Here both are Yuen t statistics ``(estimate - bound) / se`` on trimmed
+        means with a Winsorized-variance standard error and Welch-type ``df``.
     """
     if isinstance(x, str):
         x = pl.col(x)

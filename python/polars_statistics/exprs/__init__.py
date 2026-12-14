@@ -48,6 +48,9 @@ from polars_statistics.exprs.modern import (
     energy_distance,
     energy_distance_nd,
     mmd_test,
+    mmd_test_nd,
+    wasserstein_distance,
+    wasserstein_test,
 )
 from polars_statistics.exprs.nonparametric import (
     ad_test_ksamp,
@@ -244,6 +247,10 @@ from polars_statistics.exprs.resampling import (
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
+from polars_statistics.exprs.survival import (
+    kaplan_meier,
+    log_rank,
+)
 from polars_statistics.exprs.timeseries import (
     acf,
     box_pierce,
@@ -310,6 +317,9 @@ __all__ = [
     "energy_distance",
     "energy_distance_nd",
     "mmd_test",
+    "mmd_test_nd",
+    "wasserstein_distance",
+    "wasserstein_test",
     # TOST equivalence tests
     "tost_t_test_one_sample",
     "tost_t_test_two_sample",
@@ -513,4 +523,6 @@ __all__ = [
     "ljung_box",
     "box_pierce",
     "durbin_watson_test",
+    "kaplan_meier",
+    "log_rank",
 ]

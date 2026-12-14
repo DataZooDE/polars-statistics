@@ -1,17 +1,17 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
 version: "0.10.1"
 user-invocable: false
 ---
 
 ## Overview
 
-polars-statistics exposes 68 hypothesis-test expression functions across ten families plus
+polars-statistics exposes 70 hypothesis-test expression functions across eleven families plus
 10 PyModel test classes and the `MovingBlockBootstrap` resampler (count: every public
 function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `correlation.py`,
-`categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, and
-`forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
+`categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, `survival.py`,
+and `forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
 and private `_`-prefixed helpers). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
@@ -36,22 +36,24 @@ Route here when the user asks to:
 - Test for normality or distributional fit (`shapiro_wilk`, `dagostino`)
 - Test whether two or more samples share a distribution (`ks_test_2sample`, `ad_test_ksamp`, `cvm_test_2sample`, `epps_singleton_test`)
 - Check a series or regression residuals for autocorrelation (`acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test`)
+- Estimate a survival curve or compare survival between groups without a model (`kaplan_meier`, `log_rank`)
 - Compare forecast accuracy (`diebold_mariano`, `clark_west`, `spa_test`, `mspe_adjusted`, `model_confidence_set`, `permutation_t_test`)
 - Compute correlation with significance (Pearson, Spearman, Kendall, distance, partial, semi-partial, ICC)
 - Test proportions or contingency tables (`binom_test`, `chisq_test`, `fisher_exact`, `mcnemar_test`, etc.)
 - Measure agreement (`cohen_kappa`, `cramers_v`, `phi_coefficient`)
-- Compare distributions with a modern kernel method (`mmd_test`, `energy_distance`, `energy_distance_nd`)
+- Compare distributions with a modern kernel method (`mmd_test`, `mmd_test_nd`, `energy_distance`, `energy_distance_nd`) or measure their distance (`wasserstein_distance`, `wasserstein_test`)
 - Run equivalence or TOST tests (`tost_t_test_one_sample`, `tost_bootstrap`, etc.)
 - Compute an effect size (`cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u`)
 - Test for normality via Jarque-Bera (`jarque_bera`)
 - Build a bootstrap confidence interval for a mean, median, or standard deviation, IID or block bootstrap for dependent data (`bootstrap_mean_ci`, `bootstrap_ci`, `MovingBlockBootstrap`)
 - Get a conditional (R `fisher.test`-style) odds ratio (`fisher_exact_conditional`)
-- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, block bootstrap, forecast comparison, Model Confidence Set
+- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set
 
 **Do NOT route here for:**
 - ANOVA (one-way, two-way, repeated-measures) -> polars-statistics-anova
 - Regression models -> polars-statistics-regression
 - Fitting the regression whose residuals you test (OLS etc.) -> polars-statistics-regression
+- Survival regression with covariates (AFT models) -> polars-statistics-regression
 
 ---
 
@@ -91,8 +93,19 @@ ps.yuen_test(x, y, trim=0.2, alternative="two-sided", conf_level=0.95)
 
 | Function | Fields |
 |----------|--------|
-| `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_ind`, `ttest_paired` | `statistic`, `p_value`, then (0.11.0) `df`, `mean_x`, `mean_y`, `ci_lower`, `ci_upper` |
 | `ttest_1samp` | `statistic`, `df`, `p_value`, `estimate`, `ci_lower`, `ci_upper`, `cohens_d` |
+| `brown_forsythe` | `statistic`, `p_value`, then (0.11.0) `df1` (k - 1), `df2` (N - k) |
+| `yuen_test` | `statistic`, `p_value`, then (0.11.0) `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`, `ci_lower`, `ci_upper` |
+
+Since 0.11.0 the two-sample expressions carry the same values as their classes, as trailing
+fields (the first two fields are unchanged). `ttest_ind` / `ttest_paired` match R `t.test`:
+`df` is the Welch-Satterthwaite (or pooled) df and `ci_lower`/`ci_upper` the `conf_level`
+interval for the mean difference (one-sided alternatives give an infinite bound). For
+`ttest_paired`, `mean_x` is the mean difference `mean(x - y)` and `mean_y` is NaN (as the
+`TTestPaired` class). `yuen_test` matches `WRS2::yuen`: `diff = trimmed_mean_x -
+trimmed_mean_y` and its CI is always two-sided. `brown_forsythe` matches
+`car::leveneTest(center = median)`. Errors give all-NaN structs.
 
 `ttest_1samp` (new in 0.10.0) matches R `t.test(x, mu = mu, alternative =, conf.level =)`:
 `estimate` is the sample mean, `ci_lower`/`ci_upper` the interval for the mean (one-sided
@@ -140,7 +153,11 @@ ps.brunner_munzel(x, y, alternative="two-sided", alpha=None)
 | Function | Fields |
 |----------|--------|
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` |
-| `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
+| `kruskal_wallis` | `statistic`, `p_value`, `df` (trailing since 0.11.0; `k - 1`) |
+| `brunner_munzel` | `statistic`, `p_value`, `df`, `estimate`, `ci_lower`, `ci_upper` (trailing since 0.11.0) |
+
+`brunner_munzel`: `df` is the Welch-Satterthwaite df, `estimate` is P(X < Y) + 0.5 P(X = Y) and
+`ci_lower`/`ci_upper` the two-sided `1 - alpha` CI for it (`NaN` when `alpha=None`, the default).
 
 `estimate` is the Hodges-Lehmann location-shift estimate; `estimate`/`ci_lower`/`ci_upper` are
 `NaN` unless `conf_level` is given, matching R's `wilcox.test`, which only reports
@@ -165,7 +182,9 @@ ps.jarque_bera(x)
   0.4.3, `n <= 11` p-values are computed from the R-exact small-sample distribution
   (previously an asymptotic approximation for all `n`).
 - `dagostino`: D'Agostino-Pearson K² omnibus test combining skewness and kurtosis.
-  Requires `n >= 20`. Returns `struct{statistic: f64, p_value: f64}`.
+  Requires `n >= 20`. Returns `struct{statistic: f64, p_value: f64, z_skewness: f64,
+  z_kurtosis: f64}` (z-scores trailing since 0.11.0; R `moments::agostino.test` /
+  `anscombe.test`; `statistic = z_skewness² + z_kurtosis²`).
 - `jarque_bera`: asymptotic chi-squared(2) test on sample skewness and excess kurtosis,
   matching R `tseries::jarque.bera.test`. Returns
   `struct{statistic: f64, p_value: f64, skewness: f64, kurtosis: f64, n: u32}`. Requires
@@ -245,9 +264,13 @@ ps.icc(*rater_cols, icc_type="icc2")
 |----------|--------|
 | `pearson`, `spearman` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
 | `kendall` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
+| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n`, `dcov`, `dvar_x`, `dvar_y` (last three trailing since 0.11.0) |
 | `partial_cor`, `semi_partial_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
 | `icc` | `icc`, `f_value`, `df1`, `df2`, `p_value`, `ci_lower`, `ci_upper`, `n_subjects`, `n_raters` |
+
+`distance_cor`: `dcov`, `dvar_x`, `dvar_y` are the V-statistic distance covariance / variances
+(square roots, as R `energy::dcov`); `ci_lower`/`ci_upper` are always `NaN` placeholders. With
+`n_permutations=0` the `p_value` is exactly `1.0` — a placeholder, not a test result.
 
 **ICC gotcha — separate rater columns required:**
 Pass each rater as a separate positional column argument. Rows represent subjects.
@@ -351,11 +374,21 @@ Pass an explicit `expected` column for non-uniform expected frequencies.
 | Function | Fields |
 |----------|--------|
 | `binom_test`, `prop_test_one`, `prop_test_two` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
+| `chisq_test` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[list[f64]]`, one inner list per table row; Pearson residuals `(o - e) / sqrt(e)`; 0.11.0) |
+| `g_test` | `statistic`, `p_value`, `df`, `n`, `expected` (`list[list[f64]]`, 0.11.0) |
+| `chisq_goodness_of_fit` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[f64]`, per category, 0.11.0) |
+| `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
 | `fisher_exact` | `statistic` (sample odds ratio `ad/bc`), `p_value`, `ci_lower`, `ci_upper` (Woolf interval) |
 | `fisher_exact_conditional` | `statistic` (conditional MLE odds ratio), `p_value`, `ci_lower`, `ci_upper` (exact conditional interval) |
 | `mcnemar_exact` | `statistic`, `p_value` |
-| `phi_coefficient`, `cramers_v`, `cohen_kappa`, `contingency_coef` | `estimate`, `statistic`, `p_value` |
+| `cohen_kappa` | `estimate` (kappa), `statistic` (z = kappa / se), `p_value`, `se`, `ci_lower`, `ci_upper` (95% Wald) |
+| `phi_coefficient`, `cramers_v`, `contingency_coef` | `estimate`, then `statistic`, `p_value`, `se`, `ci_lower`, `ci_upper` — all NaN (upstream has no test for these) |
+
+**Changed in 0.11.0:** the association measures' `statistic` used to hold the standard
+error; it now holds the z statistic and the SE is in `se`. Read `se` for the SE. The kappa
+SE is upstream's approximation (it differs from `psych::cohen.kappa`'s Fleiss-Cohen-Everitt
+SE), so treat kappa's `statistic`, `p_value` and interval as approximate. For the test of
+independence behind V, phi or C use `chisq_test`.
 
 ---
 
@@ -365,7 +398,12 @@ Pass an explicit `expected` column for non-uniform expected frequencies.
 # verify: skip -- function signature reference (not runnable Python; x_cols: list, y_cols: list use type annotation syntax)
 ps.energy_distance(x, y, n_permutations=999, seed=None)
 ps.energy_distance_nd(x_cols: list, y_cols: list, n_permutations=999, seed=None)
-ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
+ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median",
+            kernel="gaussian", degree=2, scale=1.0, offset=1.0)
+ps.mmd_test_nd(x_cols: list, y_cols: list, n_permutations=999, seed=None, bandwidth="median",
+               kernel="gaussian", degree=2, scale=1.0, offset=1.0)
+ps.wasserstein_distance(x, y, p=1.0)
+ps.wasserstein_test(x, y, p=1.0, n_permutations=999, seed=None)
 ```
 
 **Parameters:**
@@ -374,7 +412,10 @@ ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
 |-----------|------|-------|---------|
 | `n_permutations` | int | permutation iterations for p-value | `999` |
 | `seed` | int or None | RNG seed for reproducibility | `None` |
-| `bandwidth` (`mmd_test`) | `"median"` or float | Gaussian kernel bandwidth `h`; `"median"` = median heuristic `max(median(dist(c(x, y))), 0.01)` (the pre-0.10 behaviour), a positive float fixes it | `"median"` |
+| `bandwidth` (`mmd_test*`) | `"median"` or float | Gaussian / Laplacian kernel bandwidth `h`; `"median"` = median heuristic `max(median(dist(c(x, y))), 0.01)` (n-d: `dist(rbind(X, Y))`), a positive float fixes it | `"median"` |
+| `kernel` (`mmd_test*`, 0.11.0) | str | `"gaussian"` `exp(-d^2/(2h^2))`, `"laplacian"` `exp(-d_1/h)`, `"linear"` `a.b`, `"polynomial"` `(scale a.b + offset)^degree` | `"gaussian"` |
+| `degree`, `scale`, `offset` | int, float, float | polynomial-kernel options | `2`, `1.0`, `1.0` |
+| `p` (`wasserstein_*`) | float >= 1 | order of the Wasserstein distance | `1.0` |
 | `x_cols` | list | column names for sample X (multivariate) | — |
 | `y_cols` | list | column names for sample Y (multivariate) | — |
 
@@ -386,9 +427,17 @@ ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
 - `mmd_test`: Maximum Mean Discrepancy test using a Gaussian kernel. More sensitive than
   energy distance for high-dimensional or scale-matched distributions. A `bandwidth` that is
   neither `"median"` nor a positive finite number raises `ValueError`.
+- `mmd_test_nd` (0.11.0): multivariate MMD on the rows of `x_cols` / `y_cols` (same
+  column rules as `energy_distance_nd`).
+- `wasserstein_distance` (0.11.0): p-Wasserstein distance, R `transport::wasserstein1d`.
+  `wasserstein_test` adds `distance_normed` (`distance / max(sd(x), 0.001)`, population SD of
+  the reference `x`; evidently's drift score) and a permutation `p_value`
+  (`n_permutations=0` skips it: NaN). `p < 1` raises `ValueError`.
 - `energy_distance` and `energy_distance_nd` return `struct{statistic: f64, p_value: f64}`;
-  `mmd_test` returns `struct{statistic: f64, p_value: f64, bandwidth: f64}` (since 0.10.0;
-  `bandwidth` is the value actually used, so you can read off the median heuristic).
+  `mmd_test` / `mmd_test_nd` return `struct{statistic: f64, p_value: f64, bandwidth: f64}`
+  (`bandwidth` is the value actually used, NaN for the linear and polynomial kernels);
+  `wasserstein_distance` returns `struct{distance}`, `wasserstein_test`
+  `struct{distance, distance_normed, p_value}`.
 
 ---
 
@@ -429,10 +478,17 @@ ps.tost_yuen(x, y, trim=0.2, bounds_type="symmetric", delta=0.5, lower=-0.5, upp
 | `alpha` | all | significance level | `0.05` |
 
 **Output struct fields (all TOST functions):**
-`estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`
+`estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`,
+then (0.11.0) `lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`, `df`
 
 - `equivalent`: boolean — `True` if TOST concludes equivalence at level `alpha`.
 - `tost_p_value`: the larger of the two one-sided p-values (equivalence requires both less than `alpha`).
+- `lower_*`: one-sided test of H0: effect <= `bound_lower`; `upper_*`: H0: effect >= `bound_upper`.
+  t statistics for the t-test and Yuen TOSTs, Fisher z for `tost_correlation`, Wald z for the
+  proportion TOSTs, V / W for the Wilcoxon TOSTs; `tost_bootstrap` has no statistic (both equal
+  `estimate`).
+- `df`: t degrees of freedom (`n - 3` for `tost_correlation`); `NaN` for the proportion, Wilcoxon
+  and bootstrap TOSTs.
 
 ---
 
@@ -508,8 +564,15 @@ values below 1 are treated as 1.
 MovingBlockBootstrap(block_length: int, seed: int | None = None)
   .sample(data, length=None) -> np.ndarray               # one resampled series
   .samples(data, n_samples, length=None) -> np.ndarray   # shape (n_samples, length)
+  .sample_indices(n, length=None) -> np.ndarray          # (0.11.0) int64 positions in [0, n)
   .block_length, .seed                                   # constructor parameters (also in to_dict())
 ```
+
+`sample_indices` (0.11.0, on all three bootstrap classes) returns the resampled positions
+instead of values, so several aligned columns or DataFrame rows can be resampled with the
+same blocks (`df[idx]`). It shares the random stream with `sample` / `samples` (each call
+advances it): with the same seed, `sample(data, length)` equals
+`data[sample_indices(len(data), length)]`.
 
 ---
 
@@ -568,9 +631,10 @@ ps.model_confidence_set(*models, alpha=0.1, statistic="range", n_bootstrap=999,
 
 | Function | Fields |
 |----------|--------|
-| `diebold_mariano`, `clark_west`, `permutation_t_test` | `statistic`, `p_value` |
+| `diebold_mariano`, `permutation_t_test` | `statistic`, `p_value` |
+| `clark_west` | `statistic`, `p_value` (one-sided, `P(Z > statistic)`), `p_value_two_sided` (0.11.0, `2 * P(Z > \|statistic\|)`) |
 | `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx` (u32, 0-based index into `*models`), `p_value_lower` |
-| `model_confidence_set` | `included_models` (list[u32]), `mcs_p_value`, `mcs_p_values` (list[f64]), `elimination_order` (list[u32]) |
+| `model_confidence_set` | `included_models` (list[u32]), `mcs_p_value`, `mcs_p_values` (list[f64]), `elimination_order` (list[u32]), `eliminated_models` (list[u32]), `step_p_values` (list[f64]) |
 
 Notes:
 - **SPA** (Hansen 2005): `statistic` is the studentized `max(sqrt(n) * mean(d_k) / omega_k, 0)`;
@@ -582,13 +646,47 @@ Notes:
   in `*models` (0-based). `mcs_p_values[i]` is model `i`'s MCS p-value (R's `MCS p-Value`
   column; the best model has 1) and model `i` is in the set iff `mcs_p_values[i] >= alpha`.
   `elimination_order` lists models worst first, best last (R's `elimination.order`).
-  `mcs_p_values` and `elimination_order` are new in 0.10.0 (last two fields).
+  `mcs_p_values` and `elimination_order` are new in 0.10.0.
+  `eliminated_models` (0.11.0) are the removed models in elimination order (a prefix of
+  `elimination_order`). `step_p_values` (0.11.0) are the raw p-values of the tested steps
+  (R's per-step column), entry `k` for `elimination_order[k]`; the list stops at the first
+  step that is not eliminated, and `mcs_p_values[elimination_order[k]]` is
+  `max(step_p_values[:k + 1])`.
 - `statistic="range"` is R's `T_R`, `"max"` is `T_max`.
 - `bootstrap_method` (0.10.0): `"stationary"` (default, expected block length
   `block_length`; reproduces earlier releases), `"moving_block"`, `"circular"`, `"iid"`.
   `"moving_block"` with an integer `block_length=k` reproduces R
   `MCS::MCSprocedure(k = k)`. An unknown method, or a non-integer `block_length` for
   `"moving_block"`/`"circular"`, raises `ValueError`.
+
+---
+
+### Group L — Survival Analysis (`exprs/survival.py`, new in 0.11.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.kaplan_meier(time, event, conf_type="log", conf_level=0.95)
+ps.log_rank(time, event, group)
+```
+
+| Function | R reference | Output fields |
+|----------|-------------|---------------|
+| `kaplan_meier` | `survfit(Surv(time, event) ~ 1, conf.type, conf.int)` | parallel lists, one entry per distinct time: `time`, `n_risk`, `n_event`, `n_censor` (list[u32]), `survival`, `std_err`, `ci_lower`, `ci_upper` (list[f64]); then `n` (u32) and `std_err_log` (list[f64], SE of `log S(t)`, R `fit$std.err`) |
+| `log_rank` | `survdiff(Surv(time, event) ~ group)` | `statistic` (chi-squared), `df`, `p_value`, then per-group parallel lists `groups` (list[str], sorted labels), `n` (list[u32]), `observed`, `expected` (list[f64]) |
+
+Notes:
+- `event` is boolean or 1 (event) / 0 (right-censored); any other value raises
+  `ComputeError` at evaluation. Rows with a null or non-finite time, a null event (or a
+  null group for `log_rank`) are dropped.
+- `conf_type`: `"log"` (R's default), `"log-log"` or `"plain"`. `std_err` is the SE of
+  `S(t)` (R `summary(fit)$std.err`); the intervals use `std_err_log`. Once `S(t) = 0` the
+  bounds and `std_err` are NaN.
+- `log_rank` casts the group to String and orders groups by sorted label (`"10"` before
+  `"2"`). `df` counts groups with a positive expected count, minus one. Fewer than 2 groups
+  give NaN statistics and empty lists.
+- Both work in `group_by(...).agg(...)` (one curve / test per group); `kaplan_meier` also
+  works in `over` (the group's curve on every row). For covariate-adjusted survival use
+  `ps.aft` (polars-statistics-regression).
 
 ---
 
@@ -633,7 +731,7 @@ TTestPaired(alternative="two-sided", mu=0.0, conf_level=0.95)
 # verify: skip -- PyModel reference (indented method chaining is illustrative syntax, not valid Python)
 BrownForsythe()
   .fit(x, y) -> BrownForsythe
-  .statistic, .p_value
+  .statistic, .p_value, .df1, .df2   # df1 = k - 1, df2 = N - k (df1/df2 since 0.11.0)
   .is_fitted() -> bool
   .summary() -> str
   .to_dict() -> dict
@@ -831,7 +929,9 @@ import polars_statistics as ps
 # 2x2 contingency table flattened row-major: [[10, 20], [30, 40]]
 df = pl.DataFrame({"counts": [10, 20, 30, 40]})
 result = df.select(ps.chisq_test("counts", n_rows=2, n_cols=2).alias("chi"))
-print(result.unnest("chi"))  # statistic, p_value, df, n
+print(result.unnest("chi"))  # statistic, p_value, df, n, expected, residuals
+cells = result["chi"].struct.field("residuals")[0].to_list()  # Pearson residual per cell
+assert len(cells) == 2 and len(cells[0]) == 2
 
 # Fisher's exact test for small cell counts (scalar API, no DataFrame needed)
 result_fe = pl.select(ps.fisher_exact(10, 2, 3, 15, alternative="two-sided").alias("fe"))
@@ -860,6 +960,34 @@ print(result.unnest("mmd"))  # statistic, p_value, bandwidth (median heuristic)
 # Fixed kernel bandwidth instead of the median heuristic (0.10.0)
 fixed = df.select(ps.mmd_test("sample_a", "sample_b", seed=42, bandwidth=0.5).alias("mmd"))
 assert fixed["mmd"].struct.field("bandwidth")[0] == 0.5
+
+# Other kernels (0.11.0); linear/polynomial have no bandwidth (NaN)
+lap = df.select(ps.mmd_test("sample_a", "sample_b", seed=42, kernel="laplacian").alias("m"))
+poly = df.select(
+    ps.mmd_test("sample_a", "sample_b", seed=42, kernel="polynomial", degree=3).alias("m")
+)
+
+# Wasserstein distance and its permutation test (0.11.0)
+w = df.select(ps.wasserstein_test("sample_a", "sample_b", seed=42).alias("w")).unnest("w")
+print(w)  # distance, distance_normed, p_value
+```
+
+### Example 6b: Multivariate MMD
+
+```python
+import polars as pl
+import polars_statistics as ps
+import numpy as np
+
+rng = np.random.default_rng(1)
+df = pl.DataFrame({
+    "x1": rng.normal(0, 1, 40).tolist(), "x2": rng.normal(0, 1, 40).tolist(),
+    "y1": rng.normal(0.8, 1, 40).tolist(), "y2": rng.normal(0, 1, 40).tolist(),
+})
+res = df.select(
+    ps.mmd_test_nd(["x1", "x2"], ["y1", "y2"], n_permutations=199, seed=7).alias("r")
+).unnest("r")
+print(res)  # statistic, p_value, bandwidth (median euclidean distance of pooled rows)
 ```
 
 ### Example 7: TOST equivalence test
@@ -1041,6 +1169,10 @@ mbb = ps.MovingBlockBootstrap(3, seed=7)
 draws = mbb.samples(df["x"].to_numpy(), n_samples=500)   # shape (500, 12)
 boot_iqr = np.subtract(*np.percentile(draws, [75, 25], axis=1))
 print(np.percentile(boot_iqr, [2.5, 97.5]))
+
+# Resample whole rows with the same blocks (0.11.0): indices instead of values
+idx = ps.MovingBlockBootstrap(3, seed=7).sample_indices(df.height)
+print(df[idx])   # rows stay intact; idx is an int64 array in [0, df.height)
 ```
 
 ### Example 13: Forecast comparison — SPA and Model Confidence Set
@@ -1076,10 +1208,48 @@ print(mcs)
 # included_models=[0, 1], mcs_p_values=[1.0, 0.593186, 0.07014], elimination_order=[2, 1, 0]
 row = mcs.row(0, named=True)
 assert row["included_models"] == [i for i, p in enumerate(row["mcs_p_values"]) if p >= 0.1]
+# eliminated_models=[2], step_p_values (raw, by step) -> MCS p-values are their running max
+assert row["eliminated_models"] == row["elimination_order"][: len(row["eliminated_models"])]
+assert row["mcs_p_values"][row["elimination_order"][0]] == row["step_p_values"][0]
 
 # Diebold-Mariano on forecast errors (not losses)
 errs = pl.DataFrame({"e1": rng.normal(0, 1.0, n), "e2": rng.normal(0, 1.2, n)})
 print(errs.select(ps.diebold_mariano("e1", "e2").alias("dm")).unnest("dm"))  # statistic, p_value
+```
+
+---
+
+### Example 14: Kaplan-Meier curve and log-rank test (0.11.0)
+
+```python
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "time":  [6, 6, 6, 7, 10, 13, 16, 22, 23, 1, 1, 2, 2, 3, 4, 4, 5, 5, 8],
+    "event": [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+    "arm":   ["drug"] * 9 + ["placebo"] * 10,
+})
+
+# One survival curve per arm; explode the parallel list fields for one row per time
+curves = (
+    df.group_by("arm", maintain_order=True)
+    .agg(ps.kaplan_meier("time", "event").alias("km"))
+    .unnest("km")
+    .drop("n")
+    .explode(["time", "n_risk", "n_event", "n_censor", "survival",
+              "std_err", "ci_lower", "ci_upper", "std_err_log"])
+)
+print(curves.select("arm", "time", "n_risk", "survival", "ci_lower", "ci_upper"))
+drug = curves.filter(pl.col("arm") == "drug")
+assert drug["time"].to_list() == [6.0, 7.0, 10.0, 13.0, 16.0, 22.0, 23.0]
+assert abs(drug["survival"][0] - 6 / 9) < 1e-12   # 3 events among 9 at risk
+
+# Log-rank test (R survdiff): chi-squared, df, p-value and per-group O / E
+lr = df.select(ps.log_rank("time", "event", "arm").alias("lr")).unnest("lr")
+assert lr["groups"][0].to_list() == ["drug", "placebo"]
+assert lr["df"][0] == 1.0 and lr["p_value"][0] < 0.05
+print(lr.explode(["groups", "n", "observed", "expected"]))
 ```
 
 ---

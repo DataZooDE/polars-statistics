@@ -14,6 +14,7 @@ Complete API documentation for polars-statistics.
 | [Distributional Tests](tests/distributional.md) | Shapiro-Wilk, D'Agostino, Jarque-Bera normality tests |
 | [Forecast Tests](tests/forecast.md) | Diebold-Mariano, Clark-West, SPA (incl. `p_value_lower`), MCS (per-model `mcs_p_values`, `elimination_order`, `bootstrap_method`), MMD and other modern distribution tests |
 | [Time-Series Diagnostics](tests/timeseries.md) | `acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test` |
+| [Survival Analysis](tests/survival.md) | Kaplan-Meier curves (`kaplan_meier`) and the k-group log-rank test (`log_rank`) |
 | [Correlation Tests](tests/correlation.md) | Pearson, Spearman, Kendall, distance correlation, partial correlation, icc (matrix-input) |
 | [Categorical Tests](tests/categorical.md) | Chi-square, Fisher exact (incl. conditional), McNemar, Cohen's Kappa |
 | [TOST Equivalence](tests/tost.md) | Two One-Sided Tests for equivalence |

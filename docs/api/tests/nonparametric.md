@@ -144,7 +144,11 @@ ps.kruskal_wallis(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64}`
+
+`statistic` is the tie-corrected H, `p_value` its chi-square approximation and `df = k - 1` for
+`k` groups, as R `kruskal.test`. `df` was added in 0.11.0 (also on the `KruskalWallis` class).
+All fields are `NaN` on error.
 
 **Null hypothesis:** All groups have the same distribution.
 
@@ -182,10 +186,21 @@ ps.brunner_munzel(
     x: Union[pl.Expr, str],
     y: Union[pl.Expr, str],
     alternative: str = "two-sided",  # "two-sided", "less", "greater"
+    alpha: float | None = None,      # CI level 1 - alpha; None = no CI
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, estimate: Float64,
+ci_lower: Float64, ci_upper: Float64}`, as R `lawstat::brunner.munzel.test(x, y, alternative,
+alpha)`.
+
+- `df`: Welch-Satterthwaite degrees of freedom of the t approximation.
+- `estimate`: P(X < Y) + 0.5 P(X = Y).
+- `ci_lower` / `ci_upper`: two-sided `1 - alpha` confidence interval for `estimate` (two-sided for
+  every `alternative`); `NaN` when `alpha` is `None`.
+
+The last four fields were added in 0.11.0, named as the `BrunnerMunzel` class (whose `conf_int`
+array is split into `ci_lower` / `ci_upper`). All fields are `NaN` on error.
 
 **Null hypothesis:** P(X > Y) + 0.5 * P(X = Y) = 0.5 (stochastic equality).
 
@@ -207,6 +222,9 @@ df.select(ps.brunner_munzel("treatment", "control"))
 
 # Directional test: treatment stochastically greater?
 df.select(ps.brunner_munzel("treatment", "control", alternative="greater"))
+
+# Effect estimate with a 95% confidence interval
+df.select(ps.brunner_munzel("treatment", "control", alpha=0.05).alias("bm")).unnest("bm")
 ```
 
 ---

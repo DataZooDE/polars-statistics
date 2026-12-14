@@ -257,40 +257,49 @@ if m.is_fitted():                 # safe guard
 
 | Expression | Key output fields |
 |------------|-------------------|
-| `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_ind`, `ttest_paired` | `statistic`, `p_value`, `df`, `mean_x`, `mean_y`, `ci_lower`, `ci_upper` (trailing since 0.11.0; paired: `mean_x` = mean difference, `mean_y` NaN) |
 | `ttest_1samp` (0.10.0) | `statistic`, `df`, `p_value`, `estimate` (sample mean), `ci_lower`, `ci_upper` (infinite bound for one-sided), `cohens_d` |
-| `brown_forsythe`, `yuen_test` | `statistic`, `p_value` |
+| `brown_forsythe` | `statistic`, `p_value`, `df1`, `df2` (trailing since 0.11.0) |
+| `yuen_test` | `statistic`, `p_value`, `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`, `ci_lower`, `ci_upper` (trailing since 0.11.0; two-sided CI) |
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` (`estimate`/`ci_lower`/`ci_upper` are `NaN` unless `conf_level` is given) |
-| `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
-| `shapiro_wilk`, `dagostino` | `statistic`, `p_value` |
+| `kruskal_wallis` | `statistic`, `p_value`, `df` (trailing since 0.11.0) |
+| `brunner_munzel` | `statistic`, `p_value`, `df`, `estimate`, `ci_lower`, `ci_upper` (trailing since 0.11.0; CI `NaN` unless `alpha` is given) |
+| `shapiro_wilk` | `statistic`, `p_value` |
+| `dagostino` | `statistic`, `p_value`, `z_skewness`, `z_kurtosis` (trailing since 0.11.0) |
 | `pearson`, `spearman`, `kendall` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
+| `distance_cor` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n`, `dcov`, `dvar_x`, `dvar_y` (last three trailing since 0.11.0; CI always `NaN`; `n_permutations=0` gives a placeholder `p_value` of 1.0) |
 | `icc` | `icc`, `f_value`, `df1`, `df2`, `p_value`, `ci_lower`, `ci_upper`, `n_subjects`, `n_raters` |
 | `binom_test`, `prop_test_one`, `prop_test_two` | `estimate`, `statistic`, `p_value`, `ci_lower`, `ci_upper`, `n` |
-| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n` |
+| `chisq_test`, `g_test`, `mcnemar_test` | `statistic`, `p_value`, `df`, `n`; then `expected` (`chisq_test`, `g_test`) and `residuals` (`chisq_test`) as `list[list[f64]]` (0.11.0) |
+| `chisq_goodness_of_fit` | `statistic`, `p_value`, `df`, `n`, `expected`, `residuals` (`list[f64]` per category, trailing since 0.11.0) |
 | `fisher_exact` | `statistic` (sample odds ratio `ad/bc`), `p_value`, `ci_lower`, `ci_upper` (Woolf interval) |
 | `fisher_exact_conditional` | `statistic` (conditional MLE odds ratio), `p_value`, `ci_lower`, `ci_upper` (exact conditional interval) |
+| `cohen_kappa`, `cramers_v`, `phi_coefficient`, `contingency_coef` | `estimate`, `statistic` (z; **was the SE before 0.11.0**), `p_value`, `se`, `ci_lower`, `ci_upper` (last three trailing since 0.11.0). Only `cohen_kappa` fills the test fields; the other three are NaN apart from `estimate` |
 | `cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u` | `estimate` |
 | `jarque_bera` | `statistic`, `p_value`, `skewness`, `kurtosis`, `n` |
 | `bootstrap_mean_ci`, `bootstrap_ci` | `estimate`, `se`, `ci_lower`, `ci_upper`, `conf_level`, `n_bootstrap` |
 | `energy_distance` | `statistic`, `p_value` |
-| `mmd_test` | `statistic`, `p_value`, `bandwidth` (trailing since 0.10.0: the Gaussian bandwidth actually used) |
+| `mmd_test`, `mmd_test_nd` | `statistic`, `p_value`, `bandwidth` (trailing since 0.10.0: the kernel bandwidth actually used; NaN for the linear / polynomial kernels) |
+| `wasserstein_distance` | `distance` |
+| `wasserstein_test` | `distance`, `distance_normed`, `p_value` |
 | `ks_test_2sample`, `cvm_test_2sample` (0.10.0) | `statistic`, `p_value`, `exact` (`Boolean`: which p-value was computed) |
 | `ad_test_ksamp` (0.10.0) | `ad` (Anderson-Darling criterion, kSamples `AD`), `statistic` (standardized `T.AD`), `p_value` |
 | `epps_singleton_test` (0.10.0) | `statistic` (`W`), `p_value`, `df` (`UInt32`, rank of the covariance) |
 | `acf`, `pacf` (0.10.0) | `lags` (`List[UInt32]`), `values` (`List[Float64]`), `conf_bound` (`qnorm(0.975)/sqrt(n)`), `n` — `acf` lags start at 0 (`values[0] == 1`), `pacf` lags start at 1 |
 | `ljung_box`, `box_pierce` (0.10.0) | `statistic`, `df`, `p_value` |
+| `kaplan_meier` (0.11.0) | `time` (`List[Float64]`), `n_risk`, `n_event`, `n_censor` (`List[UInt32]`), `survival`, `std_err`, `ci_lower`, `ci_upper` (`List[Float64]`), `n` (`UInt32`), `std_err_log` (`List[Float64]`) — parallel lists, one entry per distinct time; explode all list fields together |
+| `log_rank` (0.11.0) | `statistic` (chi-squared), `df`, `p_value`, `groups` (`List[String]`, sorted labels), `n` (`List[UInt32]`), `observed`, `expected` (`List[Float64]`) |
 | `durbin_watson_test` (0.10.0) | `statistic`, `p_value` |
 | `breusch_pagan`, `white_test` (0.10.0) | `statistic`, `df`, `p_value` |
 | `nested_f_test` (0.10.0) | `f_statistic`, `df1`, `df2`, `p_value`, `rss_reduced`, `rss_full`, `adj_r_squared_reduced`, `adj_r_squared_full`, `n_observations` |
 | `anova_table` (0.10.0) | per-term lists `term`, `df`, `sum_sq`, `mean_sq`, `f_statistic`, `p_value`, then scalars `residual_df`, `residual_sum_sq`, `residual_mean_sq`, `n_observations` — one row; use `.explode("term", "df", ...)` on the unnested frame for a tidy table |
 | `detect_separation` (0.10.0) | `separated` (`Boolean`), `infinite` (`List[Float64]`, intercept first; `±inf` for diverging coefficients, else 0), `direction` (`List[Float64]`, separating direction; all 0 without separation) |
 | `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx`, `p_value_lower` (trailing since 0.10.0, Hansen's SPA_l) |
-| `model_confidence_set` | `included_models` (`List[UInt32]`), `mcs_p_value`, `mcs_p_values` (`List[Float64]`, per model), `elimination_order` (`List[UInt32]`, worst first) — the last two trailing since 0.10.0 |
-| TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n` |
-| `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups` |
-| `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n` |
-| `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean` |
+| `model_confidence_set` | `included_models` (`List[UInt32]`), `mcs_p_value`, `mcs_p_values` (`List[Float64]`, per model), `elimination_order` (`List[UInt32]`, worst first) — trailing since 0.10.0 — then (0.11.0) `eliminated_models` (`List[UInt32]`), `step_p_values` (`List[Float64]`, raw p-value per tested step) |
+| TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n`, then (0.11.0) `lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`, `df` (`NaN` for proportion, Wilcoxon and bootstrap TOST) |
+| `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups`, then (0.11.0) `group_sizes` (`List[UInt32]`), `group_means` (`List[Float64]`), `grand_mean`, `ss_total` |
+| `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n`, then (0.11.0) `levels_a`, `levels_b`, `total_ss`, `total_df`, `total_ms`, `cell_means` (`List[List[Float64]]`, rows = levels of A), `marginal_means_a`, `marginal_means_b` (`List[Float64]`) |
+| `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean`, then (0.11.0) `subjects_ss`, `subjects_df`, `subjects_ms`, `mauchly_chi_square`, `mauchly_df`, `gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`, `condition_means`, `subject_means` (`List[Float64]`) |
 | `ols` | `intercept`, `coefficients`, `r_squared`, `adj_r_squared`, `mse`, `rmse`, `f_statistic`, `f_pvalue`, `aic`, `bic`, `n_observations` |
 | `ols_predict` | `ols_prediction`, `ols_lower`, `ols_upper` (prefix customizable with `name=`); with `se=True` (0.10.0) a trailing `ols_se` |
 | `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` | `{name}_prediction`, `{name}_lower`, `{name}_upper`; with `se=True` (0.10.0) a trailing `{name}_se` (standard error of the fitted mean; delta method on the response scale for GLMs) |
@@ -310,7 +319,7 @@ if m.is_fitted():                 # safe guard
 `fitted_prediction`, `fitted_lower`, `fitted_upper` (plus `fitted_se` with `se=True`).
 
 **List-valued fields (`anova_table`, `acf`, `pacf`, `detect_separation`,
-`model_confidence_set`):** these return one Struct row whose fields are lists. Unnest, then
+`model_confidence_set`, `kaplan_meier`, `log_rank`):** these return one Struct row whose fields are lists. Unnest, then
 explode the parallel list columns together:
 
 ```python

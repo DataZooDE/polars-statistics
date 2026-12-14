@@ -11,13 +11,10 @@ use anofox_statistics::{
 };
 
 use crate::expressions::output_types::{
-    effect_size_output, f64_struct_output, generic_stats_output, rank_location_output,
-    struct_output,
+    effect_size_output, f64_struct_output, rank_location_output, struct_output,
 };
 #[cfg(feature = "python")]
-use crate::expressions::output_types::{
-    effect_size_output_dtype, rank_location_output_dtype, stats_output_dtype,
-};
+use crate::expressions::output_types::{effect_size_output_dtype, rank_location_output_dtype};
 
 /// Helper to parse alternative hypothesis from string
 fn parse_alternative(s: &str) -> Alternative {
@@ -120,7 +117,27 @@ fn pl_wilcoxon_signed_rank(inputs: &[Series]) -> PolarsResult<Series> {
     wilcoxon_signed_rank_fit(inputs)
 }
 
+/// Field names of the `kruskal_wallis` output struct (all Float64); `df` (k - 1)
+/// appended in 0.11.0.
+const KRUSKAL_FIELDS: [&str; 3] = ["statistic", "p_value", "df"];
+
+/// Output dtype of `kruskal_wallis`: struct{statistic, p_value, df} (all f64).
+#[cfg(feature = "python")]
+fn kruskal_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = KRUSKAL_FIELDS
+        .iter()
+        .map(|n| Field::new((*n).into(), DataType::Float64))
+        .collect();
+    Ok(Field::new("stats".into(), DataType::Struct(fields)))
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_kruskal_wallis` expression shim.
+///
+/// # Input contract
+/// `inputs[..]`: one f64 Series per group (two or more).
+///
+/// Returns struct{statistic, p_value, df}: the tie-corrected H statistic, its
+/// chi-square p-value and `df = k - 1` (R `kruskal.test`); all NaN on error.
 pub fn kruskal_wallis_fit(inputs: &[Series]) -> PolarsResult<Series> {
     // This takes multiple groups as separate series
     let groups: Vec<Vec<f64>> = inputs
@@ -130,20 +147,55 @@ pub fn kruskal_wallis_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let group_refs: Vec<&[f64]> = groups.iter().map(|g| g.as_slice()).collect();
 
-    match kruskal_wallis(&group_refs) {
-        Ok(result) => generic_stats_output(result.statistic, result.p_value, "kruskal_wallis"),
-        Err(_) => generic_stats_output(f64::NAN, f64::NAN, "kruskal_wallis"),
-    }
+    let vals = match kruskal_wallis(&group_refs) {
+        Ok(r) => [r.statistic, r.p_value, r.df],
+        Err(_) => [f64::NAN; 3],
+    };
+    let fields: Vec<(&str, f64)> = KRUSKAL_FIELDS.iter().copied().zip(vals).collect();
+    f64_struct_output("kruskal_wallis", &fields)
 }
 
 /// Kruskal-Wallis H test
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=stats_output_dtype)]
+#[polars_expr(output_type_func=kruskal_output_dtype)]
 fn pl_kruskal_wallis(inputs: &[Series]) -> PolarsResult<Series> {
     kruskal_wallis_fit(inputs)
 }
 
+/// Field names of the `brunner_munzel` output struct (all Float64); everything after
+/// `p_value` appended in 0.11.0 (`df`, `estimate` as the `BrunnerMunzel` class; the
+/// class's `conf_int` array is split into `ci_lower`, `ci_upper`).
+const BRUNNER_MUNZEL_FIELDS: [&str; 6] = [
+    "statistic",
+    "p_value",
+    "df",
+    "estimate",
+    "ci_lower",
+    "ci_upper",
+];
+
+/// Output dtype of `brunner_munzel`: struct{statistic, p_value, df, estimate,
+/// ci_lower, ci_upper} (all f64).
+#[cfg(feature = "python")]
+fn brunner_munzel_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = BRUNNER_MUNZEL_FIELDS
+        .iter()
+        .map(|n| Field::new((*n).into(), DataType::Float64))
+        .collect();
+    Ok(Field::new("stats".into(), DataType::Struct(fields)))
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_brunner_munzel` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64). `inputs[1]`: y (f64). `inputs[2]`: alternative (String).
+/// `inputs[3]`: alpha (f64; null = no confidence interval).
+///
+/// Returns struct{statistic, p_value, df, estimate, ci_lower, ci_upper}
+/// (R `lawstat::brunner.munzel.test(x, y, alternative, alpha)`): `df` is the
+/// Welch-Satterthwaite df, `estimate` is P(X < Y) + 0.5 P(X = Y), and the CI is the
+/// two-sided `1 - alpha` interval for `estimate` for every alternative (as upstream);
+/// `ci_lower`/`ci_upper` are NaN when `alpha` is null. All NaN on error.
 pub fn brunner_munzel_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
     let y = super::inputs::as_f64(&inputs[1])?;
@@ -155,15 +207,23 @@ pub fn brunner_munzel_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let alternative = parse_alternative(alt_str);
 
-    match brunner_munzel(&x_vec, &y_vec, alternative, alpha) {
-        Ok(result) => generic_stats_output(result.statistic, result.p_value, "brunner_munzel"),
-        Err(_) => generic_stats_output(f64::NAN, f64::NAN, "brunner_munzel"),
-    }
+    let vals = match brunner_munzel(&x_vec, &y_vec, alternative, alpha) {
+        Ok(r) => {
+            let (lo, hi) = r
+                .conf_int
+                .as_ref()
+                .map_or((f64::NAN, f64::NAN), |ci| (ci.lower, ci.upper));
+            [r.statistic, r.p_value, r.df, r.estimate, lo, hi]
+        }
+        Err(_) => [f64::NAN; 6],
+    };
+    let fields: Vec<(&str, f64)> = BRUNNER_MUNZEL_FIELDS.iter().copied().zip(vals).collect();
+    f64_struct_output("brunner_munzel", &fields)
 }
 
 /// Brunner-Munzel test (robust alternative to Mann-Whitney)
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=stats_output_dtype)]
+#[polars_expr(output_type_func=brunner_munzel_output_dtype)]
 fn pl_brunner_munzel(inputs: &[Series]) -> PolarsResult<Series> {
     brunner_munzel_fit(inputs)
 }

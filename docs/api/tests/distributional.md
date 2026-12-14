@@ -73,7 +73,14 @@ ps.dagostino(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, z_skewness: Float64,
+z_kurtosis: Float64}`
+
+`z_skewness` is the skewness z-score of D'Agostino (1970) (R `moments::agostino.test`) and
+`z_kurtosis` the kurtosis z-score of Anscombe & Glynn (1983) (R `moments::anscombe.test`);
+`statistic = z_skewness^2 + z_kurtosis^2` is K² with a chi-square(2) p-value. The z-scores were
+added in 0.11.0 (also on the `DAgostino` class) and show which moment drives a rejection. All
+fields are `NaN` on error.
 
 **Null hypothesis:** The data has skewness and kurtosis consistent with a normal distribution.
 

@@ -493,7 +493,9 @@ Struct {
 }
 ```
 
-Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci_upper`.
+Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci_upper`
+(since 0.11.0: `kruskal_wallis` adds `df`; `brunner_munzel` adds `df`, `estimate`, `ci_lower`,
+`ci_upper`; `dagostino` adds `z_skewness`, `z_kurtosis`; `clark_west` adds `p_value_two_sided`).
 
 ---
 
@@ -594,6 +596,49 @@ Struct {
 
 ---
 
+## Kaplan-Meier Output
+
+Returned by `kaplan_meier`. See [Survival Analysis](tests/survival.md).
+
+```
+Struct {
+    time: List[Float64],         # distinct observed times, increasing
+    n_risk: List[UInt32],        # number at risk just before each time
+    n_event: List[UInt32],       # events at each time
+    n_censor: List[UInt32],      # censorings at each time
+    survival: List[Float64],     # Kaplan-Meier S(t)
+    std_err: List[Float64],      # Greenwood SE of S(t); NaN once S(t) = 0
+    ci_lower: List[Float64],     # pointwise bound (NaN where R gives NA)
+    ci_upper: List[Float64],
+    n: UInt32,                   # observations used; null when there are none
+    std_err_log: List[Float64],  # SE of log S(t) (R fit$std.err); inf once S(t) = 0
+}
+```
+
+The list fields are parallel (one entry per distinct time). No usable rows give empty lists.
+
+---
+
+## Log-Rank Output
+
+Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).
+
+```
+Struct {
+    statistic: Float64,          # chi-squared
+    df: Float64,                 # groups with expected > 0, minus one
+    p_value: Float64,
+    groups: List[String],        # sorted labels
+    n: List[UInt32],             # observations per group
+    observed: List[Float64],     # events per group
+    expected: List[Float64],     # expected events per group under H0
+}
+```
+
+Fewer than 2 groups give NaN statistics and empty lists.
+
+---
+
 ## SPA Output
 
 Returned by `spa_test` and `mspe_adjusted`. See [Forecast Comparison](tests/forecast.md#spa_test).
@@ -621,6 +666,8 @@ Struct {
     mcs_p_value: Float64,             # MCS p-value at which elimination stopped
     mcs_p_values: List[Float64],      # per model (by position), appended in 0.10.0
     elimination_order: List[UInt32],  # worst first, best last, appended in 0.10.0
+    eliminated_models: List[UInt32],  # removed models in elimination order, 0.11.0
+    step_p_values: List[Float64],     # raw p-value per tested step (by step), 0.11.0
 }
 ```
 
@@ -628,13 +675,35 @@ Struct {
 
 ## MMD Output
 
-Returned by `mmd_test`. See [Forecast Comparison](tests/forecast.md#mmd_test).
+Returned by `mmd_test` and `mmd_test_nd` (0.11.0). See
+[Forecast Comparison](tests/forecast.md#mmd_test).
 
 ```
 Struct {
     statistic: Float64,  # unbiased MMD^2
     p_value: Float64,
-    bandwidth: Float64,  # Gaussian kernel bandwidth used, appended in 0.10.0
+    bandwidth: Float64,  # kernel bandwidth used (NaN: linear/polynomial), appended in 0.10.0
+}
+```
+
+---
+
+## Wasserstein Output
+
+Returned by `wasserstein_distance` and `wasserstein_test` (both new in 0.11.0). See
+[Forecast Comparison](tests/forecast.md#wasserstein_distance).
+
+```
+# wasserstein_distance
+Struct {
+    distance: Float64,         # p-Wasserstein distance
+}
+
+# wasserstein_test
+Struct {
+    distance: Float64,
+    distance_normed: Float64,  # distance / max(population sd of x, 0.001)
+    p_value: Float64,          # permutation p-value (NaN when n_permutations=0)
 }
 ```
 
@@ -848,6 +917,11 @@ Struct {
 }
 ```
 
+`distance_cor` appends `dcov`, `dvar_x`, `dvar_y` (Float64, since 0.11.0: the V-statistic distance
+covariance and variances, as R `energy::dcov`). Its `ci_lower`/`ci_upper` are always `NaN`, and
+with `n_permutations=0` its `p_value` is a `1.0` placeholder, not a test result — see
+[`distance_cor`](tests/correlation.md#distance_cor).
+
 ---
 
 ## TOST Equivalence Output
@@ -865,8 +939,15 @@ Struct {
     equivalent: Boolean,
     alpha: Float64,
     n: UInt32,
+    lower_statistic: Float64,   # test of H0: effect <= bound_lower (0.11.0)
+    lower_p_value: Float64,
+    upper_statistic: Float64,   # test of H0: effect >= bound_upper (0.11.0)
+    upper_p_value: Float64,
+    df: Float64,                # NaN for proportion, Wilcoxon and bootstrap TOST (0.11.0)
 }
 ```
+
+See [TOST Return Structure](tests/tost.md#return-structure) for the statistic and `df` of each test.
 
 ---
 
@@ -945,3 +1026,45 @@ it is R `fisher.test`'s conditional maximum-likelihood odds ratio with the exact
 conditional interval. `ci_lower`/`ci_upper` were added to `fisher_exact` in 0.8.0 —
 previously the struct had only `statistic`/`p_value`. One-sided `alternative` values
 give a one-sided interval (`"greater"` → `ci_upper = +inf`, `"less"` → `ci_lower = 0.0`).
+
+---
+
+## Contingency Chi-Square Output
+
+Returned by `chisq_test`, `chisq_goodness_of_fit`, `g_test` and `mcnemar_test`. See
+[Categorical Tests](tests/categorical.md).
+
+```
+Struct {
+    statistic: Float64,
+    p_value: Float64,
+    df: Float64,
+    n: UInt32,
+    expected: List(List(Float64)),   # chisq_test, g_test (0.11.0); one list per table row
+    residuals: List(List(Float64)),  # chisq_test only (0.11.0): Pearson (o - e) / sqrt(e)
+}
+```
+
+`chisq_goodness_of_fit` returns `expected` and `residuals` as `List(Float64)` (one value per
+category, 0.11.0). `mcnemar_test` has only the first four fields.
+
+---
+
+## Association Output
+
+Returned by `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`. See
+[Categorical Tests](tests/categorical.md#agreement-and-association-measures).
+
+```
+Struct {
+    estimate: Float64,   # kappa, V, phi or C
+    statistic: Float64,  # z statistic (cohen_kappa); NaN for the other three
+    p_value: Float64,    # two-sided normal p-value of z (cohen_kappa); NaN otherwise
+    se: Float64,         # 0.11.0; cohen_kappa only, NaN otherwise
+    ci_lower: Float64,   # 0.11.0; 95% Wald interval, cohen_kappa only
+    ci_upper: Float64,   # 0.11.0
+}
+```
+
+Changed in 0.11.0: `statistic` used to hold the standard error; it now holds z and the SE
+moved to `se`.

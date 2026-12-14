@@ -62,6 +62,47 @@ bootstrap.
 
 ---
 
+## Bootstrap indices: `sample_indices`
+
+New in 0.11.0. All three classes have
+
+```python
+bootstrap.sample_indices(n: int, length: int | None = None) -> np.ndarray  # int64
+```
+
+which returns the resampled positions instead of the resampled values: `length` (default `n`)
+indices in `[0, n)`, drawn with the class's block scheme. Use them to resample several aligned
+arrays (or DataFrame rows) with the same blocks, e.g. `df[idx]`.
+
+| Class | Index structure |
+|-------|-----------------|
+| `StationaryBootstrap` | after each index, with probability `1 / expected_block_length` a new uniform start, else the next index (wrapping from `n - 1` to 0) |
+| `CircularBlockBootstrap` | blocks of `block_length` consecutive indices from a uniform start, wrapping modulo `n`; the last block is truncated |
+| `MovingBlockBootstrap` | blocks of `min(block_length, n)` consecutive indices that start in `[0, n - block_length]` and never wrap; the last block is truncated |
+
+`sample_indices` draws from the same random stream as `sample` / `samples`: each call advances
+it (repeated calls give new indices), and two objects with the same seed give
+`a.sample(data, length) == data[b.sample_indices(len(data), length)]`. `n == 0` or
+`length == 0` gives an empty array.
+
+```python
+import numpy as np
+import polars as pl
+from polars_statistics import MovingBlockBootstrap
+
+df = pl.DataFrame({"y": np.random.randn(60), "x": np.random.randn(60)})
+mbb = MovingBlockBootstrap(block_length=5, seed=1)
+idx = mbb.sample_indices(df.height)       # 60 positions, 12 blocks of 5
+resampled = df[idx]                       # rows of y and x stay paired
+```
+
+**Validation:** the bootstrap standard error of the mean computed from 20000 index draws
+matches the exact moving- and circular-block values (R, checked against
+`boot::tsboot(sim = "fixed", endcorr = FALSE / TRUE)`) and the stationary `boot::tsboot(sim =
+"geom")` values within 3 %.
+
+---
+
 ## Example
 
 ```python

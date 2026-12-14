@@ -88,7 +88,18 @@ ps.clark_west(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, p_value_two_sided: Float64}`
+
+- `statistic`: the MSPE-adjusted t-ratio (HAC variance with `horizon - 1` lags)
+- `p_value`: one-sided normal p-value `P(Z > statistic)`; small values favour the
+  unrestricted model. This is the test Clark & West (2007) recommend.
+- `p_value_two_sided` (new in 0.11.0): `2 * P(Z > |statistic|)`
+
+Invalid input (fewer than 3 observations, unequal lengths, non-finite errors) gives `NaN` in
+every field.
+
+**Validation:** all three fields match the upstream R reference (`R/generate_refs.R`,
+`horizon` 1 and 3) to 1e-10.
 
 **Null hypothesis:** The restricted (simpler) model forecasts as well as the unrestricted model.
 
@@ -167,7 +178,7 @@ ps.model_confidence_set(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32]}`
+**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32], eliminated_models: List[UInt32], step_p_values: List[Float64]}`
 
 **Interpretation:**
 - `included_models`: indices of the models in the confidence set (none rejected as worse than the best)
@@ -177,6 +188,14 @@ ps.model_confidence_set(
   `mcs_p_values[i] >= alpha`.
 - `elimination_order` (new in 0.10.0): model indices from the first eliminated (worst) to the
   best, R's `elimination.order`
+- `eliminated_models` (new in 0.11.0): indices of the models removed from the set, in
+  elimination order; always the first `len(eliminated_models)` entries of `elimination_order`
+- `step_p_values` (new in 0.11.0): the raw p-value of each tested elimination step, before the
+  running maximum (column 2 of R's `MCSprocedure` table, by step). Entry `k` belongs to
+  `elimination_order[k]`. The procedure stops at the first step whose MCS p-value is at least
+  `alpha`, so the list holds the eliminated models plus that last tested step (at most `m - 1`
+  entries for `m` models, empty for one model). For the steps listed,
+  `mcs_p_values[elimination_order[k]] == max(step_p_values[:k + 1])`.
 
 !!! note "Changed in 0.10.0"
     Follows Hansen, Lunde & Nason (2011) as R `MCS::MCSprocedure`: one set of bootstrap
@@ -193,8 +212,8 @@ ps.model_confidence_set(
   `block_length`) reproduces earlier releases.
 
 **Validation:** `bootstrap_method="moving_block"` matches R `MCS::MCSprocedure` (T_max and
-T_R, k = 1 and 3): identical elimination order and set, MCS p-values within 0.025
-(B = 20000 on both sides).
+T_R, k = 1 and 3): identical elimination order and set, MCS p-values and step p-values
+within 0.025 (B = 20000 on both sides).
 
 ```python
 # Reproduce R: MCSprocedure(Loss, alpha = 0.1, B = 5000, statistic = "Tmax", k = 3)
@@ -285,7 +304,8 @@ covariate shifts.
 
 ```python
 ps.energy_distance_nd(
-    *columns: Union[pl.Expr, str],   # Feature columns; first half = sample X, second half = sample Y
+    x_cols: list[Union[pl.Expr, str]],  # feature columns of sample X (one per dimension)
+    y_cols: list[Union[pl.Expr, str]],  # feature columns of sample Y, same length
     n_permutations: int = 999,
     seed: int | None = None,
 ) -> pl.Expr
@@ -318,7 +338,7 @@ df = pl.DataFrame({
 })
 
 result = df.select(
-    ps.energy_distance_nd("x1_a", "x2_a", "x1_b", "x2_b", seed=42).alias("ed_nd")
+    ps.energy_distance_nd(["x1_a", "x2_a"], ["x1_b", "x2_b"], seed=42).alias("ed_nd")
 )
 ```
 
@@ -326,7 +346,8 @@ result = df.select(
 
 ### `mmd_test`
 
-Maximum Mean Discrepancy (MMD) test with Gaussian kernel.
+Maximum Mean Discrepancy (MMD) two-sample test with a Gaussian, Laplacian, linear or
+polynomial kernel.
 
 A kernel-based two-sample test that embeds distributions into a reproducing kernel Hilbert space. Widely used in machine learning for distribution comparison.
 
@@ -337,24 +358,48 @@ ps.mmd_test(
     n_permutations: int = 999,
     seed: int | None = None,
     bandwidth: float | str = "median",  # "median" heuristic or a fixed bandwidth
+    kernel: str = "gaussian",           # "gaussian", "laplacian", "linear", "polynomial"
+    degree: int = 2,                    # polynomial kernel only
+    scale: float = 1.0,                 # polynomial kernel only
+    offset: float = 1.0,                # polynomial kernel only
 ) -> pl.Expr
 ```
 
 **Returns:** `Struct{statistic: Float64, p_value: Float64, bandwidth: Float64}`
 
-- `statistic`: the unbiased MMD² with kernel `exp(-(a - b)² / (2 h²))`
+- `statistic`: the unbiased MMD² with the chosen kernel
 - `p_value`: permutation p-value `(c + 1) / (B + 1)`
-- `bandwidth` (new in 0.10.0): the bandwidth `h` actually used
+- `bandwidth` (new in 0.10.0): the bandwidth `h` actually used (NaN for the linear and
+  polynomial kernels)
 
-**Bandwidth (new in 0.10.0):** `bandwidth="median"` (the default, and the behaviour of
-earlier releases) is the median heuristic (upstream `Kernel::GaussianMedianHeuristic`): the
-median absolute pairwise difference of the pooled sample, floored at 0.01 — R
-`max(median(dist(c(x, y))), 0.01)`, matched to 1e-12. A positive float fixes `h`.
+**Kernels (new in 0.11.0):**
+
+| `kernel` | k(a, b) | Uses |
+|---|---|---|
+| `"gaussian"` (default) | `exp(-(a - b)² / (2 h²))` | `bandwidth` |
+| `"laplacian"` | `exp(-\|a - b\| / h)` | `bandwidth` |
+| `"linear"` | `a · b` | — (compares means only) |
+| `"polynomial"` | `(scale · a · b + offset)^degree` | `degree`, `scale`, `offset` |
+
+The default keeps the behaviour of earlier releases exactly.
+
+**Bandwidth (new in 0.10.0):** `bandwidth="median"` (the default) is the median
+heuristic: the median absolute pairwise difference of the pooled sample, floored at 0.01 —
+R `max(median(dist(c(x, y))), 0.01)`, matched to 1e-12. It applies to the Gaussian and
+Laplacian kernels. A positive float fixes `h`.
 
 ```python
 df.select(ps.mmd_test("x", "y", seed=1).alias("r")).unnest("r")
 df.select(ps.mmd_test("x", "y", bandwidth=0.5, seed=1).alias("r")).unnest("r")
+df.select(ps.mmd_test("x", "y", kernel="laplacian", seed=1).alias("r")).unnest("r")
+df.select(
+    ps.mmd_test("x", "y", kernel="polynomial", degree=3, scale=0.5, offset=2.0, seed=1)
+    .alias("r")
+).unnest("r")
 ```
+
+**Validation:** the MMD² of every kernel matches the unbiased estimator computed in R to
+1e-10 (`tests/fixtures/stats_gaps_v011_categorical_modern_reference.R`).
 
 **Null hypothesis:** The two samples come from the same distribution.
 
@@ -372,6 +417,100 @@ df.select(ps.mmd_test("x", "y", bandwidth=0.5, seed=1).alias("r")).unnest("r")
 
 ---
 
+### `mmd_test_nd`
+
+*New in 0.11.0.* Multivariate MMD test: `mmd_test` on d-dimensional observations, one row
+across d feature columns per observation (as `energy_distance_nd`).
+
+```python
+ps.mmd_test_nd(
+    x_cols: list[Union[pl.Expr, str]],  # feature columns of sample X (one per dimension)
+    y_cols: list[Union[pl.Expr, str]],  # feature columns of sample Y, same length
+    n_permutations: int = 999,
+    seed: int | None = None,
+    bandwidth: float | str = "median",
+    kernel: str = "gaussian",           # "gaussian", "laplacian", "linear", "polynomial"
+    degree: int = 2,
+    scale: float = 1.0,
+    offset: float = 1.0,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{statistic: Float64, p_value: Float64, bandwidth: Float64}` (as `mmd_test`).
+
+On rows `a`, `b` the kernels are `exp(-‖a - b‖² / (2 h²))` (Gaussian, euclidean distance),
+`exp(-‖a - b‖₁ / h)` (Laplacian, L1 distance), `a · b` (linear) and
+`(scale · a · b + offset)^degree` (polynomial). `bandwidth="median"` is the median euclidean
+distance between all pairs of pooled rows, floored at 0.01 — R
+`max(median(dist(rbind(X, Y))), 0.01)`; this bandwidth and the MMD² match the upstream R
+reference (`pca_mmd_reference.csv`) to 1e-12 / 1e-10.
+
+Rows with a null or non-finite value in any column of a sample are dropped from that sample.
+The two samples can have different lengths (pad the shorter with nulls).
+
+```python
+df.select(
+    ps.mmd_test_nd(["x1", "x2", "x3"], ["y1", "y2", "y3"], seed=42).alias("r")
+).unnest("r")
+```
+
+---
+
+### `wasserstein_distance`
+
+*New in 0.11.0.* The p-Wasserstein (earth mover's) distance between the empirical
+distributions of two samples,
+`W_p = (∫₀¹ |F⁻¹(u) − G⁻¹(u)|^p du)^(1/p)`.
+
+```python
+ps.wasserstein_distance(
+    x: Union[pl.Expr, str],
+    y: Union[pl.Expr, str],
+    p: float = 1.0,  # order, p >= 1
+) -> pl.Expr
+```
+
+**Returns:** `Struct{distance: Float64}` (NaN for an empty sample or a NaN / infinite value).
+
+Matches R `transport::wasserstein1d(x, y, p = p)` to 1e-12 (and, for `p=1`,
+`scipy.stats.wasserstein_distance`). Nulls are dropped, so samples of different lengths can be
+null-padded columns of one frame.
+
+---
+
+### `wasserstein_test`
+
+*New in 0.11.0.* Permutation test on the p-Wasserstein distance, with evidently's
+normalised drift score.
+
+```python
+ps.wasserstein_test(
+    x: Union[pl.Expr, str],  # reference sample
+    y: Union[pl.Expr, str],  # current sample
+    p: float = 1.0,
+    n_permutations: int = 999,  # 0 skips the test (p_value NaN)
+    seed: int | None = None,
+) -> pl.Expr
+```
+
+**Returns:** `Struct{distance: Float64, distance_normed: Float64, p_value: Float64}`
+
+- `distance`: `W_p`, as `wasserstein_distance`
+- `distance_normed`: `W_p / max(sd(x), 0.001)` with the population SD of the reference
+  sample `x` (evidently's normed Wasserstein drift score)
+- `p_value`: `(1 + #{W_p* ≥ W_p}) / (1 + n_permutations)` over random relabellings of the
+  pooled sample
+
+**Validation:** `distance` and `distance_normed` match the upstream R reference
+(`transport::wasserstein1d`, `drift_reference.csv`) to 1e-12; the seeded p-value is within
+Monte Carlo error of `twosamples::wass_test` (p = 1) and of 20000 R permutations (p = 2).
+
+```python
+df.select(ps.wasserstein_test("reference", "current", seed=1).alias("r")).unnest("r")
+```
+
+---
+
 ## Choosing a Test
 
 | Situation | Recommended Test |
@@ -382,6 +521,8 @@ df.select(ps.mmd_test("x", "y", bandwidth=0.5, seed=1).alias("r")).unnest("r")
 | Find all "best" models | `model_confidence_set` |
 | Many nested models | `mspe_adjusted` |
 | General distribution comparison | `energy_distance` or `mmd_test` |
+| Multivariate distribution comparison | `energy_distance_nd` or `mmd_test_nd` |
+| Distance between two distributions (drift score) | `wasserstein_distance` / `wasserstein_test` |
 | Non-parametric mean comparison | `permutation_t_test` |
 
 ---
