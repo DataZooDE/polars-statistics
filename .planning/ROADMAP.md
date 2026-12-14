@@ -6,7 +6,7 @@
 - ✅ **v0.7.0 Ergonomics, Adoption & Documentation** - Phases 8-12 (shipped 2026-09-20)
 - ✅ **v0.8.0 Claude Code Skills Plugin** - Phases 13-17 incl. 16.1-16.4 (shipped 2026-10-16)
 - ✅ **0.9.0 bug-fix release** - out of milestone, no phases (shipped 2026-11-11). Fixed GH #51 (the rlib no longer pulls in pyo3; pyo3-polars is optional) and GH #52 (every expression upcasts numeric inputs to Float64/UInt32) via quick tasks 261111-lm9 and 261111-lma. Tag `v0.9.0`.
-- 🚧 **v0.10.0 Upstream Wave 3** - Phases 18-25 (in progress)
+- ✅ **v0.10.0 Upstream Wave 3** - Phases 18-25 (shipped 2026-12-14)
 - 📋 **v2.0 Forecast Integration** - deferred (FCST-01, not yet planned)
 
 ## Overview
@@ -101,20 +101,20 @@ Full detail: `.planning/milestones/v0.8.0-ROADMAP.md`, `v0.8.0-REQUIREMENTS.md`,
 
 </details>
 
-### 🚧 v0.10.0 Upstream Wave 3 (In Progress)
+### ✅ v0.10.0 Upstream Wave 3 (Shipped 2026-12-14)
 
 **Milestone Goal:** Move onto anofox-statistics 0.10.0, anofox-regression 0.12.2 and the
 pyo3-polars 0.28 / polars 0.55 / pyo3 0.29 stack while keeping R parity, expose the small new
 upstream surface, and ship 0.10.0 to PyPI. Large upstream families (FAM-01..08) are deferred.
 
-- [ ] **Phase 18: anofox-statistics 0.10.0 Upgrade** - Upgrade to anofox-statistics 0.10.0, fix the posthoc CI test, and R-validate and document the 0.8.x semantic changes
-- [ ] **Phase 19: anofox-regression 0.8 Numerics** - Upgrade to anofox-regression 0.8.x, apply the required wrapper fixes, and re-validate every moved R fixture against R
-- [ ] **Phase 20: anofox-regression 0.12.2 API Migration** - Migrate to anofox-regression 0.12.2's API breaks (clippy-clean) and lock the VIF / P-spline AIC semantics
-- [ ] **Phase 21: New Statistics Surface** - Expose ttest_1samp, two-sample/k-sample distribution tests, time-series tests, bootstrap methods and the new SPA/MCS/posthoc options
-- [ ] **Phase 22: New Regression Surface** - Expose predict_se, cluster/HC vcov, nested F / ANOVA tables, BP/White and influence diagnostics, and the new model kwargs
-- [ ] **Phase 23: Polars / PyO3 Stack Upgrade** - Move to pyo3-polars 0.28 / polars 0.55 / pyo3 0.29 / numpy 0.29, drop unused deps, and declare and CI-test the Python polars range
-- [ ] **Phase 24: Docs & Skills Refresh** - Document the full v0.10.0 surface and every behaviour change; stubs, mkdocs and skills all verified live
-- [ ] **Phase 25: Release 0.10.0** - Bump 0.9.0 → 0.10.0 across all 18 version sources, publish to production PyPI via OIDC, and smoke-check the release
+- [x] **Phase 18: anofox-statistics 0.10.0 Upgrade** - Upgrade to anofox-statistics 0.10.0, fix the posthoc CI test, and R-validate and document the 0.8.x semantic changes (completed 2026-12-14, PR #58)
+- [x] **Phase 19: anofox-regression 0.8 Numerics** - Upgrade to anofox-regression 0.8.x, apply the required wrapper fixes, and re-validate every moved R fixture against R (completed 2026-12-14, PR #59)
+- [x] **Phase 20: anofox-regression 0.12.2 API Migration** - Migrate to anofox-regression 0.12.2's API breaks (clippy-clean) and lock the VIF / P-spline AIC semantics (completed 2026-12-14, PR #60)
+- [x] **Phase 21: New Statistics Surface** - Expose ttest_1samp, two-sample/k-sample distribution tests, time-series tests, bootstrap methods and the new SPA/MCS/posthoc options (completed 2026-12-14, PR #61)
+- [x] **Phase 22: New Regression Surface** - Expose predict_se, cluster/HC vcov, nested F / ANOVA tables, BP/White and influence diagnostics, and the new model kwargs (completed 2026-12-14, PR #62)
+- [x] **Phase 23: Polars / PyO3 Stack Upgrade** - Move to pyo3-polars 0.28 / polars 0.55 / pyo3 0.29 / numpy 0.29, drop unused deps, and declare and CI-test the Python polars range (completed 2026-12-14, PR #63)
+- [x] **Phase 24: Docs & Skills Refresh** - Document the full v0.10.0 surface and every behaviour change; stubs, mkdocs and skills all verified live (completed 2026-12-14, PR #64)
+- [x] **Phase 25: Release 0.10.0** - Bump 0.9.0 → 0.10.0 across all 18 version sources, publish to production PyPI via OIDC, and smoke-check the release (completed 2026-12-14, PR #65)
 
 ## Phase Details
 
@@ -257,14 +257,14 @@ Phase 18, so it can be pulled forward if needed.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 18. anofox-statistics 0.10.0 Upgrade | v0.10.0 | 0/TBD | Not started | - |
-| 19. anofox-regression 0.8 Numerics | v0.10.0 | 0/TBD | Not started | - |
-| 20. anofox-regression 0.12.2 API Migration | v0.10.0 | 0/TBD | Not started | - |
-| 21. New Statistics Surface | v0.10.0 | 0/TBD | Not started | - |
-| 22. New Regression Surface | v0.10.0 | 0/TBD | Not started | - |
-| 23. Polars / PyO3 Stack Upgrade | v0.10.0 | 0/TBD | Not started | - |
-| 24. Docs & Skills Refresh | v0.10.0 | 0/TBD | Not started | - |
-| 25. Release 0.10.0 | v0.10.0 | 0/TBD | Not started | - |
+| 18. anofox-statistics 0.10.0 Upgrade | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 19. anofox-regression 0.8 Numerics | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 20. anofox-regression 0.12.2 API Migration | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 21. New Statistics Surface | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 22. New Regression Surface | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 23. Polars / PyO3 Stack Upgrade | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 24. Docs & Skills Refresh | v0.10.0 | done (PR) | Complete | 2026-12-14 |
+| 25. Release 0.10.0 | v0.10.0 | done (PR) | Complete | 2026-12-14 |
 
 ## Milestone History
 

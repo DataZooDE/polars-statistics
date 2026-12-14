@@ -2,15 +2,15 @@
 gsd_state_version: "1.0"
 milestone: v0.10.0
 milestone_name: Upstream Wave 3
-status: planning
-last_updated: "2026-11-12T06:37:52.000Z"
-last_activity: 2026-11-12
+status: complete
+last_updated: "2026-12-14T12:00:00.000Z"
+last_activity: 2026-12-14
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 8
   total_plans: 0
   completed_plans: 0
-  percent: 0
+  percent: 100
 ---
 
 # Project State
@@ -20,16 +20,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-11)
 
 **Core value:** Every public statistical capability in the backing `anofox-*` crates is exposed through the Polars/Python API — correctly, documented, tested, and shipped to PyPI.
-**Current focus:** v0.10.0 Upstream Wave 3. Phase 18: anofox-statistics 0.10.0 Upgrade.
+**Current focus:** v0.10.0 shipped (2026-12-14). Next: post-release fixes; then choose the next milestone (candidate: survival, FAM-01).
 
 ## Current Position
 
-Phase: 18 (anofox-statistics 0.10.0 Upgrade), the first of Phases 18-25
-Plan: —
-Status: Ready to plan
-Last activity: 2026-11-12 — v0.10.0 roadmap created (8 phases, 18/18 requirements mapped)
+Phase: 25 of 25 (all v0.10.0 phases complete)
+Plan: — (executed without GSD plans at the user's request)
+Status: Milestone complete — 0.10.0 on PyPI
+Last activity: 2026-12-14 — v0.10.0 released (PRs #58–#65)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████████] 100%
 
 ## Milestone Roadmap (v0.10.0)
 

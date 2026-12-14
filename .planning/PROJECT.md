@@ -38,7 +38,7 @@ every expression upcasts numeric inputs to Float64/UInt32. 0.9.0 is on PyPI; tag
   verified working with Python polars 1.34, 1.39 and 2.1.
 - 18 version sources are aligned at 0.9.0 (`scripts/check_version_alignment.py`).
 
-## Current Milestone: v0.10.0 Upstream Wave 3
+## Last Milestone: v0.10.0 Upstream Wave 3 (shipped 2026-12-14)
 
 **Goal:** Move onto the latest anofox crates (anofox-statistics 0.10.0, anofox-regression
 0.12.2) and the current Polars/PyO3 stack while keeping R parity, expose the small new
@@ -77,6 +77,8 @@ They are deferred to later milestones.
 
 ### Validated
 
+- ✓ v0.10.0: anofox-statistics 0.10.1 / anofox-regression 0.12.2 with R-validated behaviour changes, new statistics + regression surface, polars 0.55 / pyo3 0.29 stack, `polars>=1.10,<3` — v0.10.0 (UPST-11..14, STACK-01..03, STAT-01..04, REG-01..03, DOC-01, SKILL-07, REL-09..10)
+
 <!-- Inferred from the existing codebase (.planning/codebase/) — shipped in v0.5.0. -->
 
 - ✓ Polars expression API for statistical tests across parametric, nonparametric, distributional, correlation, categorical, modern (MMD/energy), forecast, and TOST/equivalence categories — existing
@@ -113,8 +115,6 @@ They are deferred to later milestones.
 
 <!-- v0.10.0 Upstream Wave 3 — detailed REQ-IDs in REQUIREMENTS.md -->
 
-- [ ] UPST-11: upgrade to anofox-statistics 0.10.0 / anofox-regression 0.12.2 and expose the small new surface (v0.10.0, see REQUIREMENTS.md)
-- [ ] STACK-01: upgrade to pyo3-polars 0.28 / polars 0.55 / pyo3 0.29 (v0.10.0)
 - [ ] FCST-01: evaluate exposing `anofox-forecast` capabilities
 
 ### Out of Scope
@@ -161,9 +161,9 @@ They are deferred to later milestones.
 | Bundle skills into the wheel + publish 0.8.0 to PyPI | User chose wheel bundling (maturin package data) over repo-only; additive → minor bump under semver | ✓ Done — maturin python-source copy at `_plugin/` with CI drift guard; 0.8.0 live on PyPI |
 | Insert upstream refresh phases 16.1–16.3 into v0.8.0 | New anofox releases carried R-matching fixes and new API; skills had to document the final surface before bundling | ✓ Good — frozen at 0.4.7 / 0.5.22 |
 | Defer anofox-statistics 0.4.8+ / anofox-regression 0.5.23+ (UPST-11) to v0.9.0 | Keep v0.8.0 shippable; wave 3 is large (classification, timeseries, survival, CV paths) | ✓ Taken up as v0.10.0. 0.9.0 was used for the #51/#52 bug-fix release |
-| v0.10.0 = upgrade + small surface only; large families deferred | Upgrade spans 25+ upstream releases with numeric and API breaks; keep the milestone shippable | — Pending |
-| Upgrade anofox before the Polars/PyO3 stack, as separate phases | The anofox crates don't depend on polars/pyo3; isolates statistical changes from stack churn | — Pending |
-| Split anofox-regression into a 0.8 numerics step and a 0.9+ API step | Keeps R-fixture failures separate from compile errors | — Pending |
+| v0.10.0 = upgrade + small surface only; large families deferred | Upgrade spans 25+ upstream releases with numeric and API breaks; keep the milestone shippable | ✓ Good — shipped 2026-12-14 |
+| Upgrade anofox before the Polars/PyO3 stack, as separate phases | The anofox crates don't depend on polars/pyo3; isolates statistical changes from stack churn | ✓ Good — the stack step needed only 4 edits |
+| Split anofox-regression into a 0.8 numerics step and a 0.9+ API step | Keeps R-fixture failures separate from compile errors | ✓ Good |
 | Repo-wide ruff cleanup as its own phase (16.4), enforced in CI | Phase 16.1 found that ruff had never run in CI (393 findings) | ✓ Good — `ruff check .` green and gated |
 | Accept the Python 3.9 `get_type_hints` narrowing (T-16.4-03) | PEP 604 annotations under the future import; runtime is unaffected | ⚠️ Revisit when 3.9 support is dropped |
 | Skip the TestPyPI dry run for 0.8.0 | Stale token auth risk, and redundant with the production build matrix | ✓ Good — production publish succeeded on the first run |
