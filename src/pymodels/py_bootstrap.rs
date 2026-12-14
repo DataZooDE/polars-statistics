@@ -19,6 +19,8 @@ use anofox_statistics::{CircularBlockBootstrap, MovingBlockBootstrap, Stationary
 #[pyclass(name = "StationaryBootstrap")]
 pub struct PyStationaryBootstrap {
     inner: StationaryBootstrap,
+    expected_block_length: f64,
+    seed: Option<u64>,
 }
 
 #[pymethods]
@@ -28,6 +30,8 @@ impl PyStationaryBootstrap {
     fn new(expected_block_length: f64, seed: Option<u64>) -> Self {
         Self {
             inner: StationaryBootstrap::new(expected_block_length, seed),
+            expected_block_length,
+            seed,
         }
     }
 
@@ -87,9 +91,27 @@ impl PyStationaryBootstrap {
         PyArray2::from_vec2(py, &samples)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
     }
-    /// Informative repr: class name plus key state; never panics if unfitted.
-    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        crate::pymodels::ergonomics::repr(slf.as_any())
+    /// Expected (mean) block length passed at construction.
+    #[getter]
+    fn expected_block_length(&self) -> f64 {
+        self.expected_block_length
+    }
+
+    /// Random seed passed at construction (``None`` if unseeded).
+    #[getter]
+    fn seed(&self) -> Option<u64> {
+        self.seed
+    }
+
+    /// Constructor-style repr, e.g. ``StationaryBootstrap(expected_block_length=..., seed=None)``.
+    fn __repr__(&self) -> String {
+        let seed = self
+            .seed
+            .map_or_else(|| "None".to_string(), |s| s.to_string());
+        format!(
+            "StationaryBootstrap(expected_block_length={:?}, seed={})",
+            self.expected_block_length, seed
+        )
     }
 
     /// Return the results as a plain Python ``dict`` (``{"fitted": False}`` if unfitted).
@@ -116,6 +138,8 @@ impl PyStationaryBootstrap {
 #[pyclass(name = "CircularBlockBootstrap")]
 pub struct PyCircularBlockBootstrap {
     inner: CircularBlockBootstrap,
+    block_length: usize,
+    seed: Option<u64>,
 }
 
 #[pymethods]
@@ -125,6 +149,8 @@ impl PyCircularBlockBootstrap {
     fn new(block_length: usize, seed: Option<u64>) -> Self {
         Self {
             inner: CircularBlockBootstrap::new(block_length, seed),
+            block_length,
+            seed,
         }
     }
 
@@ -184,9 +210,27 @@ impl PyCircularBlockBootstrap {
         PyArray2::from_vec2(py, &samples)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
     }
-    /// Informative repr: class name plus key state; never panics if unfitted.
-    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        crate::pymodels::ergonomics::repr(slf.as_any())
+    /// Fixed block length passed at construction.
+    #[getter]
+    fn block_length(&self) -> usize {
+        self.block_length
+    }
+
+    /// Random seed passed at construction (``None`` if unseeded).
+    #[getter]
+    fn seed(&self) -> Option<u64> {
+        self.seed
+    }
+
+    /// Constructor-style repr, e.g. ``CircularBlockBootstrap(block_length=..., seed=None)``.
+    fn __repr__(&self) -> String {
+        let seed = self
+            .seed
+            .map_or_else(|| "None".to_string(), |s| s.to_string());
+        format!(
+            "CircularBlockBootstrap(block_length={}, seed={})",
+            self.block_length, seed
+        )
     }
 
     /// Return the results as a plain Python ``dict`` (``{"fitted": False}`` if unfitted).
@@ -216,6 +260,8 @@ impl PyCircularBlockBootstrap {
 #[pyclass(name = "MovingBlockBootstrap")]
 pub struct PyMovingBlockBootstrap {
     inner: MovingBlockBootstrap,
+    block_length: usize,
+    seed: Option<u64>,
 }
 
 #[pymethods]
@@ -225,6 +271,8 @@ impl PyMovingBlockBootstrap {
     fn new(block_length: usize, seed: Option<u64>) -> Self {
         Self {
             inner: MovingBlockBootstrap::new(block_length, seed),
+            block_length,
+            seed,
         }
     }
 
@@ -287,9 +335,27 @@ impl PyMovingBlockBootstrap {
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
     }
 
-    /// Informative repr: class name plus key state; never panics if unfitted.
-    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        crate::pymodels::ergonomics::repr(slf.as_any())
+    /// Fixed block length passed at construction.
+    #[getter]
+    fn block_length(&self) -> usize {
+        self.block_length
+    }
+
+    /// Random seed passed at construction (``None`` if unseeded).
+    #[getter]
+    fn seed(&self) -> Option<u64> {
+        self.seed
+    }
+
+    /// Constructor-style repr, e.g. ``MovingBlockBootstrap(block_length=..., seed=None)``.
+    fn __repr__(&self) -> String {
+        let seed = self
+            .seed
+            .map_or_else(|| "None".to_string(), |s| s.to_string());
+        format!(
+            "MovingBlockBootstrap(block_length={}, seed={})",
+            self.block_length, seed
+        )
     }
 
     /// Return the results as a plain Python ``dict`` (``{"fitted": False}`` if unfitted).

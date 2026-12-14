@@ -508,6 +508,7 @@ values below 1 are treated as 1.
 MovingBlockBootstrap(block_length: int, seed: int | None = None)
   .sample(data, length=None) -> np.ndarray               # one resampled series
   .samples(data, n_samples, length=None) -> np.ndarray   # shape (n_samples, length)
+  .block_length, .seed                                   # constructor parameters (also in to_dict())
 ```
 
 ---
