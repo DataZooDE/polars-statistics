@@ -377,6 +377,28 @@ def test_ordinal_penalty_and_sandwich():
     close(m0.vcov_sandwich(), m0.vcov, 1e-12)
 
 
+def test_ordinal_continuous_outcome_with_many_levels():
+    # one intercept per distinct value: beyond 5000 intercepts the dense covariance
+    # (intercept SEs, robust SEs, quantile limits) is skipped, the slopes stay exact
+    rng = np.random.default_rng(3)
+    n = 5200
+    x = rng.normal(size=n)
+    y = x + rng.normal(size=n)
+    m = Ordinal().fit(x[:, None], y)
+    assert len(m.intercepts) == n - 1
+    with pytest.raises(ValueError, match="vcov_slopes"):
+        _ = m.vcov
+    assert "vcov" not in m.to_dict() and "coefficients" in m.to_dict()
+    df = pl.DataFrame({"y": y, "x": x})
+    r = row(df, ps.ordinal("y", "x"))
+    close(r["coefficients"], m.coefficients, 1e-12)
+    close(r["std_errors"], m.std_errors, 1e-12)
+    assert np.isnan(r["intercept_std_errors"]).all()
+    p = df.select(ps.ordinal_predict("y", "x", type="quantile").alias("p")).unnest("p")
+    close(p["ordinal_predict_prediction"][:3], m.predict_quantile(x[:3, None]), 1e-12)
+    assert p["ordinal_predict_lower"].is_nan().all()
+
+
 # ============================================================================
 # Continuation ratio
 # ============================================================================

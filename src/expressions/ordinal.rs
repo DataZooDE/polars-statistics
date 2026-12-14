@@ -289,6 +289,12 @@ fn class_predict_output(
 // Ordinal (cumulative link) models
 // ============================================================================
 
+/// Largest number of intercepts (`k − 1`) for which the expressions form the
+/// dense `(k − 1 + p)²` covariance (intercept and cluster-robust standard
+/// errors, quantile limits); above it those values are NaN. A continuous
+/// outcome has one intercept per distinct value.
+pub const DENSE_VCOV_MAX_INTERCEPTS: usize = 5000;
+
 /// Named kwargs shared by every ordinal expression.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(default)]
@@ -416,6 +422,9 @@ impl OrdinalFitted {
     /// cluster column was given.
     fn robust_vcov(&self) -> Option<Mat<f64>> {
         let codes = self.data.cluster.as_ref()?;
+        if self.fit.intercepts().nrows() > DENSE_VCOV_MAX_INTERCEPTS {
+            return None;
+        }
         let c: Vec<usize> = self.rows.iter().map(|&i| codes[i].unwrap_or(0)).collect();
         let x = self.data.x_rows(&self.rows);
         let y = self.data.y_rows(&self.rows);
@@ -426,20 +435,29 @@ impl OrdinalFitted {
 
     /// Standard errors of `(α, β)` used for inference: cluster-robust when
     /// clustered, else model-based (penalized covariance for a penalized
-    /// fit). Returns `(reported, robust_or_empty)`.
+    /// fit). Returns `(reported, robust_or_empty)`. The intercept standard
+    /// errors (and every robust one) need the dense `(k − 1 + p)²`
+    /// covariance; beyond [`DENSE_VCOV_MAX_INTERCEPTS`] intercepts (a
+    /// continuous outcome with many distinct values) they are NaN and only
+    /// the slopes' model-based standard errors are computed (O(k p²)).
     fn reported_se(&self) -> (Vec<f64>, Vec<f64>) {
         let diag =
             |v: &Mat<f64>| -> Vec<f64> { (0..v.nrows()).map(|j| v[(j, j)].sqrt()).collect() };
-        let model = diag(&self.fit.vcov());
+        let m = self.fit.intercepts().nrows();
+        let d = m + self.fit.coefficients().nrows();
         match self.data.cluster {
             Some(_) => {
-                let d = self.fit.intercepts().nrows() + self.fit.coefficients().nrows();
                 let robust = self
                     .robust_vcov()
                     .map_or_else(|| vec![f64::NAN; d], |v| diag(&v));
                 (robust.clone(), robust)
             }
-            None => (model, Vec::new()),
+            None if m <= DENSE_VCOV_MAX_INTERCEPTS => (diag(&self.fit.vcov()), Vec::new()),
+            None => {
+                let mut se = vec![f64::NAN; m];
+                se.extend(self.fit.std_errors().iter().copied());
+                (se, Vec::new())
+            }
         }
     }
 
@@ -709,6 +727,15 @@ pub fn ordinal_predict_fit(inputs: &[Series], kwargs: &OrdinalKwargs) -> PolarsR
             let lp = f.fit.linear_predictor(&x);
             (
                 lp,
+                Col::from_fn(n, |_| f64::NAN),
+                Col::from_fn(n, |_| f64::NAN),
+            )
+        }
+        _ if f.fit.intercepts().nrows() > DENSE_VCOV_MAX_INTERCEPTS => {
+            // the limits need the dense covariance: the estimate only
+            let q = f.fit.predict_quantile(&x, kwargs.q, method);
+            (
+                q,
                 Col::from_fn(n, |_| f64::NAN),
                 Col::from_fn(n, |_| f64::NAN),
             )

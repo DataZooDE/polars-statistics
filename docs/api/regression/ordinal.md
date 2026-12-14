@@ -79,6 +79,12 @@ ps.ordinal(y, *x, weights=None, offset=None, cluster=None, link="logistic", pena
 standard errors of `(intercepts, coefficients)` and the reported standard errors, z and
 p-values use them. See [Ordinal Output](../outputs.md#ordinal-output).
 
+!!! note "Many distinct values"
+    The intercept and cluster-robust standard errors and the quantile limits need the dense
+    `(k - 1 + p)²` covariance. Above 5000 intercepts (a continuous outcome with many
+    distinct values) they are NaN, while the slopes' standard errors stay exact (they cost
+    `O(k p²)`); the `Ordinal` class's `vcov` raises there (use `vcov_slopes`).
+
 ```python
 import polars as pl
 import polars_statistics as ps

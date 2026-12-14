@@ -14,7 +14,9 @@ use anofox_regression::solvers::{
     xmean_ordinaly, FittedOrdinal, IterativeFit, OrdinalLink, OrdinalRegressor,
 };
 
-use crate::expressions::{ordinal_link_name, parse_ordinal_link, parse_ordinal_quantile_method};
+use crate::expressions::{
+    ordinal_link_name, parse_ordinal_link, parse_ordinal_quantile_method, DENSE_VCOV_MAX_INTERCEPTS,
+};
 use crate::utils::{IntoNumpy, ToFaer};
 
 // ============================================================================
@@ -305,9 +307,23 @@ impl PyOrdinal {
         Ok(xm)
     }
 
+    /// The dense covariance of `(α, β)`; refused beyond
+    /// `DENSE_VCOV_MAX_INTERCEPTS` intercepts (it is `(k − 1 + p)²`).
+    fn dense_vcov(&self) -> PyResult<Mat<f64>> {
+        let f = self.fit_ref()?;
+        let m = f.intercepts().nrows();
+        if m > DENSE_VCOV_MAX_INTERCEPTS {
+            return Err(PyValueError::new_err(format!(
+                "the full covariance has {m} intercepts (more than {DENSE_VCOV_MAX_INTERCEPTS}, \
+                 e.g. a continuous outcome); use vcov_slopes / std_errors"
+            )));
+        }
+        Ok(f.vcov())
+    }
+
     /// Standard errors of `(α, β)` from the model-based covariance.
     fn all_se(&self) -> PyResult<Vec<f64>> {
-        let v = self.fit_ref()?.vcov();
+        let v = self.dense_vcov()?;
         Ok((0..v.nrows()).map(|j| v[(j, j)].sqrt()).collect())
     }
 }
@@ -589,10 +605,11 @@ impl PyOrdinal {
     }
 
     /// Full covariance of ``(intercepts, coefficients)``, intercepts first
-    /// (penalized for a penalized fit).
+    /// (penalized for a penalized fit). Dense ``(k - 1 + p)^2``: raises for
+    /// more than 5000 intercepts (use ``vcov_slopes``).
     #[getter]
     fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        Ok((&self.fit_ref()?.vcov()).into_numpy(py))
+        Ok((&self.dense_vcov()?).into_numpy(py))
     }
 
     /// Covariance of the slopes only.
