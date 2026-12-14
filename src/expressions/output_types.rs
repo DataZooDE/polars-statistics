@@ -290,7 +290,9 @@ pub fn association_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> 
 
 /// Output dtype for one-way ANOVA (Fisher and Welch).
 ///
-/// Welch variant returns NaN for ss_between, ss_within, ms_between, ms_within, eta_squared.
+/// Welch variant returns NaN for ss_between, ss_within, ms_between, ms_within, eta_squared,
+/// grand_mean and ss_total. `group_sizes` (List(u32)) and `group_means` (List(f64)) are in
+/// group-argument order; they and `grand_mean`, `ss_total` were appended in 0.11.0.
 pub fn one_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("statistic".into(), DataType::Float64),
@@ -303,14 +305,27 @@ pub fn one_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field
         Field::new("ms_within".into(), DataType::Float64),
         Field::new("eta_squared".into(), DataType::Float64),
         Field::new("n_groups".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new(
+            "group_sizes".into(),
+            DataType::List(Box::new(DataType::UInt32)),
+        ),
+        Field::new(
+            "group_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new("grand_mean".into(), DataType::Float64),
+        Field::new("ss_total".into(), DataType::Float64),
     ];
     Ok(Field::new("one_way_anova".into(), DataType::Struct(fields)))
 }
 
 /// Output dtype for two-way ANOVA.
 ///
-/// Flattens AnovaTableRow structs one level deep with prefixed field names.
-/// Variable-length Vec fields (cell_means, marginal_means) are excluded.
+/// Flattens AnovaTableRow structs one level deep with prefixed field names. Appended in
+/// 0.11.0: `levels_a`, `levels_b` (u32), the total row (`total_ss`, `total_df`,
+/// `total_ms`), `cell_means` (List(List(f64)), outer = factor A level, inner = factor B
+/// level) and `marginal_means_a` / `marginal_means_b` (List(f64), by level).
 pub fn two_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         // Factor A main effect
@@ -338,14 +353,34 @@ pub fn two_way_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field
         // Summary
         Field::new("grand_mean".into(), DataType::Float64),
         Field::new("n".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new("levels_a".into(), DataType::UInt32),
+        Field::new("levels_b".into(), DataType::UInt32),
+        Field::new("total_ss".into(), DataType::Float64),
+        Field::new("total_df".into(), DataType::Float64),
+        Field::new("total_ms".into(), DataType::Float64),
+        Field::new(
+            "cell_means".into(),
+            DataType::List(Box::new(DataType::List(Box::new(DataType::Float64)))),
+        ),
+        Field::new(
+            "marginal_means_a".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "marginal_means_b".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new("two_way_anova".into(), DataType::Struct(fields)))
 }
 
 /// Output dtype for repeated-measures ANOVA.
 ///
-/// Flattens within-subjects, error, sphericity, and correction structs.
-/// Variable-length Vec fields (condition_means, subject_means) are excluded.
+/// Flattens within-subjects, error, sphericity, and correction structs. Appended in
+/// 0.11.0: the subjects row (`subjects_ss`, `subjects_df`, `subjects_ms`), Mauchly's
+/// `mauchly_chi_square` / `mauchly_df`, the corrected dfs (`gg_df_num`, `gg_df_den`,
+/// `hf_df_num`, `hf_df_den`) and `condition_means` / `subject_means` (List(f64)).
 pub fn repeated_measures_anova_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         // Within-subjects (condition) effect
@@ -369,6 +404,27 @@ pub fn repeated_measures_anova_output_dtype(_input_fields: &[Field]) -> PolarsRe
         Field::new("hf_p_value".into(), DataType::Float64),
         // Summary
         Field::new("grand_mean".into(), DataType::Float64),
+        // Appended in 0.11.0: subjects row
+        Field::new("subjects_ss".into(), DataType::Float64),
+        Field::new("subjects_df".into(), DataType::Float64),
+        Field::new("subjects_ms".into(), DataType::Float64),
+        // Mauchly chi-square approximation (NaN if not computed)
+        Field::new("mauchly_chi_square".into(), DataType::Float64),
+        Field::new("mauchly_df".into(), DataType::Float64),
+        // Epsilon-corrected dfs (NaN if not computed)
+        Field::new("gg_df_num".into(), DataType::Float64),
+        Field::new("gg_df_den".into(), DataType::Float64),
+        Field::new("hf_df_num".into(), DataType::Float64),
+        Field::new("hf_df_den".into(), DataType::Float64),
+        // Means by condition / subject code
+        Field::new(
+            "condition_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
+        Field::new(
+            "subject_means".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new(
         "repeated_measures_anova".into(),
