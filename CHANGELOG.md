@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Statistics: `ttest_ind` and `ttest_paired` return `df`, `mean_x`, `mean_y`, `ci_lower`
+  and `ci_upper` after `statistic` / `p_value`, as the `TTestInd` / `TTestPaired`
+  classes (paired: `mean_x` is the mean difference, `mean_y` is NaN). Validated
+  against R `t.test`.
+- Statistics: `yuen_test` returns `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`,
+  `ci_lower` and `ci_upper`, as the `YuenTest` class. Validated against `WRS2::yuen`.
+- Statistics: `brown_forsythe` and the `BrownForsythe` class return the F degrees of
+  freedom `df1` and `df2` (R `car::leveneTest(center = median)`).
+- Statistics: `one_way_anova` returns `group_sizes` (List(UInt32)), `group_means`
+  (List(Float64)), `grand_mean` and `ss_total` (the last two NaN for `kind="welch"`).
+- Statistics: `two_way_anova` returns `levels_a`, `levels_b`, the total row
+  (`total_ss`, `total_df`, `total_ms`), `cell_means` (List(List(Float64)), rows =
+  levels of A, columns = levels of B, sorted-label order) and `marginal_means_a` /
+  `marginal_means_b`.
+- Statistics: `repeated_measures_anova` returns the subjects row (`subjects_ss`,
+  `subjects_df`, `subjects_ms`), Mauchly's `mauchly_chi_square` / `mauchly_df`, the
+  corrected degrees of freedom (`gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`)
+  and `condition_means` / `subject_means` (List(Float64), sorted-label order).
+  Validated against `aov(Error())`, `mauchly.test` and `car::Anova`.
+- Statistics: all new fields are appended after the existing ones; no existing field
+  was renamed or reordered.
+
 ### Fixed
 
 - `summary()`, `to_dict()` and `__repr__` of every model and test class now list

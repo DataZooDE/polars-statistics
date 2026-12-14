@@ -141,7 +141,7 @@ df_ab.select(ps.ttest_ind("a", "b").alias("t"))["t"].struct.field("p_value")
 
 # Unnest all fields using the results helper
 result = df_ab.select(ps.ttest_ind("a", "b").alias("t"))
-ps.unnest(result, "t")   # returns DataFrame with columns: statistic, p_value
+ps.unnest(result, "t")   # columns: statistic, p_value, df, mean_x, mean_y, ci_lower, ci_upper
 ```
 
 #### PyModel API
@@ -291,7 +291,7 @@ df = pl.DataFrame({
 
 result = df.select(ps.ttest_ind("control", "treatment").alias("t"))
 print(ps.unnest(result, "t"))
-# shape: (1, 2) with columns: statistic, p_value
+# shape: (1, 7) with columns: statistic, p_value, df, mean_x, mean_y, ci_lower, ci_upper
 ```
 
 ### Example 2: Per-group OLS in a pipeline

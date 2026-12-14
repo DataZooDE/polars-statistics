@@ -91,8 +91,19 @@ ps.yuen_test(x, y, trim=0.2, alternative="two-sided", conf_level=0.95)
 
 | Function | Fields |
 |----------|--------|
-| `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_ind`, `ttest_paired` | `statistic`, `p_value`, then (0.11.0) `df`, `mean_x`, `mean_y`, `ci_lower`, `ci_upper` |
 | `ttest_1samp` | `statistic`, `df`, `p_value`, `estimate`, `ci_lower`, `ci_upper`, `cohens_d` |
+| `brown_forsythe` | `statistic`, `p_value`, then (0.11.0) `df1` (k - 1), `df2` (N - k) |
+| `yuen_test` | `statistic`, `p_value`, then (0.11.0) `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`, `ci_lower`, `ci_upper` |
+
+Since 0.11.0 the two-sample expressions carry the same values as their classes, as trailing
+fields (the first two fields are unchanged). `ttest_ind` / `ttest_paired` match R `t.test`:
+`df` is the Welch-Satterthwaite (or pooled) df and `ci_lower`/`ci_upper` the `conf_level`
+interval for the mean difference (one-sided alternatives give an infinite bound). For
+`ttest_paired`, `mean_x` is the mean difference `mean(x - y)` and `mean_y` is NaN (as the
+`TTestPaired` class). `yuen_test` matches `WRS2::yuen`: `diff = trimmed_mean_x -
+trimmed_mean_y` and its CI is always two-sided. `brown_forsythe` matches
+`car::leveneTest(center = median)`. Errors give all-NaN structs.
 
 `ttest_1samp` (new in 0.10.0) matches R `t.test(x, mu = mu, alternative =, conf.level =)`:
 `estimate` is the sample mean, `ci_lower`/`ci_upper` the interval for the mean (one-sided
@@ -633,7 +644,7 @@ TTestPaired(alternative="two-sided", mu=0.0, conf_level=0.95)
 # verify: skip -- PyModel reference (indented method chaining is illustrative syntax, not valid Python)
 BrownForsythe()
   .fit(x, y) -> BrownForsythe
-  .statistic, .p_value
+  .statistic, .p_value, .df1, .df2   # df1 = k - 1, df2 = N - k (df1/df2 since 0.11.0)
   .is_fitted() -> bool
   .summary() -> str
   .to_dict() -> dict

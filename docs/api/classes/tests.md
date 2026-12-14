@@ -63,7 +63,12 @@ from polars_statistics import BrownForsythe
 
 test = BrownForsythe()
 test.fit(x, y)
+test.statistic, test.p_value  # F statistic and p-value
+test.df1, test.df2            # F degrees of freedom k - 1 and N - k (added in 0.11.0)
 ```
+
+Matches R `car::leveneTest(center = median)`. The `brown_forsythe` expression returns the same
+four values as `Struct{statistic, p_value, df1, df2}`.
 
 ### YuenTest
 

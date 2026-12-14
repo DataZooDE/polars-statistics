@@ -257,9 +257,10 @@ if m.is_fitted():                 # safe guard
 
 | Expression | Key output fields |
 |------------|-------------------|
-| `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_ind`, `ttest_paired` | `statistic`, `p_value`, `df`, `mean_x`, `mean_y`, `ci_lower`, `ci_upper` (trailing since 0.11.0; paired: `mean_x` = mean difference, `mean_y` NaN) |
 | `ttest_1samp` (0.10.0) | `statistic`, `df`, `p_value`, `estimate` (sample mean), `ci_lower`, `ci_upper` (infinite bound for one-sided), `cohens_d` |
-| `brown_forsythe`, `yuen_test` | `statistic`, `p_value` |
+| `brown_forsythe` | `statistic`, `p_value`, `df1`, `df2` (trailing since 0.11.0) |
+| `yuen_test` | `statistic`, `p_value`, `df`, `diff`, `trimmed_mean_x`, `trimmed_mean_y`, `ci_lower`, `ci_upper` (trailing since 0.11.0; two-sided CI) |
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` (`estimate`/`ci_lower`/`ci_upper` are `NaN` unless `conf_level` is given) |
 | `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
 | `shapiro_wilk`, `dagostino` | `statistic`, `p_value` |
@@ -288,9 +289,9 @@ if m.is_fitted():                 # safe guard
 | `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx`, `p_value_lower` (trailing since 0.10.0, Hansen's SPA_l) |
 | `model_confidence_set` | `included_models` (`List[UInt32]`), `mcs_p_value`, `mcs_p_values` (`List[Float64]`, per model), `elimination_order` (`List[UInt32]`, worst first) — the last two trailing since 0.10.0 |
 | TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n` |
-| `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups` |
-| `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n` |
-| `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean` |
+| `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups`, then (0.11.0) `group_sizes` (`List[UInt32]`), `group_means` (`List[Float64]`), `grand_mean`, `ss_total` |
+| `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n`, then (0.11.0) `levels_a`, `levels_b`, `total_ss`, `total_df`, `total_ms`, `cell_means` (`List[List[Float64]]`, rows = levels of A), `marginal_means_a`, `marginal_means_b` (`List[Float64]`) |
+| `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean`, then (0.11.0) `subjects_ss`, `subjects_df`, `subjects_ms`, `mauchly_chi_square`, `mauchly_df`, `gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`, `condition_means`, `subject_means` (`List[Float64]`) |
 | `ols` | `intercept`, `coefficients`, `r_squared`, `adj_r_squared`, `mse`, `rmse`, `f_statistic`, `f_pvalue`, `aic`, `bic`, `n_observations` |
 | `ols_predict` | `ols_prediction`, `ols_lower`, `ols_upper` (prefix customizable with `name=`); with `se=True` (0.10.0) a trailing `ols_se` |
 | `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` | `{name}_prediction`, `{name}_lower`, `{name}_upper`; with `se=True` (0.10.0) a trailing `{name}_se` (standard error of the fitted mean; delta method on the response scale for GLMs) |
