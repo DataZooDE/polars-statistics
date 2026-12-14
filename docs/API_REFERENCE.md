@@ -8,6 +8,63 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
+## New in 0.11.0
+
+Survival analysis, new distribution distances and the remaining regression options of
+`anofox-statistics` 0.10.1 / `anofox-regression` 0.12.2 (the engines are unchanged since
+0.10.0). The modular pages hold the full signatures and output structs; this list is only
+an index.
+
+- **Survival analysis** — `kaplan_meier` and `log_rank`
+  ([Survival Tests](api/tests/survival.md)); Cox proportional hazards: the `CoxPH` class
+  and the `coxph`, `coxph_summary`, `coxph_predict` and `cox_zph` expressions (strata,
+  `(entry, time]` data, weights, offsets, clusters); AFT survival curves and quantiles
+  (`AFT.survival_curve` / `quantiles`, `aft_predict_survival_curve`,
+  `aft_predict_quantiles`), AFT residuals, `cluster_vcov` and `aft_summary(cluster=)`. See
+  [Survival Regression](api/regression/survival.md) and
+  [Survival Classes](api/classes/survival.md).
+- **Distribution distances** — `wasserstein_distance`, `wasserstein_test`, `mmd_test_nd`
+  and `mmd_test(kernel=)` (gaussian, laplacian, linear, polynomial). See
+  [Modern Distribution Tests](api/tests/forecast.md#modern-distribution-tests).
+- **New fields on existing tests** — t-test / Yuen / Brunner–Munzel `df`, means and CIs;
+  `brown_forsythe` `df1` / `df2`; `kruskal_wallis` `df`; ANOVA group, cell and marginal
+  means, total and subjects rows, Mauchly chi-square and corrected d.f.; `dagostino`
+  z-scores; `distance_cor` `dcov` / `dvar_x` / `dvar_y`; the two one-sided tests on every
+  `tost_*`; `clark_west` `p_value_two_sided`; `model_confidence_set` `eliminated_models` /
+  `step_p_values`; `chisq_test` / `g_test` / `chisq_goodness_of_fit` `expected` and
+  `residuals`; `se` / `ci_lower` / `ci_upper` on the association measures. Block
+  bootstraps gain `sample_indices`. See [Parametric Tests](api/tests/parametric.md),
+  [Categorical Tests](api/tests/categorical.md), [TOST](api/tests/tost.md) and
+  [Output Structures](api/outputs.md).
+- **GLM inference** — `vcov`, `cluster_vcov`, `lr_test`, `model_lr_test`,
+  `profile_confint`, `score_test` and `wald_test` on the GLM classes; the `lr_test`,
+  `glm_score_test` and `profile_confint` expressions and the `wald_test` function;
+  `offset=`, binomial `weights=`, `Poisson(link=)`, `Gamma(link_power=)`; the `gamma`,
+  `gamma_summary` and `gamma_predict` expressions; GLMM `n_agq=` and fit statistics. See
+  [GLM Model Classes](api/classes/glm.md),
+  [Model Comparison](api/regression/inference.md) and [GLM Models](api/regression/glm.md).
+- **Quantile regression inference** — `Quantile.inference` / `predict_interval` /
+  `process`, `quantile_summary(se=)`, `quantile_predict(interval="confidence")` and the
+  `quantile_process` expression. See [Summary & Predict](api/regression/summary-predict.md).
+- **Missing values and model options** — `na_action=` (`"omit"`, `"exclude"`, `"fail"`,
+  `"pass"`) on `OLS`, `WLS`, `Ridge`, `ElasticNet` and the GLM classes; `WLS` fit
+  statistics; `lambda_scaling="glmnet"`, `max_iter` / `tol` on the ridge / elastic-net /
+  lasso expressions; `Ridge.vcov` / `select_lambda`; `LmDynamic(auto_span=True)`;
+  `RLS.update`; `ALM.vcov`; `PSpline.predict_interval` / `from_parts`; new getters on
+  `LARS`, `BayesianRidge`, `ARD`, `BLS`, `Huber`, `PLS` and `Isotonic`. See
+  [Linear Model Classes](api/classes/linear.md).
+- **Diagnostics** — `variance_decomposition`, `generalized_vif` `df` / `adjusted_gvif`,
+  `nested_f_test` with column positions, `anova_table(rank_tolerance=)`,
+  `breusch_pagan(z=)`, `PenalizedGLM.augment` / `predict_se` / `partial_residuals`. See
+  [Diagnostics](api/regression/diagnostics.md).
+
+**Behaviour change** (details in the
+[changelog](https://github.com/DataZooDE/polars-statistics/blob/main/CHANGELOG.md) and
+the [Migration Guide](migration.md#upgrading-from-010-to-011)): in `cohen_kappa`,
+`cramers_v`, `phi_coefficient` and `contingency_coef` the `statistic` field is now the z
+statistic (NaN for the last three) and the standard error moved to the new `se` field.
+All other changes only append fields.
+
 ## New in 0.10.0
 
 Upstream crate refresh (`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2).
@@ -217,7 +274,7 @@ ps.ttest_ind(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, mean_x: Float64, mean_y: Float64, ci_lower: Float64, ci_upper: Float64}` (`df` onwards since 0.11.0)
 
 ---
 
@@ -233,7 +290,7 @@ ps.ttest_paired(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, mean_x: Float64, mean_y: Float64, ci_lower: Float64, ci_upper: Float64}` (`df` onwards since 0.11.0; `mean_x` is the mean difference, `mean_y` is NaN)
 
 ---
 
@@ -248,7 +305,7 @@ ps.brown_forsythe(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df1: Float64, df2: Float64}` (`df1` / `df2` since 0.11.0)
 
 ---
 
@@ -270,7 +327,7 @@ ps.yuen_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, diff: Float64, trimmed_mean_x: Float64, trimmed_mean_y: Float64, ci_lower: Float64, ci_upper: Float64}` (`df` onwards since 0.11.0)
 
 ---
 
@@ -324,7 +381,7 @@ ps.kruskal_wallis(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64}` (`df` since 0.11.0)
 
 ---
 
@@ -340,7 +397,7 @@ ps.brunner_munzel(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, estimate: Float64, ci_lower: Float64, ci_upper: Float64}` (`df` onwards since 0.11.0; the CI is NaN unless `alpha` is given)
 
 ---
 
@@ -370,7 +427,7 @@ ps.dagostino(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, z_skewness: Float64, z_kurtosis: Float64}` (z-scores since 0.11.0)
 
 ---
 
@@ -423,7 +480,7 @@ ps.clark_west(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, p_value_two_sided: Float64}` (`p_value` is one-sided; `p_value_two_sided` since 0.11.0)
 
 ---
 
@@ -453,14 +510,15 @@ Model Confidence Set (MCS) for model selection.
 ps.model_confidence_set(
     *models: Union[pl.Expr, str],       # one loss column per model
     alpha: float = 0.1,
-    statistic: str = "range",  # "range" or "semi-quadratic"
+    statistic: str = "range",  # "range" (T_R) or "max" (T_max)
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
+    bootstrap_method: str = "stationary",  # "moving_block", "circular", "iid"
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{included: List[Boolean], p_values: List[Float64]}`
+**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32], eliminated_models: List[UInt32], step_p_values: List[Float64]}` (see [Forecast Tests](api/tests/forecast.md#model_confidence_set))
 
 ---
 
@@ -618,7 +676,7 @@ ps.distance_cor(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, ci_lower: Float64, ci_upper: Float64, n: UInt32}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, ci_lower: Float64, ci_upper: Float64, n: UInt32, dcov: Float64, dvar_x: Float64, dvar_y: Float64}` (`dcov` / `dvar_x` / `dvar_y` V-statistics since 0.11.0; `ci_lower` / `ci_upper` are always NaN)
 
 ---
 
@@ -929,7 +987,7 @@ ps.tost_t_test_one_sample(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -950,7 +1008,7 @@ ps.tost_t_test_two_sample(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -970,7 +1028,7 @@ ps.tost_t_test_paired(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -992,7 +1050,7 @@ ps.tost_correlation(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1013,7 +1071,7 @@ ps.tost_prop_one(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1035,7 +1093,7 @@ ps.tost_prop_two(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1055,7 +1113,7 @@ ps.tost_wilcoxon_paired(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1075,7 +1133,7 @@ ps.tost_wilcoxon_two_sample(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1097,7 +1155,7 @@ ps.tost_bootstrap(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 ---
 
@@ -1118,7 +1176,7 @@ ps.tost_yuen(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n}`
+**Returns:** `Struct{estimate, ci_lower, ci_upper, bound_lower, bound_upper, tost_p_value, equivalent, alpha, n, lower_statistic, lower_p_value, upper_statistic, upper_p_value, df}` (the two one-sided tests and `df` since 0.11.0; `df` is NaN for the proportion, Wilcoxon and bootstrap TOSTs)
 
 [↑ Back to top](#table-of-contents)
 

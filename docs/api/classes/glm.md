@@ -741,10 +741,27 @@ model.edf               # float — effective degrees of freedom
 model.r_squared         # float
 model.rmse              # float
 model.sigma2            # float — residual variance
+model.knots             # np.ndarray — B-spline knot vector, length n_basis + 4 (0.11.0)
+model.covariance        # np.ndarray — (n_basis, n_basis) Bayesian posterior covariance (0.11.0)
 
 # Predict
 smooth = model.predict(x_new)
+band = model.predict_interval(x_new, level=0.95, interval="confidence")  # 0.11.0
+# dict: fit, se, lower, upper — interval="prediction" adds sigma2 to the variance
+
+# Rebuild a fitted spline from stored parts (0.11.0, static method)
+restored = PSpline.from_parts(knots, coefficients, covariance, sigma2, edf, n_observations)
 ```
+
+**`predict_interval` (0.11.0):** `se` is the Bayesian posterior standard error of the mean
+(mgcv `predict.gam(se.fit = TRUE)`); `"prediction"` adds `sigma2`. The limits use a t
+quantile with `n - edf` degrees of freedom.
+
+**`PSpline.from_parts` (0.11.0):** rebuilds a fitted spline (anofox-regression
+`FittedPSpline::from_parts`) from `knots` (`p + 4` strictly increasing values),
+`coefficients` (`p >= 4`), the positive definite `p x p` `covariance`, `sigma2 > 0` and
+`0 < edf < n_observations`. Predictions and intervals match the original fit; the fit
+statistics (R², log-likelihood, `lambda_`) of the result are NaN.
 
 **`lambda_` getter:** after `fit`, `model.lambda_` is the smoothing parameter actually
 used — the GCV-selected value when constructed with `lambda_=None`, which matches mgcv's

@@ -86,6 +86,8 @@ ps.ks_test_2sample("x", "y")           # Kolmogorov-Smirnov (exact or asymptotic
 ps.ad_test_ksamp("x", "y", "z")        # Anderson-Darling k-sample
 ps.cvm_test_2sample("x", "y")          # Cramér-von Mises
 ps.epps_singleton_test("x", "y")       # Epps-Singleton
+ps.wasserstein_test("x", "y", n_permutations=999, seed=42)  # Wasserstein distance + permutation test
+ps.mmd_test_nd(["a1", "a2"], ["b1", "b2"], kernel="laplacian")  # multivariate MMD test
 
 # Time-series diagnostics
 ps.acf("y", max_lag=12)                # Autocorrelation function (also ps.pacf)
@@ -95,6 +97,7 @@ ps.durbin_watson_test("resid", "x1")   # Durbin-Watson on OLS residuals, exact p
 # Survival analysis
 ps.kaplan_meier("time", "event")       # Kaplan-Meier curve with Greenwood CIs
 ps.log_rank("time", "event", "arm")   # k-group log-rank test
+ps.coxph("time", "event", "age", "treat")  # Cox proportional hazards (survival::coxph)
 
 # Normality tests
 ps.shapiro_wilk("x")
@@ -117,6 +120,8 @@ ps.fisher_exact_conditional(a=10, b=2, c=3, d=15)  # R fisher.test conditional M
 ps.mcnemar_test(a=45, b=15, c=5, d=35)  # McNemar's test
 ps.cohen_kappa("counts", n_categories=3) # Inter-rater agreement
 ps.cramers_v("counts", n_rows=3, n_cols=3) # Association strength
+# chisq_test also returns expected counts and Pearson residuals; cohen_kappa returns
+# z (`statistic`), `se` and a 95% CI
 
 # Effect sizes
 ps.cohens_d("x", "y")                    # Cohen's d (student/welch/paired)
@@ -203,12 +208,18 @@ ps.pls("y", "x1", "x2", n_components=2) # Partial Least Squares
 ps.logistic("y", "x1", "x2", lambda_=0.1)             # Binary classification (BinomialRegressor)
 ps.logistic_regression("y", "x1", "x2", penalty="l2", C=1.0)  # sklearn-style logistic
 ps.poisson("y", "x1", "x2")                            # Count data
+ps.gamma("cost", "x1", "x2")                           # Gamma GLM (log link)
 
 # Penalized GLM - priors, ridge, offsets, 6 families
 ps.penalized_glm("claims", "age", "risk", family="poisson", offset="log_exposure")
 
 # AFT - accelerated failure time survival regression (right censoring)
 ps.aft("time", "event", "age", distribution="weibull")
+ps.aft_predict_survival_curve("time", "event", "age", times=[1.0, 2.0, 5.0])
+
+# Cox proportional hazards (strata, (entry, time] data, cluster-robust SEs)
+ps.coxph_summary("time", "event", "age", "treat", strata="site")
+ps.cox_zph("time", "event", "age", "treat")            # proportional-hazards test
 
 # ALM - 25 distributions, loss/link/extra_parameter exposed
 ps.alm("y", "x1", "x2", distribution="laplace", loss="mle")
@@ -230,6 +241,9 @@ ps.detect_separation("y", "x1", "x2")        # Exact LP separation check (detect
 ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2"])  # R anova(lm, lm)
 ps.anova_table("y", "x1", "x2", anova_type="II")          # anova(lm) / car::Anova(type = 2)
 ps.breusch_pagan("y", "x1", "x2")            # lmtest::bptest (also ps.white_test)
+ps.lr_test("y", reduced=["x1"], full=["x1", "x2"], family="poisson")  # GLM likelihood-ratio test
+ps.quantile_summary("y", "x1", "x2", tau=0.5, se="nid")  # quantreg summary.rq inference
+ps.variance_decomposition("x1", "x2", "x3")  # Belsley-Kuh-Welsch proportions
 
 # Per-row OLS residual battery
 ps.standardized_residuals("y", "x1", "x2")
@@ -380,9 +394,11 @@ alm = ALM.laplace().fit(X, y)  # Robust to outliers
 
 Available model classes:
 - **Linear / robust**: `OLS`, `Ridge`, `ElasticNet`, `WLS`, `RLS`, `BLS`, `Quantile`, `Isotonic`, `Huber`, `PLS`
-- **GLMs**: `Logistic`, `LogisticRegression` (sklearn-style), `Poisson`, `NegativeBinomial`, `Tweedie`, `Probit`, `Cloglog`
+- **GLMs**: `Logistic`, `LogisticRegression` (sklearn-style), `Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie`, `Probit`, `Cloglog`, `GLMM`
 - **PenalizedGLM**: penalized / prior-regularized GLM (6 families, Normal/Laplace priors, ridge, offsets)
-- **AFT**: accelerated failure time survival regression (Weibull, exponential, log-normal, log-logistic; right censoring)
+- **AFT**: accelerated failure time survival regression (Weibull, exponential, log-normal, log-logistic; right censoring), with survival curves, quantiles and cluster-robust covariance
+- **CoxPH**: Cox proportional hazards (`survival::coxph`: Efron/Breslow ties, strata, weights, offsets, counting-process data), hazard ratios, `predict_survival`, residuals, `cox_zph`
+- **Inference** (0.11.0): `na_action=` on linear and GLM classes; GLM `cluster_vcov`, `lr_test`, `profile_confint`, `score_test`, `wald_test`; `Quantile.inference` / `predict_interval` / `process`
 - **Augmented**: `ALM` (25 distributions), `LmDynamic`, `Aid`
 
 ## Test Model Classes
