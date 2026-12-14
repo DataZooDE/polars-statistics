@@ -270,7 +270,7 @@ Struct {
 
 ## AFT Output
 
-Returned by `aft`. See [Survival Regression (AFT)](regression/survival.md).
+Returned by `aft`. See [Survival Regression (AFT)](regression/survival.md). `aft_predict_survival_curve` / `aft_predict_quantiles` return one `List[Float64]` per row.
 
 ```
 Struct {
@@ -286,6 +286,58 @@ Struct {
     n_observations: UInt32,
     n_events: UInt32,
     n_censored: UInt32,
+}
+```
+
+---
+
+## Cox PH Output
+
+Returned by `coxph`. See [Cox proportional hazards](regression/survival.md#cox-proportional-hazards).
+
+```
+Struct {
+    coefficients: List[Float64],       # log hazard ratios
+    std_errors: List[Float64],         # model-based (inverse information)
+    z_values: List[Float64],           # robust when `cluster` is given
+    p_values: List[Float64],
+    hazard_ratios: List[Float64],
+    robust_std_errors: List[Float64],  # empty unless `cluster` is given
+    log_likelihood: Float64,           # log partial likelihood (unpenalised)
+    null_log_likelihood: Float64,      # at beta = 0
+    lr_test: Float64,
+    lr_p_value: Float64,
+    wald_test: Float64,
+    wald_p_value: Float64,
+    score_test: Float64,
+    score_p_value: Float64,
+    concordance: Float64,              # Harrell's C
+    dxy: Float64,                      # Somers' Dxy = 2 (C - 1/2)
+    r_squared: Float64,                # rms::cph R²
+    df: UInt32,
+    n_observations: UInt32,
+    n_events: UInt32,
+    iterations: UInt32,
+    converged: Boolean,
+}
+```
+
+`coxph_summary` uses the [Inference Summary Output](#inference-summary-output) (one row per
+covariate) and `coxph_predict` the prefix-based prediction struct.
+
+## Cox ZPH Output
+
+Returned by `cox_zph`.
+
+```
+Struct {
+    term: List[String],        # x1..xp
+    chisq: List[Float64],
+    df: List[UInt32],
+    p_value: List[Float64],
+    global_chisq: Float64,
+    global_df: UInt32,
+    global_p_value: Float64,
 }
 ```
 

@@ -265,6 +265,191 @@ impl PyAFT {
         Ok(fitted.predict_cdf(&x.to_faer(), t).into_numpy(py))
     }
 
+    /// Predicted survival curves ``S(t | x)`` at several times, as R's
+    /// ``psurvreg(times, lp, scale, dist, lower.tail = FALSE)``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     Covariate rows.
+    /// times : array-like of shape (n_times,)
+    ///     Evaluation times (``S = 1`` for ``t <= 0``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     ``(n_samples, n_times)`` survival probabilities.
+    fn survival_curve<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        times: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let xm = x.to_faer();
+        let rows: Vec<Vec<f64>> = (0..xm.nrows())
+            .map(|i| {
+                let r: Vec<f64> = (0..xm.ncols()).map(|j| xm[(i, j)]).collect();
+                fitted.survival_curve(&r, &times)
+            })
+            .collect();
+        let m = faer::Mat::from_fn(rows.len(), times.len(), |i, j| rows[i][j]);
+        Ok((&m).into_numpy(py))
+    }
+
+    /// Predicted survival-time quantiles at several probabilities, as R's
+    /// ``predict(survreg, type = "quantile", p = probs)``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     Covariate rows.
+    /// probs : array-like of shape (n_probs,)
+    ///     Probabilities in ``[0, 1]`` (0 at ``p = 0``, ``inf`` at ``p = 1``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     ``(n_samples, n_probs)`` quantiles.
+    fn quantiles<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        probs: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        if let Some(p) = probs.iter().find(|p| !(0.0..=1.0).contains(*p)) {
+            return Err(PyValueError::new_err(format!(
+                "probs must be in [0, 1], got {p}"
+            )));
+        }
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let xm = x.to_faer();
+        let rows: Vec<Vec<f64>> = (0..xm.nrows())
+            .map(|i| {
+                let r: Vec<f64> = (0..xm.ncols()).map(|j| xm[(i, j)]).collect();
+                fitted.quantiles(&r, &probs)
+            })
+            .collect();
+        let m = faer::Mat::from_fn(rows.len(), probs.len(), |i, j| rows[i][j]);
+        Ok((&m).into_numpy(py))
+    }
+
+    /// Standardized residuals ``(log t - lp) / scale`` (RMS §18.3); for a
+    /// correct model their censored distribution is the error distribution.
+    fn standardized_residuals<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::errors::validate_xy("AFT", &x, &time)?;
+        Ok(fitted
+            .standardized_residuals(&x.to_faer(), &time.to_faer())
+            .into_numpy(py))
+    }
+
+    /// Cox–Snell residuals ``-log S(t | x)`` (unit exponential, censored, for
+    /// a correct model).
+    fn cox_snell_residuals<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::errors::validate_xy("AFT", &x, &time)?;
+        Ok(fitted
+            .cox_snell_residuals(&x.to_faer(), &time.to_faer())
+            .into_numpy(py))
+    }
+
+    /// Per-observation score contributions ``(n, k)`` at the estimate, in
+    /// the parameter order of ``vcov`` (intercept, coefficients, then
+    /// ``log(scale)`` when estimated). ``x``/``time``/``event`` are the data
+    /// of the fit.
+    fn score_contributions<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+        event: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let ev: Vec<bool> = event.iter().map(|&v| v == 1.0).collect();
+        let m = fitted
+            .score_contributions(&x.to_faer(), &time.to_faer(), &ev)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((&m).into_numpy(py))
+    }
+
+    /// Cluster-robust covariance of all parameters (order of ``vcov``), as
+    /// ``survreg(..., cluster = id)`` / ``rms::robcov(psm(...), cluster)``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x, time, event : array-like
+    ///     The data of the fit.
+    /// clusters : array-like of int
+    ///     1-D labels (one-way) or ``(n, d)`` labels (multi-way clustering).
+    /// cluster_type : {"robcov", "hc0", "hc1", "hc2", "hc3"}, default "robcov"
+    ///     ``"robcov"`` is survreg's infinitesimal jackknife (no small-sample
+    ///     adjustment); the ``hc*`` types use ``sandwich::vcovCL``'s
+    ///     conventions.
+    /// cadjust : bool, default True
+    ///     ``G/(G-1)`` adjustment for the ``hc*`` types.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray
+    ///     ``(k, k)`` covariance (needs ``compute_inference=True``).
+    #[pyo3(signature = (x, time, event, clusters, cluster_type="robcov", cadjust=true))]
+    #[allow(clippy::too_many_arguments)]
+    fn cluster_vcov<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+        event: Vec<f64>,
+        clusters: &Bound<'py, PyAny>,
+        cluster_type: &str,
+        cadjust: bool,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let codes = crate::pymodels::surface::cluster_codes(clusters)?;
+        let x_mat = x.to_faer();
+        crate::pymodels::surface::check_cluster_rows(&codes, x_mat.nrows())?;
+        let options = if cluster_type.eq_ignore_ascii_case("robcov") {
+            anofox_regression::inference::ClusterOptions::robcov()
+        } else {
+            crate::pymodels::surface::cluster_options(cluster_type, cadjust)?
+        };
+        let refs: Vec<&[usize]> = codes.iter().map(|c| c.as_slice()).collect();
+        let ev: Vec<bool> = event.iter().map(|&v| v == 1.0).collect();
+        let v = fitted
+            .cluster_vcov(&x_mat, &time.to_faer(), &ev, &refs, &options)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((&v).into_numpy(py))
+    }
+
     fn is_fitted(&self) -> bool {
         self.fitted.is_some()
     }

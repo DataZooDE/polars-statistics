@@ -30,6 +30,12 @@ SHA256 = {
     "tests/fixtures/cluster_validation.rs": (
         "140f74c9b9e6ffdc0a47a5aa3c80e81a6f3c52a223909963b477c275549251c5"
     ),
+    "tests/fixtures/cox_validation.rs": (
+        "2d0de22ba1d2a7a477c0cb4935329bcf7f78e757342d9c6fe8f1f4a40235df9c"
+    ),
+    "tests/fixtures/coxdiag_validation.rs": (
+        "be4fcd1d5399ee75a6afb01d97784b2c3066860f8c6cb86f2e79422f6ec46a49"
+    ),
     "tests/fixtures/covariance_012_validation.rs": (
         "dc2f7570f1d5ae6b6833ca5d50b90eafe6c375f7f1f91e4f9a0ddf5e4a40f1af"
     ),

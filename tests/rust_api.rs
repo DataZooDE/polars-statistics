@@ -1068,6 +1068,46 @@ fn glm_fits() {
             aft_predict_cdf_fit(&inputs, &survival_kwargs).expect("aft_predict_cdf_fit failed");
         assert_eq!(cdf.len(), time.len());
 
+        // Phase 28: vector AFT predictions and the Cox PH expressions.
+        let list_kwargs = AftKwargs {
+            times: vec![1.0, 2.0],
+            probs: vec![0.25, 0.5],
+            ..Default::default()
+        };
+        let curve = aft_predict_survival_curve_fit(&inputs, &list_kwargs)
+            .expect("aft_predict_survival_curve_fit failed");
+        assert_eq!(curve.len(), time.len());
+        let qs = aft_predict_quantiles_fit(&inputs, &list_kwargs)
+            .expect("aft_predict_quantiles_fit failed");
+        assert_eq!(qs.len(), time.len());
+
+        let cox_kwargs = CoxKwargs::default();
+        let cox = coxph_fit(&inputs, &cox_kwargs).expect("coxph_fit failed");
+        assert_n_obs_nonzero(&cox, "n_observations");
+        let cox_summary =
+            coxph_summary_fit(&inputs, &cox_kwargs).expect("coxph_summary_fit failed");
+        assert_eq!(cox_summary.len(), 1);
+        let cox_pred = coxph_predict_fit(
+            &inputs,
+            &CoxKwargs {
+                kind: "survival".to_string(),
+                t: 5.0,
+                ..Default::default()
+            },
+        )
+        .expect("coxph_predict_fit failed");
+        assert_eq!(cox_pred.len(), time.len());
+        let zph = cox_zph_fit(&inputs, &cox_kwargs).expect("cox_zph_fit failed");
+        assert_eq!(zph.len(), 1);
+        assert!(coxph_fit(
+            &inputs,
+            &CoxKwargs {
+                ties: "exact".to_string(),
+                ..Default::default()
+            }
+        )
+        .is_err());
+
         // CR-01 regression: an invalid numeric event code (e.g. R's 1/2
         // coding) must produce the same all-NaN prediction struct `aft_fit`
         // returns for the equivalent input across all four predict

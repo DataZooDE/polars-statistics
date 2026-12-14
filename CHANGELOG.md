@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Survival: `CoxPH` class — Cox proportional hazards regression as R's
+  `survival::coxph` (Efron/Breslow ties, case weights, offsets, strata,
+  counting-process `(entry, time]` data, ridge penalty), with hazard ratios,
+  LR/Wald/score tests, Harrell's C, `rms::cph` Dxy and R², `predict_survival`
+  (`survfit.coxph` curves with confidence limits), `residuals(type=)`
+  (martingale, deviance, score, Schoenfeld, scaled Schoenfeld, dfbeta, dfbetas),
+  `robust_vcov(clusters)` and `cox_zph(transform=, terms=)`.
+- Survival: `ps.coxph`, `ps.coxph_summary`, `ps.coxph_predict` (`type="lp"`,
+  `"risk"` or `"survival"` at `t`, with limits) and `ps.cox_zph` expressions,
+  with `entry=`, `weights=`, `offset=`, `strata=` and (fit/summary)
+  `cluster=` columns; work with `group_by` / `.over()`.
+- Survival: `AFT.survival_curve(x, times)` and `AFT.quantiles(x, probs)` (vector
+  curves per row), `standardized_residuals`, `cox_snell_residuals`,
+  `score_contributions` and `cluster_vcov` (`survreg(..., cluster = id)`).
+- Survival: `ps.aft_predict_survival_curve(times=)` and
+  `ps.aft_predict_quantiles(probs=)` list-valued expressions, and a `cluster=`
+  argument on `ps.aft_summary` for cluster-robust standard errors.
+- Survival: all of the above validated against R (`survival::coxph`,
+  `residuals.coxph`, `cox.zph`, `survfit.coxph`, `rms::cph`, `survreg`) on the
+  upstream `anofox-regression` 0.12.2 fixtures, vendored byte-identically and
+  sha256-pinned.
 - Statistics: `ttest_ind` and `ttest_paired` return `df`, `mean_x`, `mean_y`, `ci_lower`
   and `ci_upper` after `statistic` / `p_value`, as the `TTestInd` / `TTestPaired`
   classes (paired: `mean_x` is the mean difference, `mean_y` is NaN). Validated
