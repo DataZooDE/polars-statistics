@@ -3,8 +3,9 @@
 The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
-``tests/r_validation_quantile_predict_interval.rs``, ``tests/issue205_na_exclude.rs`` and
-``tests/r_scripts/generate_na_exclude_validation.R``),
+``tests/r_validation_quantile_predict_interval.rs``, ``tests/issue205_na_exclude.rs``,
+``tests/r_scripts/generate_na_exclude_validation.R`` and
+``tests/r_scripts/generate_accuracy_validation.R``),
 pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
@@ -89,6 +90,12 @@ SHA256 = {
     ),
     "tests/fixtures/theil_sen_ci_validation.rs": (
         "9ada420ec5e1ff766382d7939582a3efe318b09cee0d31f1f7c004bcc67baec2"
+    ),
+    "tests/fixtures/accuracy_validation.rs": (
+        "5c823057a1127892aa0ca827867229021d42e0f9b5133618dd9dfa65056e1416"
+    ),
+    "tests/r_scripts/generate_accuracy_validation.R": (
+        "dd5b02fc21250f56634c1bb6f7d77447c3d1ff7d0f5e2db206ba536a9b26edad"
     ),
 }
 
