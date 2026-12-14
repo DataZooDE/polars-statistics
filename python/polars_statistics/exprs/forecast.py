@@ -142,7 +142,13 @@ def clark_west(
     Returns
     -------
     pl.Expr
-        Struct containing 'statistic' and 'p_value'.
+        Struct with fields ``statistic`` (Float64, the Clark-West MSPE-adjusted
+        t-ratio with a HAC variance for ``horizon``), ``p_value`` (Float64,
+        one-sided upper-tail normal p-value ``P(Z > statistic)``; small values
+        favour the unrestricted model) and ``p_value_two_sided`` (Float64,
+        ``2 * P(Z > |statistic|)``). Invalid input (fewer than 3 observations,
+        unequal lengths, non-finite errors) gives NaN in every field.
+        ``p_value_two_sided`` was added in 0.11.0.
 
     References
     ----------
@@ -277,9 +283,20 @@ def model_confidence_set(
         elimination stopped), ``mcs_p_values`` (List[Float64], the MCS p-value
         of every model indexed by model position; R's ``MCS p-Value`` column, the
         best model has 1) and ``elimination_order`` (List[UInt32], worst model
-        first, best last; R's ``elimination.order``). Model ``i`` is in the MCS
-        iff ``mcs_p_values[i] >= alpha``. Invalid inputs give empty lists and a
-        NaN ``mcs_p_value``.
+        first, best last; R's ``elimination.order``), then (added in 0.11.0)
+        ``eliminated_models`` (List[UInt32], the indices of the models removed
+        from the MCS, in elimination order; equal to the first
+        ``len(eliminated_models)`` entries of ``elimination_order``) and
+        ``step_p_values`` (List[Float64], the raw p-value of each tested
+        elimination step, before the running maximum; entry ``k`` belongs to
+        ``elimination_order[k]``). The procedure stops at the first step whose
+        MCS p-value is at least ``alpha``, so ``step_p_values`` covers the
+        eliminated models plus that last tested step (at most ``m - 1``
+        entries for ``m`` models; empty for a single model).
+        ``mcs_p_values[elimination_order[k]]`` is the running maximum
+        ``max(step_p_values[:k + 1])`` for the steps listed. Model ``i`` is in
+        the MCS iff ``mcs_p_values[i] >= alpha``. Invalid inputs give empty
+        lists and a NaN ``mcs_p_value``.
 
         .. versionchanged:: 0.10.0
            Follows anofox-statistics 0.8 (Hansen, Lunde & Nason 2011 as R
