@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics.
 version: "0.9.0"
 user-invocable: false
 ---
@@ -12,15 +12,15 @@ polars-statistics exposes a full regression library through two orthogonal API s
 - **Expression API** — decorate `group_by`/`over` pipelines; per-group fitting; results are Polars Struct columns.
 - **PyModel API** — `from polars_statistics import OLS; m = OLS().fit(X, y)` — sklearn-style imperative interface returning numpy arrays.
 
-All expression families have fit, tidy-summary, per-row predict, and R-formula variants. Diagnostics (VIF, Cook's distance, leverage, residual outliers) are standalone expressions.
+All expression families have fit, tidy-summary, per-row predict, and R-formula variants. Diagnostics (VIF, Cook's distance, leverage, residual outliers) are standalone expressions. Since 0.10.0, model comparison (`nested_f_test`, `anova_table`) and specification tests (`breusch_pagan`, `white_test`, `detect_separation`) are expressions too, and OLS/WLS/Ridge/GLM PyModels add prediction SEs, robust/cluster covariance and LOO/PRESS diagnostics.
 
 ## When to use this skill
 
 Route here when the task involves:
 
 - Fitting or predicting with any regression model (linear, regularized, robust, GLM, mixed, demand, survival)
-- Calling any PyModel class: OLS, Ridge, ElasticNet, WLS, RLS, BLS, Logistic, Poisson, NegativeBinomial, Tweedie, Probit, Cloglog, Gamma, PenalizedGLM, AFT, ALM, GLMM, Quantile, Huber, PLS, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, LmDynamic, Aid, MomentAccumulator, StationaryBootstrap, CircularBlockBootstrap, PSpline
-- Using any regression expression: ols, ridge, elastic_net, lasso, wls, rls, expanding_ols, bls, nnls, quantile, pls, huber, isotonic, logistic, logistic_regression, poisson, negative_binomial, tweedie, probit, cloglog, penalized_glm, alm, aft, lm_dynamic, aid, aid_anomalies
+- Calling any PyModel class: OLS, Ridge, ElasticNet, WLS, RLS, BLS, Logistic, Poisson, NegativeBinomial, Tweedie, Probit, Cloglog, Gamma, PenalizedGLM, AFT, ALM, GLMM, Quantile, Huber, PLS, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, LmDynamic, Aid, MomentAccumulator, StationaryBootstrap, CircularBlockBootstrap, MovingBlockBootstrap, PSpline
+- Using any regression expression: ols, ridge, elastic_net, lasso, wls, rls, expanding_ols, bls, nnls, quantile, pls, huber, isotonic, logistic, logistic_regression, poisson, negative_binomial, tweedie, probit, cloglog, penalized_glm, alm, aft, lm_dynamic, aid, aid_anomalies, nested_f_test, anova_table, breusch_pagan, white_test, detect_separation
 - R-style formula strings: `"y ~ x1 + x2"`, `"y ~ x1 * x2"`, `"y ~ poly(x, 2)"`
 - Diagnostics: VIF, condition_number, leverage, Cook's distance, dffits, residual outliers, GLM residuals
 - Summary (tidy coefficient tables): `*_summary` expressions
@@ -33,6 +33,12 @@ Route here when the task involves:
 - Overdispersed counts or positive data with random effects and an exposure offset (`GLMM.negative_binomial`/`.gamma`/`.tweedie`)
 - Shrinking noisy per-group/per-store estimates toward the overall mean (empirical Bayes, `ps.eb_shrink`)
 - Rank-deficient / aliased designs for OLS or WLS (`alias_tolerance`)
+- Standard errors / confidence intervals of predictions (`predict_se`, `se=True` on `*_predict`)
+- Robust (HC) or clustered covariance matrices for OLS/WLS (`hc_vcov`, `cluster_vcov`)
+- Comparing nested linear models or an ANOVA table of a regression (`ps.nested_f_test`, `ps.anova_table`)
+- Testing for heteroskedasticity (`ps.breusch_pagan`, `ps.white_test`) or logistic separation (`ps.detect_separation`)
+- Leave-one-out / PRESS cross-validation without refitting (`press`, `Ridge.loo`, augment `loo_*` fields)
+- Partial-residual (component + residual) and added-variable plots (`partial_residuals`, `added_variable`)
 
 ## API Reference
 
@@ -82,6 +88,19 @@ OLS(
   .variance_factor() -> np.ndarray | None   # (p+1)x(p+1) with intercept, p x p without; None for moments-fits
   .leverage_new(x_new) -> np.ndarray        # hat-matrix leverage for new rows; ValueError on column-count mismatch
   .augment(x, y, residual_type: str | None = None) -> dict   # (0.8.0) broom::augment-style per-observation diagnostics
+  # (0.10.0) inference & diagnostics surface -- every matrix is intercept-first, (p+1)x(p+1):
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict
+      # R predict.lm(se.fit=TRUE); interval: "confidence" | "prediction"; scale: "response" | "link"
+      # keys: fit, se_fit, lower, upper (arrays), df (residual df), residual_scale (sigma),
+      #       level, interval, scale
+  .vcov() -> np.ndarray | None             # sigma^2 (X'X)^-1, R vcov(lm); None for moments-fits
+  .hc_vcov(x, hc_type="hc1") -> np.ndarray # sandwich::vcovHC; "hc0" | "hc1" | "hc2" | "hc3"
+  .cluster_vcov(x, clusters, cluster_type="hc1", cadjust=True) -> np.ndarray
+      # sandwich::vcovCL; clusters: integer array (n,) one-way, or (n, k) for k-way clustering;
+      # cluster_type "hc0".."hc3"; cadjust=False + "hc0" == rms::robcov
+  .partial_residuals(x, y) -> dict         # R residuals(type="partial"): terms, component (n,p), partial_residual (n,p)
+  .added_variable(x, y) -> dict            # car::avPlots: terms, x_residual (n,p), y_residual (n,p), slope (p,) == coefficients
+  .press(x, y) -> dict                     # exact LOO: press, press_rmse, loo_r_squared, n
   # Properties:
   .coefficients, .intercept
   .r_squared, .adj_r_squared, .mse, .rmse
@@ -100,12 +119,18 @@ Ridge(
     with_intercept: bool | None = None,   # deprecated
     compute_inference: bool = True,
     confidence_level: float = 0.95,
+    conditioning_aware: tuple[float, float] | None = None,  # (0.10.0) (lambda_small, cond_threshold):
+                                          # use lambda_small when cond(X) < cond_threshold, else lambda_
 )
   .fit(x, y) -> Ridge
   .fit_from_accumulator(acc: MomentAccumulator) -> Ridge
   .hc_inference(x, hc_type: str = "hc1") -> dict
   .variance_factor() -> np.ndarray | None   # same contract as OLS.variance_factor()
   .leverage_new(x_new) -> np.ndarray
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0) same keys as OLS
+  .loo(x, y) -> dict                        # (0.10.0) exact ridge LOO: leverage, loo_residual, loo_fitted,
+                                             # press, press_rmse, loo_r_squared, n
+  .effective_lambda                          # (0.10.0) the lambda actually used (== lambda_ unless conditioning_aware)
   .coefficients, .intercept, .r_squared, .adj_r_squared, .lambda_value
   .model_info                              # (0.8.0) {"model_type": "ridge", "family": None, "link": "identity"}
   # Inference getters (sandwich SEs; see the lambda_>0 gotcha below):
@@ -120,7 +145,7 @@ ElasticNet(
     max_iter: int = 1000,
     tol: float = 1e-4,
 )
-  .fit(x, y) -> ElasticNet
+  .fit(x, y) -> ElasticNet               # (0.10.0) coordinate descent -- see "v0.10.0 behaviour changes"
   .coefficients, .intercept, .r_squared, .lambda_value, .alpha_value
   .model_info   # (0.8.0)
 
@@ -136,6 +161,10 @@ WLS(
   .variance_factor() -> np.ndarray | None   # same contract as OLS.variance_factor()
   .leverage_new(x_new) -> np.ndarray
   .augment(x, y, weights=None, residual_type: str | None = None) -> dict   # (0.8.0) weights defaults to the fit's own weights
+  # (0.10.0) same signatures and keys as OLS (the fit's weights are used throughout):
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict
+  .vcov(), .hc_vcov(x, hc_type="hc1"), .cluster_vcov(x, clusters, cluster_type="hc1", cadjust=True)
+  .partial_residuals(x, y), .added_variable(x, y), .press(x, y)
   .coefficients, .intercept, .r_squared
   # Intercept inference + slope CIs + model_info (0.8.0, same contract as OLS):
   .intercept_std_error, .intercept_t_statistic, .intercept_p_value, .intercept_conf_interval
@@ -176,9 +205,10 @@ Quantile(
     with_intercept: bool | None = None,   # deprecated
     max_iterations: int = 100,            # NOTE: max_iterations, not max_iter
     tolerance: float = 1e-6,             # NOTE: tolerance, not tol
+    alpha: float = 0.0,                   # (0.10.0) L1 penalty, sklearn QuantileRegressor(alpha=); >= 0
 )
-  .fit(x, y) -> Quantile
-  .coefficients, .intercept, .tau
+  .fit(x, y, weights=None) -> Quantile   # (0.10.0) optional non-negative sample weights
+  .coefficients, .intercept, .tau, .alpha
   .pseudo_r_squared, .check_loss, .fitted_values, .residuals
 
 Isotonic(
@@ -200,6 +230,8 @@ Huber(
     tol: float = 1e-5,
     compute_inference: bool = False,      # opt-in: MASS::rlm(method="XtX")-validated
     confidence_level: float = 0.95,
+    scale: str = "mad",                   # (0.10.0) "mad" (fixed MAD scale) | "joint" (scale estimated
+                                           # jointly with the coefficients, sklearn HuberRegressor)
 )
   .fit(x, y) -> Huber
   .coefficients, .intercept, .r_squared, .mse, .rmse, .scale
@@ -230,9 +262,19 @@ TheilSen(
     random_state: int = 0,
     univariate_pairwise: bool = True,     # True = classical median-of-pairwise-slopes (Sen 1968);
                                            # False = sklearn's spatial-median-over-subsamples estimator
+    compute_inference: bool = False,      # (0.10.0) opt-in confidence intervals
+    confidence_level: float = 0.95,
+    ci_method: str = "auto",              # (0.10.0) "auto" | "exact" | "bootstrap"; "auto" = "exact" for one
+                                           # predictor (Sen 1968 / trend::sens.slope), pairs bootstrap otherwise
+    n_bootstrap: int = 999,
 )
   .fit(x, y) -> TheilSen
   .coefficients, .intercept, .r_squared, .mse, .rmse, .residuals
+  # (0.10.0) inference getters, None unless compute_inference=True:
+  .ci_method                               # "exact" | "bootstrap" -- the method actually used
+  .conf_interval_lower, .conf_interval_upper, .t_statistics (Kendall z), .p_values
+  .std_errors, .intercept_conf_interval    # bootstrap only; None for the exact interval
+  .bootstrap_replicates                    # successful bootstrap replicates (bootstrap only)
 
 RANSAC(
     add_intercept: bool | None = None,
@@ -271,6 +313,10 @@ BayesianRidge(
 )
   .fit(x, y) -> BayesianRidge
   .coefficients, .intercept, .r_squared, .residuals, .alpha_, .lambda_, .sigma_diag
+  # (0.10.0, scikit-learn-validated; same two methods on ARD):
+  .credible_intervals(level=0.95) -> dict  # level, sd, lower, upper (per coefficient),
+                                            # intercept_sd, intercept_interval (lo, hi)
+  .predict_std(x) -> np.ndarray            # predictive SD, sklearn predict(return_std=True)
 
 ARD(
     fit_intercept: bool = True,
@@ -284,6 +330,7 @@ ARD(
 )
   .fit(x, y) -> ARD
   .coefficients, .intercept, .r_squared, .residuals, .alpha_, .lambdas
+  .credible_intervals(level=0.95) -> dict, .predict_std(x) -> np.ndarray   # (0.10.0) as BayesianRidge
 ```
 
 ---
@@ -337,11 +384,13 @@ MomentAccumulator(n_features: int)
 PSpline(
     n_basis: int = 0,                     # 0 = auto-select
     penalty_order: int = 2,
-    lambda_: float | None = None,         # None = cross-validated
+    lambda_: float | None = None,         # None = GCV-selected
 )
-  .fit(x, y) -> PSpline                  # x is 1-D numpy array
-  .predict(x) -> np.ndarray
+  .fit(x, y) -> PSpline                  # x: 2-D (n, 1) array -- a 1-D array raises TypeError; use x[:, None]
+  .predict(x) -> np.ndarray              # x: (n, 1) as for fit
   .coefficients, .r_squared, .rmse, .edf, .sigma2
+  .lambda_                               # (0.10.0) smoothing parameter used: GCV-selected (mgcv `sp`) or the fixed lambda_
+  # (0.10.0) the smoother is mgcv's s(x, bs="ps") -- fitted values differ from pre-0.10 releases
 ```
 
 ---
@@ -350,13 +399,26 @@ PSpline(
 
 **Shared surface (0.8.0), every class in this group:** `model_info -> dict`
 (`{"model_type", "family", "link"}`); `.augment(x, y, residual_type=None) -> dict`
-(`fitted`/`residual`/`std_residual`/`stud_residual`/`leverage`/`cooks_d`/`dffits` plus a
-trailing `resid_type` key — `residual_type` defaults to `"deviance"` for every GLM);
+(keys `fitted`, `residual`, `resid_type`, `std_residual`, `stud_residual`, `leverage`,
+`cooks_d`, `dffits`, then (0.10.0) `loo_residual`, `loo_fitted` (all-NaN for GLMs — exact LOO
+is OLS/WLS only) and `approx_loo_fitted`, `approx_loo_residual` (one-step LOO approximation) —
+`residual_type` defaults to `"deviance"` for every GLM);
 `intercept_std_error`, `intercept_t_statistic` (Wald z for Logistic/Probit/Cloglog, t on
 the residual df for Poisson/NegativeBinomial/Tweedie/Gamma), `intercept_p_value`,
 `intercept_conf_interval`; `conf_interval_lower`/`conf_interval_upper` for the feature
 coefficients. Every inference getter is `None` unless `compute_inference=True` (and the
 `intercept_*` getters are additionally `None` without an intercept).
+
+**Prediction standard errors (0.10.0):** `Logistic`, `Probit`, `Cloglog`, `Poisson`,
+`NegativeBinomial`, `Tweedie` and `Gamma` have
+`.predict_se(x, level=0.95, interval="confidence", scale="response") -> dict`, R
+`predict.glm(se.fit = TRUE)`: keys `fit`, `se_fit`, `lower`, `upper` (arrays), `df` (`inf` —
+GLM intervals use the normal quantile), `residual_scale` (`None` for GLMs), `level`,
+`interval`, `scale`. `scale="link"` returns the linear predictor and its SE;
+`scale="response"` maps the link-scale interval through the inverse link (so it stays inside
+`[0, 1]` for binomial models) and gives `se_fit` by the delta method.
+`interval="prediction"` raises `ValueError` for every GLM (linear models only).
+`LogisticRegression` and `PenalizedGLM` do not have `predict_se`.
 
 ```python
 # verify: skip -- PyModel class reference (constructor type annotations and indented method chaining are illustrative, not valid Python)
@@ -373,6 +435,7 @@ Logistic(
   .predict(x, threshold: float = 0.5) -> np.ndarray   # hard labels
   .predict_proba(x) -> np.ndarray        # probabilities in [0,1]
   .predict_linear(x) -> np.ndarray       # linear predictor (log-odds)
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .score(x, y, threshold: float = 0.5) -> float
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors
   .deviance_residuals, .pearson_residuals
@@ -403,11 +466,15 @@ Poisson(
     max_iter: int = 25,
     tol: float = 1e-8,
     lambda_: float = 0.0,
+    estimate_dispersion: bool = False,    # (0.10.0) True = quasi-Poisson SEs (Pearson dispersion);
+                                           # False = dispersion 1, as glm(family = poisson)
 )
-  .fit(x, y) -> Poisson                  # y: non-negative counts
+  .fit(x, y, weights=None) -> Poisson    # y: non-negative counts; (0.10.0) weights = R glm(weights=)
   .predict(x) -> np.ndarray              # expected counts
   .predict_linear(x) -> np.ndarray       # log(mu) linear predictor
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors
+  .dispersion                            # (0.10.0) 1.0, or the Pearson estimate when estimate_dispersion=True
   .deviance_residuals, .pearson_residuals
 
 NegativeBinomial(
@@ -416,14 +483,15 @@ NegativeBinomial(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,   # deprecated
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,                    # (0.10.0) was 1e-6; R glm.control epsilon
     lambda_: float = 0.0,
     estimate_dispersion: bool = False,    # False (default) = SEs use dispersion 1;
                                            # True = Pearson-dispersion SEs (R summary.glm(negative.binomial(theta)))
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
 )
-  .fit(x, y) -> NegativeBinomial
+  .fit(x, y) -> NegativeBinomial         # no weights= (unlike Poisson/Gamma/Tweedie)
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .predict(x) -> np.ndarray
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors, .theta_estimated
   .dispersion                            # 1.0 by default; the estimated Pearson dispersion when estimate_dispersion=True
@@ -436,14 +504,16 @@ Tweedie(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,   # deprecated
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,                    # (0.10.0) was 1e-6
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
 )
-  .fit(x, y) -> Tweedie
+  .fit(x, y, weights=None) -> Tweedie    # (0.10.0) weights = R glm(weights=)
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   # Factory methods (alternative to __init__):
-  .gaussian(with_intercept: bool = True, max_iter: int = 100, tol: float = 1e-6, lambda_: float = 0.0) -> Tweedie
+  .gaussian(with_intercept: bool = True, max_iter: int = 100, tol: float = 1e-8, lambda_: float = 0.0,
+            compute_inference: bool = True, confidence_level: float = 0.95) -> Tweedie
   .gamma(with_intercept: bool = True, ...) -> Tweedie
   .inverse_gaussian(with_intercept: bool = True, ...) -> Tweedie
   # NOTE: Tweedie factory methods (.gaussian, .gamma, .inverse_gaussian) accept only
@@ -458,13 +528,14 @@ Probit(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,   # deprecated
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,                    # (0.10.0) was 1e-6
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
 )
   .fit(x, y) -> Probit                   # y: binary 0/1
   .predict(x) -> np.ndarray
+  .predict_se(x, level=0.95, interval=\"confidence\", scale=\"response\") -> dict   # (0.10.0)
   .predict_proba(x) -> np.ndarray
   .score(x, y, threshold: float = 0.5) -> float
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors
@@ -473,13 +544,14 @@ Cloglog(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,   # deprecated
     max_iter: int = 100,
-    tol: float = 1e-6,
+    tol: float = 1e-8,                    # (0.10.0) was 1e-6
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
 )
   .fit(x, y) -> Cloglog                  # y: binary 0/1
   .predict(x) -> np.ndarray
+  .predict_se(x, level=0.95, interval=\"confidence\", scale=\"response\") -> dict   # (0.10.0)
   .predict_proba(x) -> np.ndarray
   .score(x, y, threshold: float = 0.5) -> float
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors
@@ -493,7 +565,8 @@ Gamma(
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
 )
-  .fit(x, y) -> Gamma                    # y: strictly positive
+  .fit(x, y, weights=None) -> Gamma      # y: strictly positive; (0.10.0) weights = R glm(weights=)
+  .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .predict(x) -> np.ndarray
   .predict_eta(x) -> np.ndarray          # linear predictor
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors, .converged
@@ -523,7 +596,8 @@ PenalizedGLM(
   .std_errors, .p_values, .z_values                         # None unless compute_inference=True
   .conf_interval_lower, .conf_interval_upper
   .intercept_std_error, .intercept_z_value, .intercept_p_value, .intercept_conf_interval
-  .vcov, .information                    # scaled so sqrt(diag(vcov)) == std_errors
+  .vcov, .information                    # scaled so sqrt(diag(vcov)) == std_errors (0.10.0: dispersion applied once)
+  .model_info                            # (0.10.0) {"model_type": "glm", ...} -- was "penalized_glm"
   .matrix_parameters                     # list[int | None] | None — solver-internal shapes
   .has_separation, .separated_predictors, .separation_warning
   .fitted_values, .valid_rows            # row indices kept after null/non-finite drop
@@ -542,7 +616,8 @@ GLMM()
   #   random_intercept=True, random_slopes: list[int] | None = None,
   #   random_slopes_per_factor: dict | list | None = None,   # (0.8.0) per-factor random slopes
   #   theta_max: float = 1000.0                               # (0.8.0) variance-component search bound
-  .gaussian(reml: bool = True, **structural_kwargs) -> GLMM          # reml=True default
+  .gaussian(reml: bool = True, satterthwaite: bool = False, **structural_kwargs) -> GLMM   # reml=True default
+  # (0.10.0) satterthwaite=True computes lmerTest's Satterthwaite denominator df at fit time
   .binomial(reml: bool = False, **structural_kwargs) -> GLMM
   .poisson(reml: bool = False, **structural_kwargs) -> GLMM
   .gamma(reml: bool = False, **structural_kwargs) -> GLMM             # (0.8.0) log link
@@ -558,6 +633,15 @@ GLMM()
   .z_values, .p_values                   # Wald inference: z = fixed_effects / std_errors
   .conf_int(level: float = 0.95) -> tuple[np.ndarray, np.ndarray]   # (lower, upper); all-NaN for invalid level
   .factors() -> list[dict]
+  # (0.10.0, lmerTest / lme4-validated):
+  .vcov                     # fixed-effects covariance matrix, intercept first (lme4 vcov)
+  .satterthwaite_df         # np.ndarray per fixed effect, or None unless gaussian(satterthwaite=True)
+  .inference(ddf="wald", level=0.95) -> dict
+      # ddf: "wald" (normal reference, df None) | "satterthwaite" (t on satterthwaite_df;
+      #      ValueError unless fit with satterthwaite=True)
+      # keys: std_errors, statistics, df, p_values, conf_low, conf_high
+  .random_effects_se        # conditional SE of each group's random-intercept BLUP (lme4 ranef(condVar=TRUE))
+  .random_effects_se_matrix # SEs of all BLUPs, (n_groups, q) -- same layout as random_effects_matrix
   .model_info   # (0.8.0) {"model_type": "glmm", "family": str, "link": str}
   # lme4-validated getters (0.8.0):
   .nb_theta                 # float | None -- None for every non-negative-binomial family;
@@ -613,8 +697,9 @@ ALM(
 LmDynamic(
     ic: str = "aicc",                     # "aic" | "aicc" | "bic"
     distribution: str = "normal",
-    lowess_span: float = ...,             # LOWESS smoothing span
-    max_models: int = ...,
+    lowess_span: float | None = 0.3,      # LOWESS smoothing span (0.05-1.0); None disables smoothing
+    max_models: int = 4096,               # (0.10.0) was 64; every predictor subset (2^p) is a candidate,
+                                           # so the default covers p <= 12
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,   # deprecated
     confidence_level: float = 0.95,
@@ -670,6 +755,16 @@ CircularBlockBootstrap(
 )
   .sample(data: np.ndarray, length: int | None = None) -> np.ndarray
   .samples(data: np.ndarray, n_samples: int, length: int | None = None) -> np.ndarray
+
+MovingBlockBootstrap(                     # (0.10.0) moving (non-circular) block bootstrap
+    block_length: int,                    # fixed block length; blocks never wrap around the end
+    seed: int | None = None,
+)
+  .sample(data: np.ndarray, length: int | None = None) -> np.ndarray
+  .samples(data: np.ndarray, n_samples: int, length: int | None = None) -> np.ndarray
+# All three also have .summary() / .to_dict(). Full documentation (and the matching
+# ps.bootstrap_ci(method="moving_block") / ps.model_confidence_set(bootstrap_method="moving_block")) lives in the
+# polars-statistics-hypothesis-tests skill.
 ```
 
 ---
@@ -722,9 +817,9 @@ ps.rls(y, *x, forgetting_factor=0.99, add_intercept=None, with_intercept=None, i
 ps.expanding_ols(y, *x, add_intercept=None, with_intercept=None)             # rls(forgetting_factor=1.0)
 ps.bls(y, *x, lower_bound=None, upper_bound=None, add_intercept=None, with_intercept=None)
 ps.nnls(y, *x, add_intercept=None, with_intercept=None)                      # bls(lower_bound=0.0)
-ps.quantile(y, *x, tau=0.5, add_intercept=None, with_intercept=None)
+ps.quantile(y, *x, tau=0.5, add_intercept=None, with_intercept=None, alpha=0.0)   # (0.10.0) alpha = L1 penalty
 ps.pls(y, *x, n_components=2, add_intercept=None, with_intercept=None, tol=1e-6, scale=True)
-ps.huber(y, *x, epsilon=1.35, alpha=0.0001, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-5)
+ps.huber(y, *x, epsilon=1.35, alpha=0.0001, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-5, scale="mad")  # (0.10.0) scale="joint"
 ps.isotonic(y, x, increasing=True)      # NOTE: single x column (not *x)
 
 # GLMs
@@ -748,6 +843,8 @@ ps.aid_anomalies(y, intermittent_threshold=0.3)
 ```
 
 **OLS output struct fields:** `intercept, coefficients, r_squared, adj_r_squared, mse, rmse, f_statistic, f_pvalue, aic, bic, n_observations`
+
+**`ps.quantile` output struct fields:** `intercept, coefficients, tau, pseudo_r_squared, check_loss, n_observations`. `alpha=` (0.10.0) is the L1 penalty of scikit-learn's `QuantileRegressor`; `ps.quantile_summary`/`ps.quantile_predict` do not take it.
 
 **`ps.penalized_glm` output struct fields:** `intercept, coefficients, deviance, null_deviance, pseudo_r_squared, log_likelihood, aic, bic, dispersion, theta, accuracy, has_separation, iterations, converged, n_observations` (15 fields; confirmed via live `df.select(...).schema`).
 
@@ -817,14 +914,21 @@ All `*_predict` variants return per-row struct: `{<prefix>_prediction, <prefix>_
 | `level` | float | 0.95 | CI level |
 | `null_policy` | str | `"drop"` | `"drop"` \| `"drop_y_zero_x"` |
 | `name` | str\|None | None | output prefix (default = model name) |
+| `se` | bool | False | (0.10.0) append a trailing `<prefix>_se` field — `ols_predict`, `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` only |
+
+**`se=True` (0.10.0):** the struct becomes `{<prefix>_prediction, <prefix>_lower, <prefix>_upper,
+<prefix>_se}` — e.g. `ols_se`, or `m_se` with `name="m"`. It is the standard error of the fitted
+mean: `predict.lm(se.fit = TRUE)` for OLS/WLS and the response-scale (delta-method)
+`predict.glm(se.fit = TRUE, type = "response")` for the GLMs, equal to the PyModel
+`predict_se(x)["se_fit"]`. The default (`se=False`) schema is unchanged.
 
 ```python
 # verify: skip -- expression API reference (y, *x are column-name placeholders, not runnable Python; ps not imported)
-ps.ols_predict(y, *x, add_intercept=True, solve_method=None, interval=None, level=0.95, null_policy="drop", name=None, alias_tolerance=1e-7)
+ps.ols_predict(y, *x, add_intercept=True, solve_method=None, interval=None, level=0.95, null_policy="drop", name=None, alias_tolerance=1e-7, se=False)
 ps.ridge_predict(y, *x, lambda_=1.0, add_intercept=True, solve_method=None, interval=None, level=0.95, null_policy="drop", name=None)
 ps.elastic_net_predict(y, *x, lambda_=1.0, alpha=0.5, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
 ps.lasso_predict(y, *x, lambda_=1.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
-ps.wls_predict(y, weights, *x, add_intercept=True, solve_method=None, interval=None, level=0.95, null_policy="drop", name=None, alias_tolerance=1e-7)
+ps.wls_predict(y, weights, *x, add_intercept=True, solve_method=None, interval=None, level=0.95, null_policy="drop", name=None, alias_tolerance=1e-7, se=False)
 ps.rls_predict(y, *x, forgetting_factor=0.99, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, initial_p_diagonal=1e6)
 ps.bls_predict(y, *x, lower_bound=None, upper_bound=None, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
 ps.nnls_predict(y, *x, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
@@ -832,14 +936,14 @@ ps.quantile_predict(y, *x, tau=0.5, add_intercept=True, null_policy="drop", name
 # Note: quantile_predict has no interval= param (bootstrap intervals not yet available)
 ps.isotonic_predict(y, x, increasing=True, null_policy="drop", name=None)   # single x; no intervals
 
-ps.logistic_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
-ps.poisson_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
+ps.logistic_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
+ps.poisson_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
 ps.negative_binomial_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, estimate_dispersion=False)
 # Note: negative_binomial_predict does not expose theta= (unlike negative_binomial fit which
 # accepts theta=). The predict variant estimates theta internally from the data.
-ps.tweedie_predict(y, *x, var_power=1.5, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
-ps.probit_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
-ps.cloglog_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
+ps.tweedie_predict(y, *x, var_power=1.5, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
+ps.probit_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
+ps.cloglog_predict(y, *x, lambda_=0.0, add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None, se=False)
 ps.alm_predict(y, *x, distribution="normal", add_intercept=True, interval=None, level=0.95, null_policy="drop", name=None)
 
 ps.penalized_glm_predict(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, offset=None, add_intercept=True, max_iter=100, tol=1e-8, predict_type="response", null_policy="drop", name=None)
@@ -863,6 +967,43 @@ ps.lm_dynamic_predict(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, 
 `null_policy` values:
 - `"drop"` — drop rows with any nulls for fitting; NaN predictions for null rows
 - `"drop_y_zero_x"` — drop null-target rows for fitting, zero-fill null features, predict on all rows
+
+---
+
+### Regression Expressions — Model Comparison & Specification Tests (0.10.0)
+
+Scalar expressions (one struct per frame or per `group_by` group). Rows with a null or
+non-finite value in any used column are dropped.
+
+```python
+# verify: skip -- expression API reference (y, *x are column-name placeholders, not runnable Python; ps not imported)
+ps.nested_f_test(y, reduced=[...], full=[...], add_intercept=None, with_intercept=None)
+# R anova(lm(y ~ reduced), lm(y ~ full)); reduced/full are lists of columns (reduced=[] = intercept-only)
+# -> Struct{f_statistic, df1, df2, p_value, rss_reduced, rss_full,
+#           adj_r_squared_reduced, adj_r_squared_full, n_observations}
+# reduced not nested in full -> f_statistic NaN, df1/df2 null
+
+ps.anova_table(y, *x, anova_type="I", terms=None, term_names=None, add_intercept=None, with_intercept=None)
+# anova_type "I" = sequential, R anova(lm); "II" = partial, car::Anova(type = 2)
+# terms: list of column-index groups, e.g. [[0], [1, 2], [3]] to test dummy columns of a factor jointly;
+# term_names names those groups (default: the column names without terms=, "term0", "term1", ... with terms=)
+# -> Struct{term: List[str], df: List[u32], sum_sq, mean_sq, f_statistic, p_value: List[f64],
+#           residual_df, residual_sum_sq, residual_mean_sq, n_observations}
+# an aliased term gets df 0 and NaN f_statistic/p_value
+
+ps.breusch_pagan(y, *x, studentize=True, add_intercept=None, with_intercept=None)
+# lmtest::bptest(lm(y ~ x)); studentize=False = the original (Gaussian) Breusch-Pagan test
+ps.white_test(y, *x, add_intercept=None, with_intercept=None)
+# studentized BP with x, squares and pairwise cross-products as auxiliary regressors
+# both -> Struct{statistic, df, p_value}
+
+ps.detect_separation(y, *x, add_intercept=None, with_intercept=None)
+# exact LP check (Konis 2007, R detectseparation) that a logistic MLE exists;
+# also finds separation by a COMBINATION of predictors, which ps.check_binary_separation misses
+# -> Struct{separated: bool, infinite: List[f64], direction: List[f64]}
+# infinite: per coefficient (intercept first), +-inf if it diverges, 0.0 otherwise;
+# direction: the separating direction (all zeros when not separated)
+```
 
 ---
 
@@ -949,8 +1090,11 @@ ps.augment(y, *x, model="ols", weights=None, residual_type=None, add_intercept=T
 #                ols/wls, "deviance" for every GLM (matching R's broom::augment)
 # theta: fixed NegBin dispersion (model="negative_binomial" only); None estimates it
 # var_power/link_power: Tweedie only; link_power=None uses the canonical link (1-var_power)
-# Returns Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits}
+# Returns Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits,
+#   loo_residual, loo_fitted,               # (0.10.0) exact leave-one-out, ols/wls; NaN for GLMs
+#   approx_loo_fitted, approx_loo_residual} # (0.10.0) one-step LOO approximation, GLMs; NaN for ols/wls
 # one row per input row (returns_scalar=False, like the *_predict expressions)
+# LOO values are NaN at rows with leverage 1
 
 # Structural / multicollinearity:
 ps.condition_number(*x, add_intercept=None, with_intercept=None)
@@ -973,7 +1117,7 @@ ps.externally_studentized_residuals(y, *x, add_intercept=None, with_intercept=No
 ps.residual_outliers(y, *x, threshold=2.0, add_intercept=None, with_intercept=None)
 
 # GLM model checks:
-ps.check_binary_separation(y, *x)
+ps.check_binary_separation(y, *x)   # per-predictor check; ps.detect_separation (above) is the exact LP check
 ps.check_count_sparsity(y, *x)
 
 # GLM residual diagnostics — Logistic:
@@ -1433,6 +1577,208 @@ shrunk = df_families.with_columns(
 print(shrunk.select("family", "estimate", "shrunken", "mu"))
 ```
 
+### Example 14: Prediction standard errors and intervals (PyModel and expression)
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import OLS, Logistic
+
+rng = np.random.default_rng(0)
+n = 40
+X = rng.normal(size=(n, 2))
+y = 1 + X @ [2.0, -1.0] + rng.normal(scale=0.5, size=n)
+yb = (X[:, 0] + rng.normal(size=n) > 0).astype(float)
+
+ols = OLS().fit(X, y)
+conf = ols.predict_se(X[:3])                          # mean response, 95% t interval
+pred = ols.predict_se(X[:3], level=0.9, interval="prediction")
+print(conf["fit"], conf["se_fit"], conf["df"], conf["residual_scale"])
+print(pred["lower"], pred["upper"])                   # wider: fit +- t * sqrt(se_fit^2 + sigma^2)
+
+logit = Logistic().fit(X, yb)
+link = logit.predict_se(X[:3], scale="link")          # log-odds and their SE
+resp = logit.predict_se(X[:3])                        # probabilities; interval stays inside [0, 1]
+assert resp["df"] == float("inf") and resp["residual_scale"] is None
+
+# Expression form: se=True appends a trailing <prefix>_se field
+df = pl.DataFrame({"y": y, "yb": yb, "x1": X[:, 0], "x2": X[:, 1]})
+out = df.select(
+    ps.ols_predict("y", "x1", "x2", interval="confidence", se=True).alias("p"),
+    ps.logistic_predict("yb", "x1", "x2", se=True).alias("q"),
+)
+p = out["p"].struct.unnest()
+q = out["q"].struct.unnest()
+assert p.columns == ["ols_prediction", "ols_lower", "ols_upper", "ols_se"]
+assert q.columns[-1] == "logistic_se"
+assert np.allclose(p["ols_se"].to_numpy(), ols.predict_se(X)["se_fit"])
+assert np.allclose(q["logistic_se"].to_numpy(), logit.predict_se(X)["se_fit"], rtol=1e-5)
+```
+
+### Example 15: Robust and clustered covariance for OLS / WLS
+
+```python
+import numpy as np
+from polars_statistics import OLS
+
+rng = np.random.default_rng(1)
+n = 60
+firm = np.repeat(np.arange(12), 5)                    # 12 clusters of 5
+year = np.tile(np.arange(5), 12)
+X = rng.normal(size=(n, 2))
+y = 0.5 + X @ [1.0, -0.5] + rng.normal(size=12)[firm] + rng.normal(size=n)
+
+m = OLS().fit(X, y)
+v = m.vcov()                                          # (3, 3), intercept first
+assert np.allclose(np.sqrt(np.diag(v))[1:], m.std_errors)
+
+v_hc3 = m.hc_vcov(X, "hc3")                           # sandwich::vcovHC(type = "HC3")
+v_cl = m.cluster_vcov(X, firm)                        # sandwich::vcovCL(cluster = ~firm), HC1
+v_2way = m.cluster_vcov(X, np.c_[firm, year])         # two-way clustering (firm and year)
+v_robcov = m.cluster_vcov(X, firm, "hc0", cadjust=False)   # rms::robcov
+print("cluster SEs:", np.sqrt(np.diag(v_cl)))
+```
+
+### Example 16: Nested F test, ANOVA table, heteroskedasticity and separation tests
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(2)
+n = 80
+df = pl.DataFrame({
+    "g": ["a"] * 40 + ["b"] * 40,
+    "x1": rng.normal(size=n),
+    "x2": rng.normal(size=n),
+    "x3": rng.normal(size=n),
+}).with_columns(
+    y=1 + 2 * pl.col("x1") - pl.col("x2") + pl.Series(rng.normal(size=n)),
+)
+
+# Does adding x2 and x3 to y ~ x1 improve the fit? R anova(lm(y ~ x1), lm(y ~ x1 + x2 + x3))
+f = df.select(ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2", "x3"]).alias("f"))["f"][0]
+print(f["f_statistic"], f["df1"], f["df2"], f["p_value"])
+assert (f["df1"], f["df2"]) == (2, 76)
+
+# Sequential (type I) and partial (type II) ANOVA tables, one row per term
+tab = df.select(ps.anova_table("y", "x1", "x2", "x3", anova_type="II").alias("a"))
+print(tab.select(pl.col("a").struct.field("term", "df", "f_statistic", "p_value")).explode(pl.all()))
+
+# Heteroskedasticity tests, per group
+het = df.group_by("g", maintain_order=True).agg(
+    ps.breusch_pagan("y", "x1", "x2").alias("bp"),
+    ps.white_test("y", "x1", "x2").alias("white"),
+)
+print(het.with_columns(pl.col("bp").struct.field("p_value").alias("bp_p")).select("g", "bp_p"))
+
+# Exact separation check before fitting a logistic model: x1 + x2 > 0 separates the classes,
+# which the per-predictor check cannot see
+sep = pl.DataFrame({"x1": [-2.0, 1.0, -1.0, 2.0, 0.5, -0.5], "x2": [1.0, -2.0, 2.0, -1.0, 0.5, -0.5]})
+sep = sep.with_columns(yb=((pl.col("x1") + pl.col("x2")) > 0).cast(pl.Float64))
+r = sep.select(
+    ps.detect_separation("yb", "x1", "x2").alias("exact"),
+    ps.check_binary_separation("yb", "x1", "x2").alias("per_predictor"),
+)
+print(r["exact"][0])                                  # separated, infinite, direction
+assert r["exact"][0]["separated"] is True
+```
+
+### Example 17: Leave-one-out, PRESS and regression-diagnostic plots
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import OLS, Ridge, Poisson
+
+rng = np.random.default_rng(3)
+n = 30
+X = rng.normal(size=(n, 2))
+y = 1 + X @ [1.5, -0.7] + rng.normal(scale=0.4, size=n)
+
+m = OLS().fit(X, y)
+press = m.press(X, y)                                 # exact LOO, no refits
+print(press)                                          # press, press_rmse, loo_r_squared, n
+aug = m.augment(X, y)
+assert np.isclose(np.sum(aug["loo_residual"] ** 2), press["press"])
+
+ridge_loo = Ridge(lambda_=0.5).fit(X, y).loo(X, y)    # exact ridge LOO
+print(ridge_loo["press"], ridge_loo["loo_r_squared"])
+
+pr = m.partial_residuals(X, y)                        # component + residual plot data, (n, p)
+av = m.added_variable(X, y)                           # added-variable plot data, (n, p)
+assert np.allclose(av["slope"], m.coefficients)       # each AV slope equals the coefficient
+
+# GLMs: one-step approximate LOO in the augment output (exact loo_* fields are NaN)
+counts = rng.poisson(np.exp(0.3 + 0.4 * X[:, 0])).astype(float)
+a = Poisson().fit(X, counts).augment(X, counts)
+assert np.isnan(a["loo_fitted"]).all() and np.isfinite(a["approx_loo_fitted"]).all()
+
+df = pl.DataFrame({"y": y, "x1": X[:, 0], "x2": X[:, 1]})
+loo = df.select(ps.augment("y", "x1", "x2").alias("a")).unnest("a")
+print(loo.select("fitted", "loo_fitted", "loo_residual").head(3))
+```
+
+### Example 18: v0.10.0 model options
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import ARD, GLMM, BayesianRidge, Huber, Poisson, PSpline, Quantile, Ridge, TheilSen
+
+rng = np.random.default_rng(4)
+n = 60
+X = rng.normal(size=(n, 2))
+y = 1 + X @ [2.0, -1.0] + rng.normal(scale=0.5, size=n)
+w = rng.uniform(0.5, 2.0, n)
+counts = rng.poisson(np.exp(0.2 + 0.3 * X[:, 0])).astype(float)
+
+# Prior weights (R glm(weights=)) and quasi-Poisson SEs
+qp = Poisson(estimate_dispersion=True).fit(X, counts, weights=w)
+print("dispersion:", qp.dispersion)                   # Pearson estimate; 1.0 without the option
+assert Poisson().fit(X, counts).dispersion == 1.0
+
+# L1-penalised quantile regression (sklearn QuantileRegressor), PyModel and expression
+q = Quantile(tau=0.5, alpha=0.05).fit(X, y, weights=w)
+df = pl.DataFrame({"y": y, "x1": X[:, 0], "x2": X[:, 1]})
+print(df.select(ps.quantile("y", "x1", "x2", alpha=0.05).alias("q"))["q"][0]["coefficients"])
+
+# Huber with the scale estimated jointly (sklearn HuberRegressor)
+hj = Huber(scale="joint").fit(X, y)
+print(df.select(ps.huber("y", "x1", "x2", scale="joint").alias("h"))["h"][0]["coefficients"])
+
+# Ridge that only shrinks when the design is ill-conditioned
+r = Ridge(lambda_=5.0, conditioning_aware=(1e-6, 1e6)).fit(X, y)
+print("effective lambda:", r.effective_lambda)        # 1e-6 here: X is well conditioned
+
+# Theil-Sen confidence intervals: exact (Sen 1968) for one predictor, bootstrap otherwise
+ts = TheilSen(compute_inference=True).fit(X[:, :1], y)
+print(ts.ci_method, ts.conf_interval_lower, ts.conf_interval_upper, ts.p_values)
+
+# Bayesian credible intervals and predictive SDs (scikit-learn)
+br = BayesianRidge().fit(X, y)
+ci = br.credible_intervals(0.9)                       # level, sd, lower, upper, intercept_sd, intercept_interval
+print(ci["lower"], ci["upper"], br.predict_std(X[:2]))
+ARD().fit(X, y).credible_intervals()
+
+# GLMM with lmerTest Satterthwaite degrees of freedom
+group = np.repeat(np.arange(10), 6)
+yg = y + rng.normal(size=10)[group]
+gm = GLMM.gaussian(satterthwaite=True).fit(X, yg, group)
+inf = gm.inference(ddf="satterthwaite")               # std_errors, statistics, df, p_values, conf_low, conf_high
+print(gm.satterthwaite_df, inf["p_values"])
+print(gm.vcov.shape, gm.random_effects_se.shape)      # (3, 3), one SE per group
+
+# P-spline: the GCV-selected smoothing parameter (mgcv sp)
+xs = np.sort(rng.uniform(0, 10, 80))                  # PSpline takes an (n, 1) column
+sp = PSpline(n_basis=12).fit(xs[:, None], np.sin(xs) + rng.normal(scale=0.2, size=80))
+print("lambda:", sp.lambda_)
+```
+
 ## Gotchas / Notes
 
 **Intercept kwarg deprecation.** Use `add_intercept=True/False` in all new code. The old parameter name emits `FutureWarning` at runtime. Both names are accepted for backward compatibility, but `add_intercept=` is the current name.
@@ -1481,13 +1827,104 @@ print(shrunk.select("family", "estimate", "shrunken", "mu"))
 
 **Rust `rlib` callers: new NegBin/RLS options arrive via additive `*_fit_with` functions.** If you consume `polars-statistics` as a Rust `rlib` (not through Python), `estimate_dispersion` and `initial_p_diagonal` are reachable through new `negative_binomial_fit_with`/`rls_fit_with` (and their `_summary`/`_predict` counterparts), which take an additional named kwargs struct. Every pre-existing `pub fn *_fit` signature is unchanged — this is purely additive.
 
+### v0.10.0 behaviour changes (anofox-regression 0.5.22 -> 0.12.2)
+
+Code that pinned numbers from 0.9.x or earlier can see different values. Every change below is
+validated against R or scikit-learn; see CHANGELOG.md "Behaviour changes" for the full list.
+
+**Elastic net was wrong before 0.10.** `ElasticNet` / `ps.elastic_net` / `ps.lasso` (and their
+`_summary`/`_predict`/`_formula*` variants) previously returned a soft-thresholded ridge fit,
+not the elastic-net solution. They now use coordinate descent, so coefficients change for
+every fit with `alpha > 0` and `lambda_ > 0`. Re-run anything tuned on the old output.
+
+**`PenalizedGLM.model_info["model_type"]` is `"glm"`** (was `"penalized_glm"`); `family` and
+`link` are unchanged. Update any dispatch on that string. `PenalizedGLM.vcov` no longer
+applies the dispersion twice for Gamma, Tweedie and quasi-Poisson: it now equals
+`vcov(glm)` and `sqrt(diag(vcov)) == std_errors`.
+
+**`ps.condition_number`'s `severity` uses the scaled Belsley-Kuh-Welsch index.** The label
+(`"WellConditioned"`/`"Moderate"`/`"High"`/`"Severe"`) is computed from the condition
+indices of the column-scaled design, so it no longer flags a design just because columns are
+on very different scales. The `condition_number` field itself is still the raw κ(X): a frame
+with one column in thousands can report `condition_number` ≈ 1000 and `severity`
+`"WellConditioned"` together. Judge collinearity by `severity` / `condition_indices`, not by
+comparing `condition_number` to 30/100/1000.
+
+**PyModels drop NaN rows in `fit`, like R's `na.omit`.** Previously OLS and the GLMs raised
+on NaN and Ridge returned NaN coefficients. Now rows with NaN in `X` or `y` are dropped:
+`n_observations`, `residuals` and `fitted_values` cover the complete cases only (so they can
+be shorter than the input), and `predict` returns NaN for rows of `x` that contain NaN.
+Infinite values still raise `ValueError`. The Polars expressions are unchanged and keep
+following `null_policy`.
+
+**`Poisson` standard errors use dispersion 1**, as `glm(family = poisson)`. Earlier releases
+used quasi-Poisson SEs for overdispersed fits; ask for them explicitly with
+`Poisson(estimate_dispersion=True)`.
+
+**GLM convergence tolerance is `1e-8`.** `NegativeBinomial`, `Probit`, `Cloglog` and `Tweedie`
+(including its `.gaussian`/`.gamma`/`.inverse_gaussian` factories) now default to `tol=1e-8`,
+R's `glm.control` epsilon (was `1e-6`), so a PyModel and its expression converge to the same
+point. Default GLM fits can change in the 5th-6th significant digit.
+
+**`PSpline` is mgcv's `s(x, bs = "ps")`**, so fitted values change; `lambda_` now reports the
+GCV-selected smoothing parameter (mgcv `sp`).
+
+**`LmDynamic` / `ps.lm_dynamic` consider all predictors.** Earlier releases used only the first
+six, with real LOWESS smoothing missing. The default `max_models` is now `4096` (was 64, which
+made fits with 7 or more predictors fail); with p predictors all 2^p subsets are candidates, so
+p > 12 needs a larger `max_models` or raises `ValueError`.
+
+**Other upstream fixes that move numbers:** collinear GLM columns are aliased; the null
+deviance honours offset, intercept and prior weights; binomial AIC/BIC with trial weights
+include the binomial coefficient; Quantile `pseudo_r_squared` uses the weights and the right
+null model; WLS with zero weights uses the right residual df; the generalized VIF is the
+Fox-Monette GVIF; PLS `explained_variance_ratio` is no longer always `1/ncomp`; BLS/NNLS are
+correct with non-zero bounds or an intercept; `ALM`, `BayesianRidge`/`ARD`, `RANSAC` and
+`TheilSen` subsampling follow `greybox` / scikit-learn; p-values below ~1e-16 no longer
+underflow to 0.
+
+### v0.10.0 new-surface gotchas
+
+**`predict_se(interval="prediction")` is linear-model only.** OLS, WLS and Ridge support it;
+every GLM raises `ValueError` — use the default `interval="confidence"`. GLM results have
+`df = inf` (normal quantile) and `residual_scale = None`.
+
+**`se=True` exists only on seven predict expressions** (`ols_predict`, `wls_predict`,
+`logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict`).
+The field is named after the prefix (`<name>_se`, default `ols_se`, `logistic_se`, ...). The
+formula predict variants and the other `*_predict` expressions do not take `se=`.
+
+**Every covariance matrix from `vcov`/`hc_vcov`/`cluster_vcov` is intercept-first**, so the
+feature SEs are `np.sqrt(np.diag(v))[1:]` when the model has an intercept. `cluster_vcov`
+takes integer cluster codes (any labels, not necessarily 0-based); a float array raises
+`ValueError` — convert string or float labels first (e.g. `np.unique(labels, return_inverse=True)[1]`).
+
+**Exact LOO is OLS/WLS only; GLMs get the one-step approximation.** In `augment` output
+`loo_residual`/`loo_fitted` are all-NaN for GLMs and `approx_loo_*` are all-NaN for OLS/WLS.
+Rows with leverage 1 get NaN LOO values. `press` exists on OLS/WLS; `Ridge.loo` is the ridge
+equivalent.
+
+**`ps.nested_f_test` needs `reduced` nested in `full`.** Pass Python lists (a bare string
+raises `TypeError`; an empty `full` raises `ValueError`). When `reduced` is not a subset of
+`full` the result is a NaN `f_statistic` with null `df1`/`df2`, not an error.
+
+**`ps.anova_table` supports types I and II only** (`anova_type="III"` raises `ValueError`).
+Type II is `car::Anova(type = 2)` for models without interactions. Group dummy columns of one
+factor into one term with `terms=[[0], [1, 2], ...]` (0-based column indices of `*x`); a
+`terms` list that does not cover every column exactly once is a `ComputeError` at evaluation.
+
+**`ps.detect_separation` vs `ps.check_binary_separation`.** The older per-predictor check
+misses separation by a combination of predictors; `detect_separation` is the exact LP check.
+The sign of a diverging intercept is not identified when the classes are balanced, so read
+`infinite` for which coefficients diverge, not for the exact sign of the intercept.
+
 ### Penalized GLM / AFT: new-surface gotchas
 
 **Priors are plain data, not a Python class.** `priors=` on `penalized_glm`/`penalized_glm_summary`/`penalized_glm_formula*`, `AFT`, and `aft`/`aft_summary`/`aft_formula*` accepts a sequence of `None`/`"flat"`, a `(kind, loc, scale)` tuple/list (or `(kind,)`/`(kind, loc)`), or a dict `{"kind", "loc", "scale"}` — `kind` is `"flat"`, `"normal"`, or `"laplace"`. A **leading** entry is optional and applies to the intercept, so `priors` may have `p` entries (one per feature) or `p + 1` entries (intercept first). `"normal"` is a ridge-like L2 prior; `"laplace"` is an L1 prior that can proximal-soft-threshold a coefficient to exactly `0.0` with `NaN` in its `std_errors`/`ci_lower`/`ci_upper` (no curvature SE for an inactive L1 coefficient).
 
 **`offset=` is a column on the link scale, not a formula term.** `penalized_glm`'s `offset` (and `penalized_glm_summary`/`penalized_glm_predict`/`penalized_glm_formula*`) is a plain column/expression added to the linear predictor (e.g. `log(exposure)` precomputed yourself) — R's formula `offset()` syntax is **not** parsed by `penalized_glm_formula`; pass the offset as a separate argument. A null offset always produces a `NaN` prediction from `penalized_glm_predict`, regardless of `null_policy`.
 
-**Poisson dispersion is fixed at `1.0` unless `estimate_dispersion=True` (Poisson only).** Matches R's `glm(family = poisson)` default. Pass `estimate_dispersion=True` to scale the covariance by the Pearson chi2/df dispersion estimate (R's `quasipoisson`) — every other family rejects this option with `ValueError` at build/construction time (Gamma and Tweedie always use their own Pearson-dispersion rule).
+**Poisson dispersion is fixed at `1.0` unless `estimate_dispersion=True` (Poisson only).** Matches R's `glm(family = poisson)` default. Pass `estimate_dispersion=True` to scale the covariance by the Pearson chi2/df dispersion estimate (R's `quasipoisson`) — every other family rejects this option with `ValueError` at build/construction time (Gamma and Tweedie always use their own Pearson-dispersion rule). Since 0.10.0 the plain `Poisson` PyModel has the same option (`Poisson(estimate_dispersion=True)`, `.dispersion` getter).
 
 **`penalized_glm_summary`'s `statistic` is a Wald z (normal reference), not R's t.** R's `summary.glm` uses a t-reference for estimated-dispersion families (Gamma, Tweedie, quasipoisson); this library always reports the normal-reference Wald statistic/p-value for `penalized_glm_summary`, even for those families.
 
@@ -1517,7 +1954,7 @@ model was fit on (or will be fit on, for the expression) — passing new, unseen
 diagnostics for a different fit, not out-of-sample diagnostics for the existing one. When
 `residual_type` is left `None`, both layers resolve it themselves: `"response"` for
 `ols`/`wls`, `"deviance"` for every GLM (matching R's `broom::augment`) — the resolved value is
-always reported back in the PyModel dict's trailing `resid_type` key (the expression's Python
+always reported back in the PyModel dict's `resid_type` key (the third key, after `residual`; the expression's Python
 builder resolves the default before building the plugin call, so its type is the argument you
 passed, with no implicit-default ambiguity).
 

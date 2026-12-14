@@ -729,7 +729,7 @@ assert round(icc2["ci_lower"][0], 6) == 0.018787
 ## See also
 
 - polars-statistics-hypothesis-tests — t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests
-- polars-statistics-regression — OLS, Ridge, Elastic Net, GLM, and all regression families
+- polars-statistics-regression — OLS, Ridge, Elastic Net, GLM, and all regression families; also owns the regression ANOVA table (`ps.anova_table`, Type I/II sums of squares of an OLS fit) and nested-model F tests (`ps.nested_f_test`)
 - polars-statistics-results — extract struct fields, unnest result columns, to_dict(), summary()
 - polars-statistics-getting-started — install, model-selection decision matrix, sklearn migration
 - docs/api/tests/posthoc.md — full post-hoc / multiple-testing reference and R validation notes
