@@ -3881,7 +3881,8 @@ def ols_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Default names: ols_prediction, ols_lower, ols_upper.
         In `.over()` context, gives per-row predictions.
         In `group_by` context, returns list of structs per group.
@@ -4179,7 +4180,8 @@ def wls_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -4424,7 +4426,8 @@ def logistic_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):
@@ -4495,7 +4498,8 @@ def poisson_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are expected counts.
     """
     if isinstance(y, str):
@@ -4640,7 +4644,8 @@ def tweedie_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -4711,7 +4716,8 @@ def probit_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):
@@ -4782,7 +4788,8 @@ def cloglog_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):
