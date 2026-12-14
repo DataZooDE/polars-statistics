@@ -193,7 +193,7 @@ impl PyPSpline {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PSpline"))?;
-        Ok(fitted.coefficients().into_numpy(py))
+        Ok(PyArray1::from_slice(py, fitted.coefficients()))
     }
 
     /// Coefficient of determination R².

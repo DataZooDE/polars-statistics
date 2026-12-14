@@ -61,7 +61,7 @@ thiserror = "2.0.17"
 serde = { version = "1.0.228", features = ["derive"] }
 
 # Regression
-anofox-regression = "=0.8.0"
+anofox-regression = "=0.12.2"
 
 # Statistics
 anofox-statistics = "=0.10.1"

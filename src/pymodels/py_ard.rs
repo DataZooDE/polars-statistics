@@ -3,7 +3,7 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{ArdRegression, FittedArd, FittedRegressor, Regressor};
+use anofox_regression::solvers::{ArdRegressor, FittedArd, FittedRegressor, Regressor};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -97,8 +97,8 @@ impl PyARD {
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
 
-        let model = ArdRegression::builder()
-            .fit_intercept(slf.fit_intercept)
+        let model = ArdRegressor::builder()
+            .with_intercept(slf.fit_intercept)
             .max_iter(slf.max_iter)
             .tolerance(slf.tol)
             .alpha_1(slf.alpha_1)
@@ -230,7 +230,7 @@ impl PyARD {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
 
-        Ok(PyArray1::from_slice(py, fitted.lambdas()))
+        Ok(PyArray1::from_iter(py, fitted.lambdas().iter().copied()))
     }
 
     /// Number of observations used in the fit.

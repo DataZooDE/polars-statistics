@@ -101,7 +101,7 @@ impl PyLARS {
 
         let mut builder = LarsRegressor::builder()
             .method(lars_method)
-            .fit_intercept(slf.fit_intercept)
+            .with_intercept(slf.fit_intercept)
             .alpha(slf.alpha)
             .standardize(slf.standardize);
         if let Some(n) = slf.n_nonzero_coefs {
@@ -161,7 +161,7 @@ impl PyLARS {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("LARS"))?;
-        Ok(PyArray1::from_slice(py, fitted.alphas()))
+        Ok(PyArray1::from_iter(py, fitted.alphas().iter().copied()))
     }
 
     /// Final model coefficients (after full path traversal or alpha-interpolation).

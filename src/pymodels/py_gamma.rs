@@ -4,6 +4,7 @@ use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+use anofox_regression::solvers::IterativeFit;
 use anofox_regression::solvers::{FittedGamma, FittedRegressor, GammaRegressor, Regressor};
 
 use crate::utils::{IntoNumpy, ToFaer};

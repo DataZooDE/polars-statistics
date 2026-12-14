@@ -5,6 +5,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
+use anofox_regression::solvers::IterativeFit;
 use anofox_regression::solvers::{FittedGlmm, GlmmRegressor, GlmmRegressorBuilder};
 use faer::Col;
 
@@ -517,7 +518,10 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_slice(py, fitted.fixed_effects()))
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.fixed_effects().iter().copied(),
+        ))
     }
 
     /// Standard errors of the fixed-effect coefficients.
@@ -527,7 +531,7 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_slice(py, fitted.std_errors()))
+        Ok(PyArray1::from_iter(py, fitted.std_errors().iter().copied()))
     }
 
     /// Wald z statistics beta/SE of the fixed effects, intercept first —
@@ -538,7 +542,7 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_vec(py, fitted.z_values()))
+        Ok(PyArray1::from_iter(py, fitted.z_values().iter().copied()))
     }
 
     /// Two-sided asymptotic normal p-values `2*(1-Phi(|z|))` of the fixed
@@ -550,7 +554,7 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_vec(py, fitted.p_values()))
+        Ok(PyArray1::from_iter(py, fitted.p_values().iter().copied()))
     }
 
     /// Wald confidence intervals for the fixed effects at `level` (default
@@ -588,7 +592,7 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_slice(py, fitted.slopes()))
+        Ok(PyArray1::from_iter(py, fitted.slopes().iter().copied()))
     }
 
     /// Random intercept BLUPs per group (single-factor fits).
@@ -598,7 +602,10 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_slice(py, fitted.random_effects()))
+        Ok(PyArray1::from_iter(
+            py,
+            fitted.random_effects().iter().copied(),
+        ))
     }
 
     /// Random effect standard deviations: sqrt(diag(Σ)).
@@ -608,7 +615,7 @@ impl PyGLMM {
             .fitted
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
-        Ok(PyArray1::from_slice(py, &fitted.random_sd()))
+        Ok(PyArray1::from_iter(py, fitted.random_sd().iter().copied()))
     }
 
     /// Profiled variance-component ratio σ_b / σ.

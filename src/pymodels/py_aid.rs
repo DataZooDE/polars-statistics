@@ -29,6 +29,7 @@ fn demand_type_to_str(dt: DemandType) -> &'static str {
     match dt {
         DemandType::Regular => "regular",
         DemandType::Intermittent => "intermittent",
+        _ => "unknown",
     }
 }
 
@@ -42,6 +43,7 @@ fn distribution_to_str(dist: DemandDistribution) -> &'static str {
         DemandDistribution::Gamma => "gamma",
         DemandDistribution::LogNormal => "lognormal",
         DemandDistribution::RectifiedNormal => "rectified_normal",
+        _ => "unknown",
     }
 }
 
@@ -54,6 +56,7 @@ fn anomaly_to_str(anomaly: AnomalyType) -> &'static str {
         AnomalyType::ObsoleteProduct => "obsolete_product",
         AnomalyType::HighOutlier => "high_outlier",
         AnomalyType::LowOutlier => "low_outlier",
+        _ => "unknown",
     }
 }
 
