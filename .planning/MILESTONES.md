@@ -1,5 +1,21 @@
 # Milestones
 
+## v0.10.0 Upstream Wave 3 (Shipped: 2026-12-14)
+
+**Phases completed:** 8 phases (18–25), PRs #58–#65. Executed without GSD plans (user request); phases 21, 22 and 24 were delegated to agents and reviewed.
+
+**Key accomplishments:**
+
+- anofox-statistics 0.4.7 → 0.10.1: every changed output R-validated on upstream `v0.10.1` fixtures (SPA consistent/upper p-values were swapped before; MCS, ICC(2) CI, one-sided t CIs, joint semi-partial correlation, Lecoutre HF ε, pairwise-t CIs, exact one-sided rank-test tails).
+- anofox-regression 0.5.22 → 0.12.2 in two steps (0.8 numerics, then the 0.9 API break). Wrapper fixes: PenalizedGLM vcov dispersion was double-applied; LmDynamic `max_models` 64 → 4096; IRLS PyModel `tol` 1e-6 → 1e-8. Upstream fixes adopted and documented (elastic net solver, Poisson SEs, BKW condition severity, mgcv P-spline, BVLS, greybox ALM, NaN-row omission).
+- New statistics surface (STAT-01..04): ttest_1samp, KS/AD/CvM/Epps–Singleton, ACF/PACF/Ljung–Box/Box–Pierce/Durbin–Watson, bootstrap methods + MovingBlockBootstrap, SPA/MCS fields, MCS vs `MCS::MCSprocedure`.
+- New regression surface (REG-01..03): predict_se, HC/cluster vcov, nested F / ANOVA tables, Breusch–Pagan/White, partial residuals / added variable, detect_separation, LOO augment fields, and new model kwargs (GLM weights, quasi-Poisson, quantile L1, Huber joint, Theil–Sen CIs, GLMM Satterthwaite, Bayesian credible intervals).
+- Stack: polars 0.55 / pyo3-polars 0.28 / pyo3 0.29 / numpy 0.29 (4 code edits); unused deps dropped; MSRV 1.87; Python `polars>=1.10,<3`, tested 1.10.0–2.2.0 with a min-version CI job.
+- Docs, skills (78 routing prompts) and a consolidated CHANGELOG; 0.10.0 published to PyPI (5 wheels + sdist), smoke-tested on Python 3.9/3.12.
+- Tests: 1,919 → 2,426 Python tests.
+
+**Deferred:** large upstream families FAM-01..08 (survival, ordinal/multinomial/GLS, rms toolkit, drift, metrics, PCA/monitoring, CV paths, persistence); faer 0.24 / statrs 0.19 (DEP-01).
+
 ## v0.8.0 Claude Code Skills Plugin (Shipped: 2026-10-16)
 
 **Phases completed:** 9 phases, 44 plans, 111 tasks
