@@ -818,6 +818,60 @@ The list fields are parallel (one entry per distinct time). No usable rows give 
 
 ---
 
+## Model Evaluation Outputs
+
+Returned by the functions on [Model Evaluation](tests/evaluation.md). Scalars
+(`brier_score`, `log_loss`, `ndcg_at_k`, `gini_md`, `effective_sample_size`,
+`auc_null_quantile`, `auc_null_p_value`, `nagelkerke_r2`) are plain Float64.
+
+```
+# auc
+Struct { auc: Float64, dxy: Float64, n_pos: UInt32, n_neg: UInt32, p_value: Float64 }
+
+# roc_curve / pr_curve (parallel lists, one entry per curve point)
+Struct { thresholds: List[Float64], fpr: List[Float64], tpr: List[Float64] }
+Struct { thresholds: List[Float64], precision: List[Float64], recall: List[Float64] }
+
+# calibration_curve (one entry per non-empty bin)
+Struct { bin: List[UInt32], mean_pred: List[Float64], frac_pos: List[Float64],
+         n: List[UInt32], ci_lower: List[Float64], ci_upper: List[Float64] }
+
+# confusion_matrix
+Struct { labels: List[String], counts: List[List[UInt64]] }
+
+# classification_metrics
+Struct { n: UInt32, accuracy, precision, recall, f1, specificity,
+         balanced_accuracy, mcc, cohen_kappa: Float64 }
+
+# regression_metrics
+Struct { n: UInt32, mae, mse, rmse, mape, smape, median_ae, r2,
+         explained_variance, max_error: Float64 }
+
+# ranking_metrics
+Struct { n_queries: UInt32, ndcg, map, mrr, precision, recall, hit_rate: Float64 }
+
+# concordance
+Struct { c, dxy, gamma, tau_a, concordant, discordant, tied_x, tied_y, tied_xy: Float64,
+         n: UInt32 }
+
+# rcorr_cens
+Struct { c, dxy, sd: Float64, n, missing, uncensored: UInt32,
+         relevant_pairs, concordant, uncertain: Float64 }
+
+# lrm_stats
+Struct { obs: UInt32, sum_weights, model_lr, df, p_value, c, dxy, gamma, tau_a, r2,
+         r2_n, r2_adj, r2_ess, r2_adj_ess, effective_sample_size, brier, g, gr, gp: Float64 }
+
+# val_prob
+Struct { dxy, c, r2, d, d_chisq, d_p, u, u_chisq, u_p, q, brier, intercept, slope,
+         emax, e90, eavg, s_z, s_p: Float64, n: UInt32 }
+
+# r2_measures (elementwise)
+Struct { r2, r2_adj, r2_ess, r2_adj_ess: Float64 }   # r2_ess / r2_adj_ess null without ess
+```
+
+---
+
 ## Log-Rank Output
 
 Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).

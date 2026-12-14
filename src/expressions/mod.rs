@@ -3,11 +3,13 @@
 //! These functions use the #[polars_expr] macro to create expressions
 //! that work with group_by and over operations.
 
+mod accuracy;
 mod aft;
 mod categorical;
 mod correlation;
 mod cox;
 mod distributional;
+mod evaluation;
 mod forecast;
 mod glm_likelihood;
 mod gls;
@@ -30,6 +32,8 @@ mod tost;
 
 // Re-exports for polars plugin FFI - these are used via Python
 #[allow(unused_imports)]
+pub use accuracy::*;
+#[allow(unused_imports)]
 pub use aft::*;
 #[allow(unused_imports)]
 pub use categorical::*;
@@ -39,6 +43,8 @@ pub use correlation::*;
 pub use cox::*;
 #[allow(unused_imports)]
 pub use distributional::*;
+#[allow(unused_imports)]
+pub use evaluation::*;
 #[allow(unused_imports)]
 pub use forecast::*;
 #[allow(unused_imports)]

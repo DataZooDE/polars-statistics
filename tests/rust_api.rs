@@ -4383,6 +4383,105 @@ fn stats_surface_v010_fits() {
         .is_err());
     }
 
+    // Model evaluation (v0.12.0): scores, curves, metric suites, accuracy indexes.
+    {
+        let y = [0.0, 0.0, 1.0, 1.0];
+        let s = [0.1, 0.4, 0.35, 0.8];
+        let no_w = scalar_f64_null("weights");
+        let out = auc_fit(&[series_f64("y", &y), series_f64("s", &s), no_w.clone()]).unwrap();
+        assert_eq!(struct_f64_field(&out, "auc"), 0.75);
+        let b = brier_score_fit(&[series_f64("y", &y), series_f64("s", &s), no_w.clone()]).unwrap();
+        assert!(b.f64().unwrap().get(0).unwrap() > 0.0);
+        assert!(log_loss_fit(&[series_f64("y", &y), series_f64("s", &s)]).is_ok());
+        let roc = roc_curve_fit(&[
+            series_f64("y", &y),
+            series_f64("s", &s),
+            scalar_bool("drop_intermediate", true),
+        ])
+        .unwrap();
+        assert_eq!(list_f64(&roc, "fpr"), vec![0.0, 0.0, 0.5, 0.5, 1.0]);
+        let pr = pr_curve_fit(&[series_f64("y", &y), series_f64("s", &s)]).unwrap();
+        assert_eq!(list_f64(&pr, "recall"), vec![1.0, 1.0, 0.5, 0.5, 0.0]);
+        assert!(calibration_curve_fit(&[
+            series_f64("y", &y),
+            series_f64("s", &s),
+            scalar_u32("n_bins", 5),
+            scalar_f64("conf_level", 0.95),
+        ])
+        .is_ok());
+        let q = auc_null_quantile_fit(&[
+            scalar_f64("n_pos", 10.0),
+            scalar_f64("n_neg", 10.0),
+            scalar_f64("prob", 0.95),
+        ])
+        .unwrap();
+        assert_eq!(q.f64().unwrap().get(0), Some(0.72));
+        assert!(auc_null_p_value_fit(&[
+            scalar_f64("auc", 0.72),
+            scalar_f64("n_pos", 10.0),
+            scalar_f64("n_neg", 10.0),
+        ])
+        .is_ok());
+        let t = series_str("t", &["cat", "dog", "dog", "bird"]);
+        let p = series_str("p", &["cat", "dog", "cat", "bird"]);
+        assert!(confusion_matrix_fit(&[t.clone(), p.clone()]).is_ok());
+        let m = classification_metrics_fit(&[
+            t,
+            p,
+            scalar_str("average", "macro"),
+            scalar_str_null("pos_label"),
+            scalar_f64("zero_division", 0.0),
+        ])
+        .unwrap();
+        assert!((struct_f64_field(&m, "accuracy") - 0.75).abs() < 1e-15);
+        let r = regression_metrics_fit(&[series_f64("t", &s), series_f64("p", &y)]).unwrap();
+        assert!(struct_f64_field(&r, "mae") > 0.0);
+        assert!(
+            ndcg_at_k_fit(&[series_f64("r", &y), series_f64("s", &s), scalar_u32("k", 3)]).is_ok()
+        );
+        assert!(ranking_metrics_fit(&[
+            series_str("q", &["a", "a", "b", "b"]),
+            series_f64("r", &[1.0, 0.0, 0.0, 1.0]),
+            series_f64("s", &s),
+            scalar_u32("k", 2),
+            scalar_f64_null("min_relevance"),
+            scalar_bool("include_no_feedback", false),
+        ])
+        .is_ok());
+        let c = concordance_fit(&[series_f64("y", &y), series_f64("s", &s), no_w.clone()]).unwrap();
+        assert_eq!(struct_f64_field(&c, "c"), 0.75);
+        assert!(rcorr_cens_fit(&[
+            series_f64("t", &[5.0, 8.0, 3.0, 9.0]),
+            series_f64("e", &[1.0, 0.0, 1.0, 1.0]),
+            series_f64("x", &s),
+        ])
+        .is_ok());
+        assert!(lrm_stats_fit(&[
+            series_f64("y", &y),
+            series_f64("lp", &[-1.0, 0.2, 0.1, 1.3]),
+            no_w,
+            scalar_f64("df", 1.0),
+        ])
+        .is_ok());
+        assert!(val_prob_fit(&[series_f64("y", &y), series_f64("p", &s)]).is_ok());
+        assert!(gini_md_fit(&[series_f64("x", &s)]).is_ok());
+        let e = effective_sample_size_fit(&[series_f64("f", &[60.0, 140.0])]).unwrap();
+        assert!((e.f64().unwrap().get(0).unwrap() - 126.0).abs() < 1e-12);
+        assert!(nagelkerke_r2_fit(&[
+            scalar_f64("lr", 25.3),
+            scalar_f64("d0", 240.0),
+            scalar_f64("n", 200.0),
+        ])
+        .is_ok());
+        assert!(r2_measures_fit(&[
+            scalar_f64("lr", 25.3),
+            scalar_f64("p", 4.0),
+            scalar_f64("n", 200.0),
+            scalar_f64_null("ess"),
+        ])
+        .is_ok());
+    }
+
     // p_adjust_fit with trailing n (R: p.adjust(c(0.01, 0.02), "bonferroni", n = 10)).
     {
         let out = p_adjust_fit(&[
