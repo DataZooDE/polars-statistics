@@ -22,7 +22,7 @@ ps.tweedie_summary(y, *x, var_power=1.5, with_intercept=True) -> pl.Expr
 ps.probit_summary(y, *x, with_intercept=True) -> pl.Expr
 ps.cloglog_summary(y, *x, with_intercept=True) -> pl.Expr
 ps.alm_summary(y, *x, distribution="normal", with_intercept=True) -> pl.Expr
-ps.quantile_summary(y, *x, tau=0.5, with_intercept=True) -> pl.Expr
+ps.quantile_summary(y, *x, tau=0.5, with_intercept=True, alpha=0.0) -> pl.Expr
 ps.penalized_glm_summary(y, *x, family="poisson", vcov_type="laplace", conf_level=0.95, ...) -> pl.Expr
 ps.aft_summary(time, event, *x, distribution="weibull", vcov_type="laplace", conf_level=0.95, ...) -> pl.Expr
 ```
@@ -37,7 +37,7 @@ locally. See [Inference Summary Output](../outputs.md#inference-summary-output),
 [Penalized GLM](penalized-glm.md#penalized_glm_summary), and
 [Survival Regression (AFT)](survival.md#aft_summary).
 
-**Note on `quantile_summary`:** Quantile regression has no analytic standard errors, so the `std_error`, `statistic`, and `p_value` columns are returned as NaN. The coefficient estimates themselves are still valid.
+**Note on `quantile_summary`:** Quantile regression has no analytic standard errors, so the `std_error`, `statistic`, and `p_value` columns are returned as NaN. The coefficient estimates themselves are still valid. `alpha` (0.11.0) is the L1 penalty on the slopes, as in `ps.quantile`; `quantile_predict` takes it too.
 
 **Note on `ridge_summary` (`lambda_ > 0`):** `std_error` is the ridge sandwich
 standard error (`sigma^2 * A @ X'X @ A'`, matching R), but `statistic`/`p_value`
@@ -153,9 +153,9 @@ only with `interval="confidence"` (0.11.0; Wald intervals from the `vcov_type` c
 
 | Function | Why no intervals |
 |----------|------------------|
-| `quantile_predict` | Quantile regression intervals require bootstrap (not yet wired through). |
+| `quantile_predict` | The fitted model keeps no training data, so anofox-regression returns NaN intervals here. |
 | `isotonic_predict` | Step-function fit with no parametric uncertainty estimate. |
-| `lm_dynamic_predict` | Predictions use time-averaged coefficients from the dynamic model. |
+| `lm_dynamic_predict` | Unless `interval="confidence"` / `"prediction"` (0.11.0, with `level=`; anofox-regression `FittedLmDynamic::predict_with_interval`, the same values as `LmDynamic.predict_interval`). |
 | `penalized_glm_predict` | Unless `interval="confidence"` (0.11.0). |
 | `aft_predict_quantile`/`_median`/`_survival`/`_cdf` | `FittedAft` has no interval-prediction method upstream. |
 

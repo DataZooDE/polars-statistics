@@ -20,7 +20,7 @@ F test of a reduced linear model against a full model that contains it — R
 ```python
 ps.nested_f_test(
     y: Union[pl.Expr, str],
-    reduced: Sequence[Union[pl.Expr, str]],   # may be empty: intercept-only model
+    reduced: Sequence[Union[pl.Expr, str]] | Sequence[int],   # may be empty: intercept-only
     full: Sequence[Union[pl.Expr, str]],
     add_intercept: bool = True,
 ) -> pl.Expr
@@ -31,6 +31,11 @@ ps.nested_f_test(
 columns add nothing (as R). The reduced design must lie in the column span of the full
 design (checked numerically); otherwise every field is NaN / null. An empty `reduced`
 gives the overall F test of the full model.
+
+**Reduced model by index** (0.11.0): a sequence of `int` for `reduced` selects the reduced
+model as 0-based positions in `full` (anofox-regression `nested_f_test_indices`), so the
+models are nested by construction — `reduced=[0, 2], full=["x1", "x2", "x3", "x4"]` is
+`anova(lm(y ~ x1 + x3), lm(y ~ x1 + x2 + x3 + x4))`. Out-of-range or repeated indices raise.
 
 **Returns:** `Struct{f_statistic, df1, df2, p_value, rss_reduced, rss_full,
 adj_r_squared_reduced, adj_r_squared_full, n_observations}` — see
@@ -60,8 +65,12 @@ ps.anova_table(
     terms: Sequence[Sequence[int]] | None = None,   # group columns into terms
     term_names: Sequence[str] | None = None,
     add_intercept: bool = True,
+    rank_tolerance: float = 1e-10,   # 0.11.0
 ) -> pl.Expr
 ```
+
+`rank_tolerance` (0.11.0) is the relative rank tolerance of the QR fits: a column whose
+pivot falls below it is aliased (`df = 0`).
 
 Every F test uses the full model's residual mean square, so the type I sums of squares
 add up to `TSS − RSS` and depend on the column order; type II is order-invariant. By
@@ -100,8 +109,13 @@ ps.breusch_pagan(
     *x: Union[pl.Expr, str],
     studentize: bool = True,     # Koenker (1981) n·R² (bptest default); False: BP (1979)
     add_intercept: bool = True,
+    z: Sequence[Union[pl.Expr, str]] | None = None,   # 0.11.0: auxiliary regressors
 ) -> pl.Expr
 ```
+
+`z` (0.11.0) gives the variance model its own regressors, as
+`bptest(lm(y ~ x), varformula = ~ z)` (default: `x`). Validated against lmtest 0.9-40
+for both statistics (1e-9).
 
 **Returns:** `Struct{statistic, df, p_value}` — `statistic ~ χ²(df)` under
 homoskedasticity. See [Heteroskedasticity Test Output](../outputs.md#heteroskedasticity-test-output).

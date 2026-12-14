@@ -124,6 +124,8 @@ Returned by `generalized_vif`.
 Struct {
     gvif: List[Float64],          # one value per group
     n_groups: UInt32,
+    df: List[UInt32],             # 0.11.0: columns per group (car::vif Df)
+    adjusted_gvif: List[Float64], # 0.11.0: GVIF^(1/(2·df))
 }
 ```
 

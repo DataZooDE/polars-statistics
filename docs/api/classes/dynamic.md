@@ -13,6 +13,7 @@ model = LmDynamic(
     lowess_span: float = 0.3,      # Smoothing span (0.05-1.0), None to disable
     max_models: int = 4096,        # Max candidate models (all 2^p subsets; p <= 12)
     with_intercept: bool = True,
+    auto_span: bool = False,       # 0.11.0: choose the span (greybox f = NULL)
 )
 
 model.fit(X, y)
@@ -36,7 +37,20 @@ model.dynamic_coefficients   # np.ndarray (n_obs x n_coef) - time-varying coeffi
 model.model_weights          # np.ndarray (n_obs x n_models) - raw IC weights
 model.smoothed_weights       # np.ndarray or None - LOWESS smoothed weights
 model.pointwise_ic           # np.ndarray (n_obs x n_models) - per-observation IC values
+
+# 0.11.0
+model.span                   # float or None - the LOWESS span used (the chosen one with auto_span)
+model.span_criterion(f)      # greybox's span criterion at span f
+model.model_specs            # list of (included_vars, n_params), one per model_weights column
+model.distribution           # e.g. "normal"
+model.predict_interval(X, level=0.95, interval="prediction")  # dict: fit, se, lower, upper
 ```
+
+**`auto_span=True`** chooses the LOWESS span by minimising greybox's criterion
+`Σₘ mean_t(w̃ₜₘ) · mean_t(pICₜₘ)` over `[2/n, 1]`, as `greybox::lmDynamic(f = NULL)`;
+`span_criterion(f)` evaluates it. Validated against greybox 2.0.9 (criterion to 1e-9; the
+chosen span is at least as good as greybox's). `ps.lm_dynamic_predict(...,
+interval=, level=)` returns the same intervals as `predict_interval`.
 
 ---
 
@@ -48,6 +62,7 @@ model.pointwise_ic           # np.ndarray (n_obs x n_models) - per-observation I
 | `distribution` | Error distribution for ALM fitting |
 | `lowess_span` | LOWESS smoothing bandwidth (0.05-1.0). Lower = more local |
 | `max_models` | Maximum number of candidate models |
+| `auto_span` | Choose the span by greybox's criterion (overrides `lowess_span`) |
 
 ---
 

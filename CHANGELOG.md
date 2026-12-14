@@ -34,6 +34,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PenalizedGLM.partial_residuals` (R `residuals(glm, type = "partial")`).
 - Regression: `AFT.survival_curve(x, times)`, `AFT.quantiles(x, probs)` (whole curves per
   row), `standardized_residuals`, `cox_snell_residuals` and `score_contributions`.
+- Regression: `WLS` fit statistics (`adj_r_squared`, `mse`, `rmse`, `f_statistic`,
+  `f_pvalue`, `aic`, `bic`, `log_likelihood`, `residuals`, `fitted_values`,
+  `n_observations`, `n_parameters`), `weights` and `solve_method=`; `OLS(rank_tolerance=)`.
+- Regression: `Ridge.vcov()`, `Ridge.select_lambda(X)`, `Ridge.gram_condition_number(X)`,
+  `Ridge(solve_method=)`; `lambda_scaling="glmnet"` on `Ridge`, `ElasticNet` and the
+  `ridge*` / `elastic_net*` / `lasso*` expressions, which also take `max_iter=` / `tol=`;
+  `ElasticNet.n_nonzero`.
+- Regression: `LARS.coefs_path` / `active`; `BayesianRidge.sigma` /
+  `log_marginal_likelihood`; `ARD.kept_features` / `sigma` / `sigma_diag`; per-coefficient
+  `BLS(lower_bounds=, upper_bounds=)`; `Huber.weights` (IRLS weights); `Quantile(epsilon=)`;
+  `Isotonic(tolerance=)` and `fit(..., weights=)`; `PSpline.knots` / `covariance` /
+  `predict_interval` / `PSpline.from_parts`; `PLS.weights` / `x_loadings` / `y_loadings` /
+  `scores` / `x_means` / `y_mean`.
+- Regression: `LmDynamic(auto_span=True)` (greybox `lmDynamic(f = NULL)`) with `span`,
+  `span_criterion(f)`, `model_specs`, `distribution` and `predict_interval`;
+  `Aid(anomaly_alpha=)`; `RLS.update(x, y)` (online learning) and `RLS.p_matrix`; `ALM.vcov()`,
+  `t_statistics`, confidence intervals, intercept inference, `loss` and `extra_parameter`.
+- Regression: `converged` / `iterations` on `Huber`, `Quantile`, `BayesianRidge`, `ARD`,
+  `ALM` and `TheilSen`.
+- Regression: `ps.variance_decomposition` (Belsley–Kuh–Welsch proportions, R
+  `olsrr::ols_eigen_cindex`); trailing `df` / `adjusted_gvif` fields on
+  `ps.generalized_vif` (R `car::vif`); `ps.nested_f_test(reduced=[indices], full=...)`;
+  `ps.anova_table(rank_tolerance=)`; `ps.breusch_pagan(z=...)` (custom auxiliary
+  regressors, `bptest(varformula = ~ z)`); `alpha=` on `ps.quantile_summary` /
+  `ps.quantile_predict`; `interval=` / `level=` on `ps.lm_dynamic_predict`.
+- Regression (Rust API): additive `ridge_fit_with`, `elastic_net_fit_with`,
+  `ridge_summary_fit_with`, `elastic_net_summary_fit_with`, `ridge_predict_fit_with`,
+  `elastic_net_predict_fit_with`, `quantile_summary_fit_with`, `quantile_predict_fit_with`,
+  `lm_dynamic_predict_fit_with`, `penalized_glm_predict_fit_with`, `anova_table_fit_with`,
+  `nested_f_test_indices_fit`, `breusch_pagan_z_fit` and `variance_decomposition_fit`, with
+  new kwargs structs; `PenalizedGlmKwargs` keeps its 0.10 field set (the predict-only
+  `interval` moved to `PenalizedGlmPredictKwargs`).
 
 ### Fixed
 

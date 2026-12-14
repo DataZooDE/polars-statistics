@@ -60,10 +60,16 @@ ps.ridge(
     *x: Union[pl.Expr, str],
     lambda_: float = 1.0,
     with_intercept: bool = True,
+    solve_method: str | None = None,   # "qr", "svd", "cholesky"
+    lambda_scaling: str = "raw",       # 0.11.0: "raw" or "glmnet"
 ) -> pl.Expr
 ```
 
 **Returns:** See [Linear Model Output](../outputs.md#linear-model-output)
+
+**`lambda_scaling="glmnet"`** (0.11.0) minimises `||y − Xβ||² + n·λ·||β||²`, putting
+`lambda_` on glmnet's scale (`glmnet(alpha = 0, standardize = FALSE)`); also on
+`ridge_summary` and `ridge_predict`. Same option as the `Ridge` class.
 
 ---
 
@@ -78,10 +84,19 @@ ps.elastic_net(
     lambda_: float = 1.0,
     alpha: float = 0.5,  # L1 ratio (0 = Ridge, 1 = Lasso)
     with_intercept: bool = True,
+    lambda_scaling: str = "raw",       # 0.11.0: "raw" or "glmnet"
+    max_iter: int | None = None,       # 0.11.0: None = engine default
+    tol: float | None = None,          # 0.11.0: None = engine default
 ) -> pl.Expr
 ```
 
 **Returns:** See [Linear Model Output](../outputs.md#linear-model-output)
+
+**0.11.0:** `lambda_scaling="glmnet"` solves glmnet's objective
+`(1/2n)||y − Xβ||² + λ[(1−α)/2 ||β||² + α||β||₁]` (validated against
+`glmnet(standardize = FALSE)` to 1e-6); `max_iter` / `tol` set the coordinate descent.
+The same kwargs are on `lasso`, `elastic_net_summary` / `lasso_summary` and
+`elastic_net_predict` / `lasso_predict`. Omitting them keeps the previous results.
 
 ---
 
