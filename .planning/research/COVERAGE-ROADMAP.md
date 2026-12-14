@@ -1,0 +1,52 @@
+# Full-Coverage Roadmap
+
+**Created:** 2026-12-14, after v0.10.0
+**Goal:** every public capability of `anofox-statistics` 0.10.1 and `anofox-regression` 0.12.2 is exposed through the Python API, correctly, documented and R-validated. This is the project's core value, which v0.10.0 deliberately did not complete.
+
+**Evidence:** two audits, which are the source of truth for scope:
+- [`COVERAGE-AUDIT-STATISTICS.md`](COVERAGE-AUDIT-STATISTICS.md) covers anofox-statistics: 160 capabilities, of which 60 are exposed, 26 partial and 74 missing.
+- [`COVERAGE-AUDIT-REGRESSION.md`](COVERAGE-AUDIT-REGRESSION.md) covers anofox-regression: 218 capabilities, of which 60 are exposed, 24 partial and 134 missing. That is about 28% reachable, and about 95–110 new Python functions or classes are needed.
+
+Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regression, as defined in the audits.
+
+## Fix first (bug)
+
+`cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef` return the standard error in their `statistic` field. Their z values and confidence intervals are dropped. This is wrong output, so ship it as a **0.10.x patch** before the feature milestones.
+
+## Milestones
+
+Each milestone is one minor release and goes through the established process: one PR per phase, upstream R fixtures copied byte-identically and sha256-pinned, the docs/skills refresh, then the PyPI release.
+
+| Milestone | Theme | Families | Size |
+|---|---|---|---|
+| **v0.11.0** | Complete what's already wrapped, plus survival | S-A (missing fields and options on existing tests), R-F1 (missing options/accessors on existing models), R-F2 (quantile inference), R-F17 (`na_action`), R-F4 (GLM cluster vcov, LR/score tests), S-D and R-F6 (Kaplan–Meier, log-rank / `survdiff`, Cox PH, `cox_zph`, AFT curves) | L |
+| **v0.12.0** | New model families and model evaluation | R-F7 (ordinal, continuation-ratio, multinomial), R-F8 (GLS), R-F16 (mediation), R-F3 (accuracy indexes), S-B and S-C (classification scores, ROC/PR/calibration curves, metric suites) | L |
+| **v0.13.0** | Drift and monitoring | S-E (univariate drift), S-F (embedding drift), S-G (calibrators, PCA, reconstruction drift, threshold bands, CBPE) | XL |
+| **v0.14.0** | rms toolkit | R-F10 (splines plus a `ps.Terms` term structure; **design spike first**), R-F11 (Wald anova.rms, fastbw, effects, nomogram), R-F9 (validate / calibrate / bootcov), R-F12 (pentrace, penalized OLS), R-F15 (Box–Cox, areg) | XL |
+| **v0.15.0** | Plumbing and completion | R-F5 (regularisation paths, CV, lowess), R-F14 (reduction: spearman2, varclus, redun, PCA, transcan), R-F13 (aregImpute and Rubin pooling), R-F18 (pickle persistence, **last** so it covers every class), R-F19 and R-F20 | L |
+
+The milestones are ordered so that each one can ship on its own and nothing depends on a later one:
+- v0.11 makes existing users' models complete.
+- v0.12 adds the model families most often asked for.
+- v0.13 is largely independent of the other milestones.
+- v0.14 needs a term-structure design that the earlier milestones don't.
+- v0.15 adds persistence once every model class exists.
+
+## Design decisions to settle (in the milestone that needs them)
+
+- **Fitted reference objects** (calibrators, PCA, CBPE, reconstruction drift): fit a PyO3 class on the reference data, then pass its fitted parameters into the expressions, so a `group_by(chunk)` can share one reference. Detail in the statistics audit, §design.
+- **Term structure** (rms toolkit): a `ps.Terms` object built from the existing formula parser plus `rcs()` / `lsp()` terms. This needs a spike before v0.14.
+- **Callback APIs** (validate, bootcov, smearing): one wrapper per model kind rather than accepting arbitrary Python callables.
+- **Multiple imputation:** a class that returns the imputed datasets. It doesn't fit the expression model.
+- **Won't-do candidates:** closure-based `PermutationEngine` and a custom-statistic `bootstrap_ci`, since Python callbacks into Rust hot loops have poor value. Document them as out of scope.
+
+## Notes
+
+- Before porting the regression tests, check each upstream fixture at tag `v0.12.2`. The local checkout is at v0.11.0+6.
+- Phase numbering continues at 26.
+- Each milestone keeps the v0.10.0 gates:
+  - clippy, default and no-default-features
+  - minimum-polars CI
+  - skill examples and the drift check
+  - `mkdocs --strict`
+  - the version-alignment check
