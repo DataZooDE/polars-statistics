@@ -227,6 +227,11 @@ follow up with one of these to find which pairs of groups actually differ. Unlik
 `one_way_anova`'s wide format, these six functions take **long format**: one flat
 `values` column plus one `groups` label column (see Gotcha 6 below).
 
+Since 0.11.0 the omnibus companions report their degrees of freedom: `kruskal_wallis`
+returns a trailing `df` (k - 1, R `kruskal.test`), and the equal-variance check
+`brown_forsythe` (R `car::leveneTest(center = median)`) returns `df1` (k - 1) and `df2`
+(N - k). Both live in `polars-statistics-hypothesis-tests`.
+
 ```python
 # verify: skip -- function signature reference (not runnable Python; no DataFrame context)
 ps.tukey_hsd(values, groups, conf_level=0.95)
@@ -449,6 +454,7 @@ print(tukey.filter(pl.col("p_adj") < 0.05))
 # 3. Kruskal-Wallis (wide) -> Dunn's test (long) for the non-parametric case:
 kw = df_wide.select(ps.kruskal_wallis("a", "b", "c").alias("kw"))
 print(kw["kw"].struct.field("p_value")[0])
+assert kw["kw"].struct.field("df")[0] == 2.0   # k - 1 (0.11.0)
 
 dunn = (
     df.select(ps.dunn_test("value", "group").alias("ph"))

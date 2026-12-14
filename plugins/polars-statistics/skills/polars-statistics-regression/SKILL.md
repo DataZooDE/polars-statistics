@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
 version: "0.10.1"
 user-invocable: false
 ---
@@ -26,7 +26,7 @@ Route here when the task involves:
 - Summary (tidy coefficient tables): `*_summary` expressions
 - Predictions with confidence/prediction intervals: `*_predict` expressions
 - sklearn-to-polars migration for any regression class
-- Survival / time-to-event data with right censoring (AFT: Weibull, log-normal, log-logistic, exponential; Cox PH with ties, strata, weights, offsets, counting-process data)
+- Survival / time-to-event data with right censoring (AFT: Weibull, log-normal, log-logistic, exponential; Cox PH with ties, strata, weights, offsets, counting-process data; Kaplan–Meier curves and log-rank tests as the first look, see Example 21)
 - Count data with an exposure offset, or a Bayesian-style (Gaussian/Laplace) prior on a GLM coefficient (penalized GLM)
 - Per-observation diagnostics for any fitted model — residuals, leverage, Cook's distance, DFFITS in one call (`ps.augment` / `.augment()`)
 - What model/family/link a fitted PyModel actually used (`model_info`)
@@ -83,8 +83,11 @@ OLS(
     solve_method: str | None = None,      # "qr" | "svd" | "cholesky"
     alias_tolerance: float = 1e-7,        # (0.8.0) R lm's rank-deficiency tolerance -- see Gotchas
     rank_tolerance: float = 1e-10,        # (0.11.0) rank threshold of the svd/cholesky solvers
+    na_action: str | None = None,         # (0.11.0) None = "omit" | "exclude" | "fail" | "pass" (R na.action);
+                                           # same kwarg on WLS, Ridge, ElasticNet and the classic GLMs
 )
   .fit(x, y) -> OLS
+  .na_action, .n_na_removed               # (0.11.0) policy used and number of NaN rows dropped
   .fit_from_accumulator(acc: MomentAccumulator) -> OLS
   .hc_inference(x, hc_type: str = "hc1") -> dict   # hc_type: "hc0" | "hc1" | "hc2" | "hc3"
   .variance_factor() -> np.ndarray | None   # (p+1)x(p+1) with intercept, p x p without; None for moments-fits
@@ -125,8 +128,10 @@ Ridge(
                                           # use lambda_small when cond(X) < cond_threshold, else lambda_
     solve_method: str | None = None,      # (0.11.0) "qr" | "svd" | "cholesky"
     lambda_scaling: str = "raw",          # (0.11.0) "glmnet": ||y-Xb||^2 + n*lambda*||b||^2
+    na_action: str | None = None,         # (0.11.0) see OLS
 )
   .fit(x, y) -> Ridge
+  .residuals, .fitted_values, .na_action, .n_na_removed   # (0.11.0)
   .vcov() -> np.ndarray | None             # (0.11.0) sigma^2 * M (sandwich for lambda_>0), intercept first
   .select_lambda(x) -> float               # (0.11.0) lambda a fit on x would use; no fit needed
   .gram_condition_number(x) -> float       # (0.11.0) kappa(X'X) of the centred design; inf if rank-deficient
@@ -152,8 +157,10 @@ ElasticNet(
     max_iter: int = 1000,
     tol: float = 1e-4,
     lambda_scaling: str = "raw",          # (0.11.0) "glmnet": glmnet's objective (standardize=FALSE)
+    na_action: str | None = None,         # (0.11.0) see OLS
 )
   .fit(x, y) -> ElasticNet               # (0.10.0) coordinate descent -- see "v0.10.0 behaviour changes"
+  .residuals, .fitted_values, .na_action, .n_na_removed   # (0.11.0)
   .coefficients, .intercept, .r_squared, .lambda_value, .alpha_value
   .n_nonzero                              # (0.11.0) non-zero slopes (glmnet df)
   .model_info   # (0.8.0)
@@ -165,6 +172,7 @@ WLS(
     confidence_level: float = 0.95,
     alias_tolerance: float = 1e-7,        # (0.8.0) same contract as OLS.alias_tolerance
     solve_method: str | None = None,      # (0.11.0) "qr" | "svd" | "cholesky"
+    na_action: str | None = None,         # (0.11.0) see OLS; weights are row-aligned, so NaN rows raise
 )
   .fit(x, y, weights) -> WLS             # 3-ARG fit — weights is required, not optional
   # (0.11.0) fit statistics as OLS (R summary(lm(weights=w))): .adj_r_squared, .mse, .rmse,
@@ -504,11 +512,13 @@ Logistic(
     max_iter: int = 25,
     tol: float = 1e-8,
     lambda_: float = 0.0,                 # L2 regularization
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y) -> Logistic                 # y: binary 0/1
-  .predict(x, threshold: float = 0.5) -> np.ndarray   # hard labels
-  .predict_proba(x) -> np.ndarray        # probabilities in [0,1]
-  .predict_linear(x) -> np.ndarray       # linear predictor (log-odds)
+  .fit(x, y, weights=None, offset=None) -> Logistic   # y: binary 0/1, or proportions with weights = trials
+  .predict(x, threshold: float = 0.5, offset=None) -> np.ndarray   # hard labels
+  .predict_proba(x, offset=None) -> np.ndarray        # probabilities in [0,1]
+  .predict_linear(x, offset=None) -> np.ndarray       # linear predictor (log-odds)
   .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .score(x, y, threshold: float = 0.5) -> float
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors
@@ -542,8 +552,11 @@ Poisson(
     lambda_: float = 0.0,
     estimate_dispersion: bool = False,    # (0.10.0) True = quasi-Poisson SEs (Pearson dispersion);
                                            # False = dispersion 1, as glm(family = poisson)
+    link: str = "log",                    # (0.11.0) "log" | "identity" | "sqrt"
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y, weights=None) -> Poisson    # y: non-negative counts; (0.10.0) weights = R glm(weights=)
+  .fit(x, y, weights=None, offset=None) -> Poisson    # y: non-negative counts; (0.10.0) weights = R glm(weights=)
   .predict(x) -> np.ndarray              # expected counts
   .predict_linear(x) -> np.ndarray       # log(mu) linear predictor
   .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
@@ -563,8 +576,13 @@ NegativeBinomial(
                                            # True = Pearson-dispersion SEs (R summary.glm(negative.binomial(theta)))
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
+    theta_max_iter: int | None = None,    # (0.11.0) MASS::glm.nb theta loop: max iterations
+    theta_tolerance: float | None = None, # (0.11.0) ... and tolerance (None = upstream default)
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y) -> NegativeBinomial         # no weights= (unlike Poisson/Gamma/Tweedie)
+  .fit(x, y, offset=None) -> NegativeBinomial   # no weights= (unlike Poisson/Gamma/Tweedie)
+  .predict_linear(x, offset=None), .overdispersion_ratio   # (0.11.0)
   .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .predict(x) -> np.ndarray
   .coefficients, .intercept, .aic, .bic, .p_values, .std_errors, .theta_estimated
@@ -582,8 +600,11 @@ Tweedie(
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y, weights=None) -> Tweedie    # (0.10.0) weights = R glm(weights=)
+  .fit(x, y, weights=None, offset=None) -> Tweedie    # (0.10.0) weights = R glm(weights=)
+  .predict_eta(x, offset=None)            # (0.11.0) linear predictor
   .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   # Factory methods (alternative to __init__):
   .gaussian(with_intercept: bool = True, max_iter: int = 100, tol: float = 1e-8, lambda_: float = 0.0,
@@ -606,8 +627,11 @@ Probit(
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y) -> Probit                   # y: binary 0/1
+  .fit(x, y, weights=None, offset=None) -> Probit   # y: binary 0/1 (or proportions, weights = trials)
+  .predict_linear(x, offset=None)        # (0.11.0)
   .predict(x) -> np.ndarray
   .predict_se(x, level=0.95, interval=\"confidence\", scale=\"response\") -> dict   # (0.10.0)
   .predict_proba(x) -> np.ndarray
@@ -622,8 +646,11 @@ Cloglog(
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y) -> Cloglog                  # y: binary 0/1
+  .fit(x, y, weights=None, offset=None) -> Cloglog   # y: binary 0/1 (or proportions, weights = trials)
+  .predict_linear(x, offset=None)        # (0.11.0)
   .predict(x) -> np.ndarray
   .predict_se(x, level=0.95, interval=\"confidence\", scale=\"response\") -> dict   # (0.10.0)
   .predict_proba(x) -> np.ndarray
@@ -638,8 +665,11 @@ Gamma(
     lambda_: float = 0.0,
     compute_inference: bool = True,       # (0.8.0)
     confidence_level: float = 0.95,       # (0.8.0)
+    link_power: float | None = None,      # (0.11.0) None/0 = log (default), -1 = inverse (canonical)
+    error_on_non_convergence: bool = True,  # (0.11.0) False keeps the last iterate (converged=False)
+    na_action: str | None = None,          # (0.11.0) see OLS
 )
-  .fit(x, y, weights=None) -> Gamma      # y: strictly positive; (0.10.0) weights = R glm(weights=)
+  .fit(x, y, weights=None, offset=None) -> Gamma      # y: strictly positive; (0.10.0) weights = R glm(weights=)
   .predict_se(x, level=0.95, interval="confidence", scale="response") -> dict   # (0.10.0)
   .predict(x) -> np.ndarray
   .predict_eta(x) -> np.ndarray          # linear predictor
@@ -953,7 +983,9 @@ CoxPH(ties="efron", ridge=0.0, max_iter=20, tol=1e-9, confidence_level=0.95, tim
   .fit(x, time, event, entry=None, weights=None, offset=None, strata=None) -> CoxPH  # no intercept
   .coefficients, .std_errors, .z_values, .p_values, .hazard_ratios, .vcov
   .conf_interval_lower, .conf_interval_upper                # log-hazard scale
-  .log_likelihood, .null_log_likelihood, .lr_test, .wald_test, .score_test (+ *_p_value), .df
+  .log_likelihood, .null_log_likelihood, .df
+  .lr_test, .wald_test, .score_test      # global chi-square statistics (floats, not methods)
+  .lr_p_value, .wald_p_value, .score_p_value
   .concordance, .dxy, .r_squared                            # Harrell's C, rms::cph Dxy / R²
   .linear_predictors, .n_observations, .n_events, .iterations, .converged
   .predict_linear(x, offset=None), .predict_risk(x)         # uncentred x'β, exp(x'β)
@@ -961,7 +993,18 @@ CoxPH(ties="efron", ridge=0.0, max_iter=20, tol=1e-9, confidence_level=0.95, tim
   .residuals(type="martingale")   # "deviance", "score", "schoenfeld", "scaledsch", "dfbeta", "dfbetas"
   .robust_vcov(clusters)          # coxph(cluster = id); np.arange(n) for robust = TRUE
   .cox_zph(transform="km", terms=None) -> dict  # chisq, df, p_value, global_*, x, time, y
+  .summary(), .to_dict()
+  # Not exposed: rms::calibrate for Cox models (calibrate_cph).
 ```
+
+**Non-parametric survival (0.11.0) lives with the hypothesis tests** but is the usual first
+step before a Cox or AFT model: `ps.kaplan_meier(time, event, conf_type="log", conf_level=0.95)`
+(R `survfit`; a struct of parallel list fields `time, n_risk, n_event, n_censor, survival,
+std_err, ci_lower, ci_upper`, a scalar `n`, and the list `std_err_log`; `conf_type` is `"log"`,
+`"log-log"` or `"plain"`) and `ps.log_rank(time, event, group)` (R `survdiff`: `statistic`, `df`,
+`p_value` and per-group lists `groups`, `n`, `observed`, `expected`). `event` is boolean or 1/0.
+Both work in `select`, `group_by().agg()` and `over`. See Example 21 and the
+polars-statistics-hypothesis-tests skill.
 
 ---
 
@@ -1015,7 +1058,7 @@ ps.aid_anomalies(y, intermittent_threshold=0.3)
 
 **OLS output struct fields:** `intercept, coefficients, r_squared, adj_r_squared, mse, rmse, f_statistic, f_pvalue, aic, bic, n_observations`
 
-**`ps.quantile` output struct fields:** `intercept, coefficients, tau, pseudo_r_squared, check_loss, n_observations`. `alpha=` (0.10.0) is the L1 penalty of scikit-learn's `QuantileRegressor`; `ps.quantile_summary`/`ps.quantile_predict` do not take it.
+**`ps.quantile` output struct fields:** `intercept, coefficients, tau, pseudo_r_squared, check_loss, n_observations`. `alpha=` (0.10.0) is the L1 penalty of scikit-learn's `QuantileRegressor`; since 0.11.0 `ps.quantile_summary`/`ps.quantile_predict` take it too (standard errors and intervals need `alpha=0`).
 
 **`ps.penalized_glm` output struct fields:** `intercept, coefficients, deviance, null_deviance, pseudo_r_squared, log_likelihood, aic, bic, dispersion, theta, accuracy, has_separation, iterations, converged, n_observations` (15 fields; confirmed via live `df.select(...).schema`).
 
@@ -1054,7 +1097,8 @@ ps.quantile_process(y, *x, taus=(0.1, 0.25, 0.5, 0.75, 0.9), add_intercept=None,
 ps.logistic_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.poisson_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.negative_binomial_summary(y, *x, theta=None, lambda_=0.0, add_intercept=None, with_intercept=None, estimate_dispersion=False)
-ps.tweedie_summary(y, *x, var_power=1.5, lambda_=0.0, add_intercept=None, with_intercept=None)
+ps.tweedie_summary(y, *x, var_power=1.5, lambda_=0.0, add_intercept=None, with_intercept=None, link_power=None)   # link_power (0.11.0)
+ps.gamma_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None, link_power=0.0)   # (0.11.0)
 ps.probit_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.cloglog_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.alm_summary(y, *x, distribution="normal", add_intercept=None, with_intercept=None)
@@ -1124,9 +1168,9 @@ ps.alm_predict(y, *x, distribution="normal", add_intercept=True, interval=None, 
 ps.penalized_glm_predict(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, offset=None, add_intercept=True, max_iter=100, tol=1e-8, predict_type="response", null_policy="drop", name=None, interval=None, level=0.95, vcov_type="laplace")
 # (0.11.0) interval="confidence" fills lower/upper (Wald, vcov_type covariance); otherwise NaN
 # Note: predict_type="response" applies the family's inverse link (+ offset); predict_type="link"
-# returns the linear predictor + offset directly. lower/upper are always NaN (no
-# interval-prediction method upstream). A null offset always yields a NaN prediction, regardless
-# of null_policy.
+# returns the linear predictor + offset directly (a response-scale interval is the link-scale
+# interval mapped through the inverse link). A null offset always yields a NaN prediction,
+# regardless of null_policy.
 
 ps.aft_predict_quantile(time, event, *x, p=0.5, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)
 ps.aft_predict_median(time, event, *x, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)
@@ -2030,6 +2074,125 @@ print(aft.cluster_vcov(X, time, event, df["clinic"].to_numpy()).shape)
 print(df.select(ps.aft_predict_quantiles("time", "event", "age", "sex", probs=[0.25, 0.5]).alias("q"))["q"][0])
 ```
 
+### Example 20: v0.11.0 GLM, mixed-model, linear and diagnostic options
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import GLMM, WLS, Gamma, LmDynamic, Logistic, PenalizedGLM, Ridge, RLS
+
+rng = np.random.default_rng(11)
+n = 240
+X = rng.normal(size=(n, 2))
+eta = -0.2 + 0.8 * X[:, 0] - 0.4 * X[:, 1]
+
+# Binomial GLM on proportions with trial weights (R glm(cbind(s, f) ~ x))
+trials = rng.integers(5, 20, n).astype(float)
+succ = rng.binomial(trials.astype(int), 1 / (1 + np.exp(-eta)))
+lg = Logistic().fit(X, succ / trials, weights=trials)
+print(lg.family, lg.converged, lg.vcov().shape)        # {'name': 'binomial', 'link': 'logit'} True (3, 3)
+assert lg.prior_weights.shape == (n,)
+gm = Gamma(link_power=-1.0).fit(X, np.exp(1 + 0.1 * X[:, 0]) * rng.gamma(5, 0.2, n))
+print(gm.family)                                        # inverse link: link_power -1
+
+# Logistic expression with Wald inference; penalized GLM predict with a confidence interval
+df = pl.DataFrame({"y": (rng.uniform(size=n) < 1 / (1 + np.exp(-eta))).astype(float),
+                   "x1": X[:, 0], "x2": X[:, 1], "cnt": rng.poisson(np.exp(0.3 + 0.5 * X[:, 0]))})
+lr = df.select(ps.logistic_regression("y", "x1", "x2", compute_inference=True).alias("m"))["m"][0]
+print(lr["p_values"], lr["intercept_std_error"])
+print(Logistic().fit(X, df["y"].to_numpy()).working_residuals[:3])
+pi = df.with_columns(ps.penalized_glm_predict("cnt", "x1", "x2", family="poisson",
+                                              interval="confidence").alias("p")).unnest("p")
+print(pi.select("penalized_glm_prediction", "penalized_glm_lower", "penalized_glm_upper").head(2))
+
+# PenalizedGLM: SE of predictions and partial residuals (R residuals(glm, type = "partial"))
+pg = PenalizedGLM(family="poisson").fit(X, df["cnt"].to_numpy().astype(float))
+print(pg.predict_se(X[:3])["se_fit"], pg.partial_residuals(X, df["cnt"].to_numpy().astype(float))["terms"])
+
+# GLMM: glmer()'s default joint Laplace (n_agq=1) plus lme4-style getters
+grp = np.repeat(np.arange(24), 10)
+yb = (rng.uniform(size=n) < 1 / (1 + np.exp(-(eta + rng.normal(size=24)[grp])))).astype(float)
+gl = GLMM.binomial(n_agq=1).fit(X, yb, grp)
+print(gl.aic, gl.bic, gl.sd_random, gl.df_residual)
+lo, hi = gl.random_effects_conf_int(0.9)
+assert lo.shape == (24, 1)
+
+# WLS fit statistics, Ridge lambda selection on glmnet's scale, RLS online updates
+y = 1 + X @ [2.0, -1.0] + rng.normal(size=n)
+w = rng.uniform(0.5, 2, n)
+wl = WLS().fit(X, y, w)
+print(wl.adj_r_squared, wl.f_statistic, wl.aic, wl.residuals.shape)
+rg = Ridge(lambda_=0.1, lambda_scaling="glmnet").fit(X, y)
+print(rg.vcov().shape, rg.gram_condition_number(X))
+rls = RLS(forgetting_factor=0.99).fit(X[:200], y[:200])
+pre = rls.update(X[200], y[200])                        # returns the PRE-update prediction
+print(pre, rls.p_matrix.shape)                          # (3, 3)
+
+# LmDynamic with the span chosen from the data (greybox lmDynamic(f = NULL))
+ld = LmDynamic(auto_span=True).fit(X, y)
+print(ld.span, ld.predict_interval(X[:2], level=0.9)["lower"])
+
+# Diagnostics: BKW variance decomposition, GVIF df, nested F by column position, BP with z
+dl = pl.DataFrame({"y": y, "x1": X[:, 0], "x2": X[:, 1], "z": X[:, 0] ** 2})
+print(dl.select(ps.variance_decomposition("x1", "x2").alias("v"))["v"][0]["condition_index"])
+print(dl.select(ps.generalized_vif("x1", "x2", "z", group_sizes=[1, 2]).alias("g"))["g"][0])
+print(dl.select(ps.nested_f_test("y", reduced=[0], full=["x1", "x2"]).alias("f"))["f"][0]["p_value"])
+print(dl.select(ps.breusch_pagan("y", "x1", "x2", z=["z"]).alias("bp"))["bp"][0])
+```
+
+### Example 21: Kaplan-Meier, log-rank, then a stratified Cox model with robust SEs
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import AFT, CoxPH
+
+rng = np.random.default_rng(7)
+n = 300
+arm = rng.integers(0, 2, n)
+age = rng.normal(60, 8, n)
+t_event = rng.exponential(1 / (0.02 * np.exp(-0.6 * arm + 0.02 * (age - 60))))
+t_cens = rng.uniform(10, 150, n)
+df = pl.DataFrame({"time": np.minimum(t_event, t_cens), "event": t_event <= t_cens,
+                   "arm": arm, "age": age, "site": rng.integers(0, 6, n)})
+
+# Kaplan-Meier per arm (survfit) and the log-rank test (survdiff)
+km = df.group_by("arm").agg(ps.kaplan_meier("time", "event").alias("km")).sort("arm")
+curve = km.filter(pl.col("arm") == 0).select(pl.col("km").struct.unnest()).explode(
+    "time", "n_risk", "n_event", "n_censor", "survival", "std_err", "ci_lower", "ci_upper",
+    "std_err_log")
+print(curve.head(3))
+lr = df.select(ps.log_rank("time", "event", "arm").alias("lr"))["lr"][0]
+print(lr["statistic"], lr["df"], lr["p_value"], lr["observed"], lr["expected"])
+
+# Cox model: robust (sandwich) SEs by site, residual types, stratified survival curve
+X = df.select("arm", "age").to_numpy().astype(float)
+time, event = df["time"].to_numpy(), df["event"].to_numpy()
+cox = CoxPH(ties="efron").fit(X, time, event, strata=df["site"].to_numpy())
+print(cox.hazard_ratios, cox.lr_test, cox.lr_p_value, cox.dxy, cox.r_squared)
+V = cox.robust_vcov(df["site"].to_numpy())             # coxph(..., cluster = site)
+print(np.sqrt(np.diag(V)))
+sch = cox.residuals("schoenfeld")                       # (n_events, p)
+assert sch.shape[1] == 2
+sc = cox.predict_survival([1.0, 60.0], stratum=0)
+print(sc["time"][:3], sc["surv"][:3], sc["lower"][:3])
+
+# The same model as an expression: per-row relative risk exp(x'b)
+lp = df.with_columns(ps.coxph_predict("time", "event", "arm", "age", strata="site",
+                                      type="risk").alias("p")).unnest("p")
+print(lp["coxph_predict_prediction"].head(3))
+
+# AFT with survreg(cluster =) SEs in the summary, and a likelihood-ratio test of age
+s = df.select(ps.aft_summary("time", "event", "arm", "age", cluster="site").alias("s"))
+print(s.explode("s").unnest("s"))
+full = AFT().fit(X, time, event)
+red = AFT().fit(X[:, :1], time, event)
+print(full.lr_test(red), full.model_lr_test())
+print(full.score_contributions(X, time, event).shape)
+```
+
 ## Gotchas / Notes
 
 **Intercept kwarg deprecation.** Use `add_intercept=True/False` in all new code. The old parameter name emits `FutureWarning` at runtime. Both names are accepted for backward compatibility, but `add_intercept=` is the current name.
@@ -2048,7 +2211,7 @@ print(df.select(ps.aft_predict_quantiles("time", "event", "age", "sex", probs=[0
 
 **`na_action=` (0.11.0) on `OLS`, `WLS`, `Ridge`, `ElasticNet`, `Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie`.** NaN rows of `X`/`y` are omitted by default (`None` = `"omit"`, R `na.omit`; per-row accessors have the complete-case length). `"exclude"` (R `na.exclude`) pads `residuals` / `fitted_values` (and GLM deviance/pearson/working residuals) to the input length with NaN; `"fail"` raises; `"pass"` hands NaN to the solver. `.na_action` and `.n_na_removed` report it. With row-aligned `weights` / `offset` (always for `WLS`) NaN rows cannot be dropped: that raises. Expressions keep `null_policy` instead.
 
-**`lm_dynamic_predict` lower/upper are always NaN.** No analytic intervals for the time-varying coefficient mixture model.
+**`lm_dynamic_predict` lower/upper are NaN unless `interval=` is set (0.11.0).** `interval="confidence"` or `"prediction"` fills them, as `LmDynamic.predict_interval`.
 
 **`ps.wls` (expression) — weights position.** The argument order is `ps.wls(y, weights, *x, ...)` — weights comes second (before feature columns). This is different from `ps.ols(y, *x, ...)` where features immediately follow the target.
 
@@ -2079,6 +2242,69 @@ print(df.select(ps.aft_predict_quantiles("time", "event", "age", "sex", probs=[0
 **Huber/RANSAC inference is PyModel-only — no expression form.** `compute_inference`/`confidence_level` and the inference getters exist only on the `Huber`/`RANSAC` PyModel classes. `ps.huber(...)` (the expression) does not expose them.
 
 **Rust `rlib` callers: new NegBin/RLS options arrive via additive `*_fit_with` functions.** If you consume `polars-statistics` as a Rust `rlib` (not through Python), `estimate_dispersion` and `initial_p_diagonal` are reachable through new `negative_binomial_fit_with`/`rls_fit_with` (and their `_summary`/`_predict` counterparts), which take an additional named kwargs struct. Every pre-existing `pub fn *_fit` signature is unchanged — this is purely additive.
+
+### v0.11.0 notes
+
+All 0.11.0 additions are additive: existing outputs keep their fields and order, new fields
+are appended, and every new kwarg defaults to the 0.10 behaviour. See CHANGELOG.md
+`[Unreleased]` for the full list.
+
+**GLM `vcov()` is a method; on CoxPH/AFT/PenalizedGLM/GLMM `vcov` is a property.** The classic
+GLM classes, `LogisticRegression`, `Ridge`, `OLS`/`WLS` and `ALM` use `m.vcov()`; `CoxPH.vcov`,
+`AFT.vcov`, `PenalizedGLM.vcov` and `GLMM.vcov` are attributes. GLM `vcov()` is `None` when
+the model was fit with `compute_inference=False`.
+
+**GLM `cluster_vcov` needs `y` and defaults to `"hc0"`.** `m.cluster_vcov(x, y, clusters)`
+(`sandwich::vcovCL(glm)`), unlike the linear models' `cluster_vcov(x, clusters)` (default
+`"hc1"`); HC2/HC3 raise for GLMs. `AFT.cluster_vcov` defaults to `cadjust=False`
+(`survreg(cluster =)`), and `CoxPH.robust_vcov(clusters)` is `coxph(cluster =)`; pass
+`np.arange(n)` for `robust = TRUE`.
+
+**Prediction offsets are not remembered.** `predict*(x, offset=None)` uses offset 0 for the new
+rows, not the training offset. Pass `offset=np.log(exposure_new)` for rate models.
+
+**Binomial `weights=` are numbers of trials.** With `weights=` on `Logistic`/`Probit`/`Cloglog`,
+`y` is the proportion of successes (R `glm(cbind(s, f) ~ x)`), not a 0/1 vector.
+`NegativeBinomial.fit` takes `offset=` but no `weights=`.
+
+**`lr_test(reduced)` compares two fitted models of the same class and data.** `reduced` must be a
+fitted model nested in `self`; `model_lr_test()` tests against the intercept-only model. Use
+`ps.lr_test(y, reduced=[...], full=[...], family=...)` for the expression form and
+`ps.wald_test(beta, vcov, contrast)` (plain function, returns a dict) for linear hypotheses on
+any coefficient vector with any covariance, e.g. a cluster-robust one.
+
+**`na_action` is a PyModel option; expressions keep `null_policy`.** `"exclude"` pads
+`residuals`/`fitted_values` with NaN back to the input length; `"omit"` (default) returns
+complete-case lengths. With row-aligned `weights`/`offset` (always for `WLS`) a NaN row raises
+`ValueError` instead of being dropped.
+
+**`ps.quantile_summary` keeps NaN standard errors by default.** Pass `se="iid"`, `"nid"` or
+`"boot"` (quantreg `summary.rq`); `ps.quantile_predict` needs `interval="confidence"` (no
+`"prediction"` interval). Both need `alpha=0`. `Quantile.predict_interval` needs
+`.inference()` to have been called first.
+
+**`GLMM(n_agq=0)` is still the default and is NOT `glmer()`'s default.** `n_agq=0` is the
+PIRLS Laplace fit (`glmer(nAGQ = 0)`); pass `n_agq=1` to reproduce `glmer()`, or `n_agq>1` for
+adaptive Gauss-Hermite quadrature (scalar random intercept and a single grouping factor only).
+`GLMM.pearson_residuals` are not divided by sigma (unlike lme4 for Gaussian LMMs).
+
+**`ps.logistic_regression(compute_inference=False)` is the default.** The trailing inference
+fields (`std_errors`, `z_values`, `p_values`, `conf_interval_lower/upper`,
+`intercept_std_error`, `intercept_p_value`) are empty / NaN unless `compute_inference=True`.
+
+**`lambda_scaling="glmnet"` changes the meaning of `lambda_`.** It matches glmnet's objective
+with `standardize = FALSE`, so `lambda_` values from `cv.glmnet` carry over; the default
+`"raw"` keeps the 0.10 scale. The `ridge*`/`elastic_net*`/`lasso*` expressions' `max_iter=` /
+`tol=` default to the engine default, not the `ElasticNet` class's `1000` / `1e-4`.
+
+**Cox model conventions.** `CoxPH` has no intercept; `predict_linear` / `ps.coxph_predict(type="lp")`
+are uncentred `x'b` (R `predict(type = "lp")` centres them). `lr_test`, `wald_test`, `score_test`
+are float statistics with `lr_p_value`, `wald_p_value`, `score_p_value`. `ps.coxph_predict`
+with `type="survival"` needs `t=`. `calibrate_cph` (rms) is not exposed.
+
+**Survival `event` coding.** `event` is boolean or 0/1 for `AFT`, `CoxPH`, the `coxph*` / `aft*`
+expressions, `ps.kaplan_meier` and `ps.log_rank`; R's 1/2 `Surv` coding is rejected by AFT.
+`ps.aft_summary(cluster=)` names slope rows `x1..xp` (not the column names).
 
 ### v0.10.0 behaviour changes (anofox-regression 0.5.22 -> 0.12.2)
 
@@ -2185,7 +2411,7 @@ The sign of a diverging intercept is not identified when the classes are balance
 
 **AFT `event` must be boolean or 0/1 — R's 1/2 coding is rejected.** `aft`/`aft_summary`/`aft_predict_*`/`AFT.fit` accept a Boolean column/array directly, or a numeric column/array containing **only** `0`/`1`. Any other value (including R `survival::Surv`'s `1`/`2` censoring code) fails the whole fit rather than being silently misread — on the expression layer this is an all-`NaN` struct; on the `AFT` PyModel it is a `ValueError`. `time` must be strictly positive; a null `time` or a null `event` drops that row from the **fit**, but under `null_policy="drop_y_zero_x"` the four `aft_predict_*` expressions still **predict** that row (unlike `penalized_glm`'s `offset`, `event` is fit-only data, not required predict-input).
 
-**`penalized_glm_predict` / `aft_predict_*` `lower`/`upper` are always `NaN`.** Neither `FittedPenalizedGlm` nor `FittedAft` has an interval-prediction method upstream — there is no bootstrap or analytic interval to compute. Only the point `*_prediction` field is populated.
+**`aft_predict_*` `lower`/`upper` are always `NaN`.** `FittedAft` has no interval-prediction method upstream, so only the point `*_prediction` field is populated. `penalized_glm_predict` fills `lower`/`upper` only with `interval="confidence"` (0.11.0; Wald, using the `vcov_type` covariance); without it they are `NaN`.
 
 **Use `tol=1e-10` on `AFT`/`aft*` to reproduce R `survival::survreg` to 1e-6.** The library's convergence tolerance defaults (`tol=1e-9` on the expression, `tol=1e-9` on the `AFT` constructor) are already tight; the plan's own R-reference tests tighten further to `tol=1e-10` to match `survreg`'s coefficients/scale to 1e-6 and log-likelihoods to 1e-7.
 
