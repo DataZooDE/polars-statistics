@@ -43,6 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`lower_statistic`, `lower_p_value`, `upper_statistic`, `upper_p_value`) and `df`
   (NaN for the proportion, Wilcoxon and bootstrap TOSTs). Validated against
   `t.test` / `wilcox.test` with shifted `mu` and the Fisher-z / Wald-z formulas.
+- Statistics: `clark_west` returns `p_value_two_sided` (`2 * P(Z > |statistic|)`)
+  after the one-sided `p_value`. Validated against the upstream R reference.
+- Statistics: `model_confidence_set` returns `eliminated_models` (List(UInt32), the
+  removed models in elimination order) and `step_p_values` (List(Float64), the raw
+  p-value of each tested elimination step, aligned with `elimination_order`; the MCS
+  p-values are their running maximum). Validated against R `MCS::MCSprocedure`.
+- Statistics: `StationaryBootstrap`, `CircularBlockBootstrap` and
+  `MovingBlockBootstrap` have `sample_indices(n, length=None)`, returning the
+  resampled positions as an int64 array (same random stream as `sample`, so each call
+  advances it). Validated against exact block-bootstrap variances and `boot::tsboot`.
 - Statistics: all new fields are appended after the existing ones; no existing field
   was renamed or reordered.
 

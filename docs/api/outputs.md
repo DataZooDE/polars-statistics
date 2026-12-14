@@ -443,7 +443,7 @@ Struct {
 
 Some tests include additional fields like `df`, `n`, `estimate`, `ci_lower`, `ci_upper`
 (since 0.11.0: `kruskal_wallis` adds `df`; `brunner_munzel` adds `df`, `estimate`, `ci_lower`,
-`ci_upper`; `dagostino` adds `z_skewness`, `z_kurtosis`).
+`ci_upper`; `dagostino` adds `z_skewness`, `z_kurtosis`; `clark_west` adds `p_value_two_sided`).
 
 ---
 
@@ -571,6 +571,8 @@ Struct {
     mcs_p_value: Float64,             # MCS p-value at which elimination stopped
     mcs_p_values: List[Float64],      # per model (by position), appended in 0.10.0
     elimination_order: List[UInt32],  # worst first, best last, appended in 0.10.0
+    eliminated_models: List[UInt32],  # removed models in elimination order, 0.11.0
+    step_p_values: List[Float64],     # raw p-value per tested step (by step), 0.11.0
 }
 ```
 

@@ -88,7 +88,18 @@ ps.clark_west(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, p_value_two_sided: Float64}`
+
+- `statistic`: the MSPE-adjusted t-ratio (HAC variance with `horizon - 1` lags)
+- `p_value`: one-sided normal p-value `P(Z > statistic)`; small values favour the
+  unrestricted model. This is the test Clark & West (2007) recommend.
+- `p_value_two_sided` (new in 0.11.0): `2 * P(Z > |statistic|)`
+
+Invalid input (fewer than 3 observations, unequal lengths, non-finite errors) gives `NaN` in
+every field.
+
+**Validation:** all three fields match the upstream R reference (`R/generate_refs.R`,
+`horizon` 1 and 3) to 1e-10.
 
 **Null hypothesis:** The restricted (simpler) model forecasts as well as the unrestricted model.
 
@@ -167,7 +178,7 @@ ps.model_confidence_set(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32]}`
+**Returns:** `Struct{included_models: List[UInt32], mcs_p_value: Float64, mcs_p_values: List[Float64], elimination_order: List[UInt32], eliminated_models: List[UInt32], step_p_values: List[Float64]}`
 
 **Interpretation:**
 - `included_models`: indices of the models in the confidence set (none rejected as worse than the best)
@@ -177,6 +188,14 @@ ps.model_confidence_set(
   `mcs_p_values[i] >= alpha`.
 - `elimination_order` (new in 0.10.0): model indices from the first eliminated (worst) to the
   best, R's `elimination.order`
+- `eliminated_models` (new in 0.11.0): indices of the models removed from the set, in
+  elimination order; always the first `len(eliminated_models)` entries of `elimination_order`
+- `step_p_values` (new in 0.11.0): the raw p-value of each tested elimination step, before the
+  running maximum (column 2 of R's `MCSprocedure` table, by step). Entry `k` belongs to
+  `elimination_order[k]`. The procedure stops at the first step whose MCS p-value is at least
+  `alpha`, so the list holds the eliminated models plus that last tested step (at most `m - 1`
+  entries for `m` models, empty for one model). For the steps listed,
+  `mcs_p_values[elimination_order[k]] == max(step_p_values[:k + 1])`.
 
 !!! note "Changed in 0.10.0"
     Follows Hansen, Lunde & Nason (2011) as R `MCS::MCSprocedure`: one set of bootstrap
@@ -193,8 +212,8 @@ ps.model_confidence_set(
   `block_length`) reproduces earlier releases.
 
 **Validation:** `bootstrap_method="moving_block"` matches R `MCS::MCSprocedure` (T_max and
-T_R, k = 1 and 3): identical elimination order and set, MCS p-values within 0.025
-(B = 20000 on both sides).
+T_R, k = 1 and 3): identical elimination order and set, MCS p-values and step p-values
+within 0.025 (B = 20000 on both sides).
 
 ```python
 # Reproduce R: MCSprocedure(Loss, alpha = 0.1, B = 5000, statistic = "Tmax", k = 3)

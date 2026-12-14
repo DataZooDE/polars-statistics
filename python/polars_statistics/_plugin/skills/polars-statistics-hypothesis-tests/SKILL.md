@@ -536,8 +536,15 @@ values below 1 are treated as 1.
 MovingBlockBootstrap(block_length: int, seed: int | None = None)
   .sample(data, length=None) -> np.ndarray               # one resampled series
   .samples(data, n_samples, length=None) -> np.ndarray   # shape (n_samples, length)
+  .sample_indices(n, length=None) -> np.ndarray          # (0.11.0) int64 positions in [0, n)
   .block_length, .seed                                   # constructor parameters (also in to_dict())
 ```
+
+`sample_indices` (0.11.0, on all three bootstrap classes) returns the resampled positions
+instead of values, so several aligned columns or DataFrame rows can be resampled with the
+same blocks (`df[idx]`). It shares the random stream with `sample` / `samples` (each call
+advances it): with the same seed, `sample(data, length)` equals
+`data[sample_indices(len(data), length)]`.
 
 ---
 
@@ -596,9 +603,10 @@ ps.model_confidence_set(*models, alpha=0.1, statistic="range", n_bootstrap=999,
 
 | Function | Fields |
 |----------|--------|
-| `diebold_mariano`, `clark_west`, `permutation_t_test` | `statistic`, `p_value` |
+| `diebold_mariano`, `permutation_t_test` | `statistic`, `p_value` |
+| `clark_west` | `statistic`, `p_value` (one-sided, `P(Z > statistic)`), `p_value_two_sided` (0.11.0, `2 * P(Z > \|statistic\|)`) |
 | `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx` (u32, 0-based index into `*models`), `p_value_lower` |
-| `model_confidence_set` | `included_models` (list[u32]), `mcs_p_value`, `mcs_p_values` (list[f64]), `elimination_order` (list[u32]) |
+| `model_confidence_set` | `included_models` (list[u32]), `mcs_p_value`, `mcs_p_values` (list[f64]), `elimination_order` (list[u32]), `eliminated_models` (list[u32]), `step_p_values` (list[f64]) |
 
 Notes:
 - **SPA** (Hansen 2005): `statistic` is the studentized `max(sqrt(n) * mean(d_k) / omega_k, 0)`;
@@ -610,7 +618,12 @@ Notes:
   in `*models` (0-based). `mcs_p_values[i]` is model `i`'s MCS p-value (R's `MCS p-Value`
   column; the best model has 1) and model `i` is in the set iff `mcs_p_values[i] >= alpha`.
   `elimination_order` lists models worst first, best last (R's `elimination.order`).
-  `mcs_p_values` and `elimination_order` are new in 0.10.0 (last two fields).
+  `mcs_p_values` and `elimination_order` are new in 0.10.0.
+  `eliminated_models` (0.11.0) are the removed models in elimination order (a prefix of
+  `elimination_order`). `step_p_values` (0.11.0) are the raw p-values of the tested steps
+  (R's per-step column), entry `k` for `elimination_order[k]`; the list stops at the first
+  step that is not eliminated, and `mcs_p_values[elimination_order[k]]` is
+  `max(step_p_values[:k + 1])`.
 - `statistic="range"` is R's `T_R`, `"max"` is `T_max`.
 - `bootstrap_method` (0.10.0): `"stationary"` (default, expected block length
   `block_length`; reproduces earlier releases), `"moving_block"`, `"circular"`, `"iid"`.
@@ -1069,6 +1082,10 @@ mbb = ps.MovingBlockBootstrap(3, seed=7)
 draws = mbb.samples(df["x"].to_numpy(), n_samples=500)   # shape (500, 12)
 boot_iqr = np.subtract(*np.percentile(draws, [75, 25], axis=1))
 print(np.percentile(boot_iqr, [2.5, 97.5]))
+
+# Resample whole rows with the same blocks (0.11.0): indices instead of values
+idx = ps.MovingBlockBootstrap(3, seed=7).sample_indices(df.height)
+print(df[idx])   # rows stay intact; idx is an int64 array in [0, df.height)
 ```
 
 ### Example 13: Forecast comparison — SPA and Model Confidence Set
@@ -1104,6 +1121,9 @@ print(mcs)
 # included_models=[0, 1], mcs_p_values=[1.0, 0.593186, 0.07014], elimination_order=[2, 1, 0]
 row = mcs.row(0, named=True)
 assert row["included_models"] == [i for i, p in enumerate(row["mcs_p_values"]) if p >= 0.1]
+# eliminated_models=[2], step_p_values (raw, by step) -> MCS p-values are their running max
+assert row["eliminated_models"] == row["elimination_order"][: len(row["eliminated_models"])]
+assert row["mcs_p_values"][row["elimination_order"][0]] == row["step_p_values"][0]
 
 # Diebold-Mariano on forecast errors (not losses)
 errs = pl.DataFrame({"e1": rng.normal(0, 1.0, n), "e2": rng.normal(0, 1.2, n)})
