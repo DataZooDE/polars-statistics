@@ -13,66 +13,85 @@ use anofox_statistics::{
 #[cfg(feature = "python")]
 use crate::expressions::output_types::tost_output_dtype;
 
-/// Helper to create TostResult output
-fn tost_output(result: &anofox_statistics::TostResult, name: &str) -> PolarsResult<Series> {
-    let estimate = Series::new("estimate".into(), &[result.estimate]);
-    let ci_lower = Series::new("ci_lower".into(), &[result.ci.0]);
-    let ci_upper = Series::new("ci_upper".into(), &[result.ci.1]);
-    let bound_lower = Series::new("bound_lower".into(), &[result.bounds.0]);
-    let bound_upper = Series::new("bound_upper".into(), &[result.bounds.1]);
-    let tost_p_value = Series::new("tost_p_value".into(), &[result.tost_p_value]);
-    let equivalent = Series::new("equivalent".into(), &[result.equivalent]);
-    let alpha = Series::new("alpha".into(), &[result.alpha]);
-    let n = Series::new("n".into(), &[result.n as u32]);
+/// Values of one TOST output row, in schema order (see `tost_output_dtype`).
+struct TostRow {
+    estimate: f64,
+    ci: (f64, f64),
+    bounds: (f64, f64),
+    tost_p_value: f64,
+    equivalent: bool,
+    alpha: f64,
+    n: u32,
+    lower: (f64, f64),
+    upper: (f64, f64),
+    df: f64,
+}
 
-    let df = StructChunked::from_series(
-        name.into(),
-        1,
-        [
-            &estimate,
-            &ci_lower,
-            &ci_upper,
-            &bound_lower,
-            &bound_upper,
-            &tost_p_value,
-            &equivalent,
-            &alpha,
-            &n,
-        ]
-        .into_iter(),
-    )?;
+/// Build the one-row TOST output struct.
+fn tost_row_output(r: &TostRow, name: &str) -> PolarsResult<Series> {
+    let fields = [
+        Series::new("estimate".into(), &[r.estimate]),
+        Series::new("ci_lower".into(), &[r.ci.0]),
+        Series::new("ci_upper".into(), &[r.ci.1]),
+        Series::new("bound_lower".into(), &[r.bounds.0]),
+        Series::new("bound_upper".into(), &[r.bounds.1]),
+        Series::new("tost_p_value".into(), &[r.tost_p_value]),
+        Series::new("equivalent".into(), &[r.equivalent]),
+        Series::new("alpha".into(), &[r.alpha]),
+        Series::new("n".into(), &[r.n]),
+        // Appended in 0.11.0
+        Series::new("lower_statistic".into(), &[r.lower.0]),
+        Series::new("lower_p_value".into(), &[r.lower.1]),
+        Series::new("upper_statistic".into(), &[r.upper.0]),
+        Series::new("upper_p_value".into(), &[r.upper.1]),
+        Series::new("df".into(), &[r.df]),
+    ];
+    let df = StructChunked::from_series(name.into(), 1, fields.iter())?;
     Ok(df.into_series())
 }
 
-/// Helper to create error TostResult output
-fn tost_error_output(name: &str) -> PolarsResult<Series> {
-    let estimate = Series::new("estimate".into(), &[f64::NAN]);
-    let ci_lower = Series::new("ci_lower".into(), &[f64::NAN]);
-    let ci_upper = Series::new("ci_upper".into(), &[f64::NAN]);
-    let bound_lower = Series::new("bound_lower".into(), &[f64::NAN]);
-    let bound_upper = Series::new("bound_upper".into(), &[f64::NAN]);
-    let tost_p_value = Series::new("tost_p_value".into(), &[f64::NAN]);
-    let equivalent = Series::new("equivalent".into(), &[false]);
-    let alpha = Series::new("alpha".into(), &[f64::NAN]);
-    let n = Series::new("n".into(), &[0u32]);
+/// Create the TOST output from an upstream `TostResult`.
+///
+/// `lower_statistic` / `lower_p_value` are the one-sided test of H0: effect <=
+/// bound_lower, `upper_statistic` / `upper_p_value` that of H0: effect >= bound_upper
+/// (`tost_p_value` is the larger p-value). `df` is NaN where upstream has none
+/// (proportion, Wilcoxon and bootstrap TOST).
+fn tost_output(result: &anofox_statistics::TostResult, name: &str) -> PolarsResult<Series> {
+    tost_row_output(
+        &TostRow {
+            estimate: result.estimate,
+            ci: result.ci,
+            bounds: result.bounds,
+            tost_p_value: result.tost_p_value,
+            equivalent: result.equivalent,
+            alpha: result.alpha,
+            n: result.n as u32,
+            lower: (result.lower_test.statistic, result.lower_test.p_value),
+            upper: (result.upper_test.statistic, result.upper_test.p_value),
+            df: result.df.unwrap_or(f64::NAN),
+        },
+        name,
+    )
+}
 
-    let df = StructChunked::from_series(
-        name.into(),
-        1,
-        [
-            &estimate,
-            &ci_lower,
-            &ci_upper,
-            &bound_lower,
-            &bound_upper,
-            &tost_p_value,
-            &equivalent,
-            &alpha,
-            &n,
-        ]
-        .into_iter(),
-    )?;
-    Ok(df.into_series())
+/// Create the error TOST output: NaN everywhere, `equivalent = false`, `n = 0`.
+fn tost_error_output(name: &str) -> PolarsResult<Series> {
+    let nan = f64::NAN;
+    tost_row_output(
+        &TostRow {
+            estimate: nan,
+            ci: (nan, nan),
+            bounds: (nan, nan),
+            tost_p_value: nan,
+            equivalent: false,
+            alpha: nan,
+            n: 0,
+            lower: (nan, nan),
+            upper: (nan, nan),
+            df: nan,
+        },
+        name,
+    )
 }
 
 /// Parse bounds from string

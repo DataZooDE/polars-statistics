@@ -241,7 +241,8 @@ class TestNonParametricGroupBy:
             ps.brunner_munzel("x", "y").alias("result")
         )
         assert result.shape[0] == 2
-        assert has_valid_numbers(result)
+        # ci_lower / ci_upper are NaN by design without alpha (no CI requested).
+        assert has_valid_numbers(result, nan_ok=("ci_lower", "ci_upper"))
 
 
 # =============================================================================
@@ -613,7 +614,8 @@ class TestNonParametricOver:
             ps.brunner_munzel("x", "y").over("group").alias("result")
         )
         assert result.shape[0] == 100
-        assert has_valid_numbers(result)
+        # ci_lower / ci_upper are NaN by design without alpha (no CI requested).
+        assert has_valid_numbers(result, nan_ok=("ci_lower", "ci_upper"))
 
 
 # =============================================================================

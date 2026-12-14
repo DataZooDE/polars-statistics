@@ -193,7 +193,9 @@ def kruskal_wallis(
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df: f64}, as R
+        ``kruskal.test``: the tie-corrected H statistic, its chi-square p-value and
+        ``df = k - 1`` for k groups (``df`` added in 0.11.0). All NaN on error.
 
     Examples
     --------
@@ -244,12 +246,22 @@ def brunner_munzel(
     alternative : {"two-sided", "less", "greater"}, default "two-sided"
         Alternative hypothesis direction.
     alpha : float, optional
-        Significance level for the confidence interval.
+        Significance level for the confidence interval. ``None`` (default)
+        computes no interval (``ci_lower``/``ci_upper`` are NaN).
 
     Returns
     -------
     pl.Expr
-        Expression returning struct{statistic: f64, p_value: f64}
+        Expression returning struct{statistic: f64, p_value: f64, df: f64,
+        estimate: f64, ci_lower: f64, ci_upper: f64}, as R
+        ``lawstat::brunner.munzel.test(x, y, alternative, alpha)``.
+
+        ``df`` is the Welch-Satterthwaite degrees of freedom, ``estimate`` is
+        P(X < Y) + 0.5 P(X = Y), and ``ci_lower``/``ci_upper`` bound the two-sided
+        ``1 - alpha`` confidence interval for ``estimate`` (two-sided for every
+        ``alternative``, as upstream). The last four fields were added in 0.11.0
+        (names as the ``BrunnerMunzel`` class, whose ``conf_int`` is split into
+        ``ci_lower``/``ci_upper``). All NaN on error.
 
     Examples
     --------

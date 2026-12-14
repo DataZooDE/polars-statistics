@@ -196,14 +196,29 @@ def distance_cor(
     y : pl.Expr or str
         Second variable expression or column name.
     n_permutations : int, default 999
-        Number of permutations for the significance test.
+        Number of permutations for the significance test. ``0`` computes only
+        the coefficients; ``p_value`` is then 1.0, which is not a test result.
     seed : int, optional
         Random seed for reproducibility.
 
     Returns
     -------
     pl.Expr
-        Expression returning struct{estimate, statistic, p_value, n}.
+        Expression returning struct{estimate: f64, statistic: f64, p_value: f64,
+        ci_lower: f64, ci_upper: f64, n: u32, dcov: f64, dvar_x: f64, dvar_y: f64},
+        as R ``energy::dcor.test(x, y, R = n_permutations)``.
+
+        ``estimate`` is the distance correlation dCor and ``statistic`` is
+        ``n * dcov**2``. ``dcov``, ``dvar_x`` and ``dvar_y`` (added in 0.11.0) are
+        the V-statistic distance covariance and distance variances of x and y
+        (square roots, as R ``energy::dcov(x, y)``, ``dcov(x, x)``, ``dcov(y, y)``),
+        with ``estimate = dcov / sqrt(dvar_x * dvar_y)``.
+
+        ``p_value`` is the permutation p-value ``(1 + #{T* >= T}) / (1 +
+        n_permutations)``. With ``n_permutations=0`` no permutation is drawn and
+        ``p_value`` is exactly 1.0: it is a placeholder, not a test result.
+        ``ci_lower`` and ``ci_upper`` are always NaN placeholders (no confidence
+        interval is computed for dCor). On error all floats are NaN and ``n`` is 0.
 
     Examples
     --------

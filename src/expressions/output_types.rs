@@ -225,7 +225,11 @@ pub fn bootstrap_ci_output(
     .map(|ca| ca.into_series())
 }
 
-/// Output dtype for TOST equivalence tests
+/// Output dtype for TOST equivalence tests (all ten `tost_*` expressions).
+///
+/// Appended in 0.11.0: the two one-sided tests (`lower_statistic`, `lower_p_value` for
+/// H0: effect <= bound_lower; `upper_statistic`, `upper_p_value` for H0: effect >=
+/// bound_upper) and `df` (NaN for the tests without degrees of freedom).
 pub fn tost_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
         Field::new("estimate".into(), DataType::Float64),
@@ -237,6 +241,12 @@ pub fn tost_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
         Field::new("equivalent".into(), DataType::Boolean),
         Field::new("alpha".into(), DataType::Float64),
         Field::new("n".into(), DataType::UInt32),
+        // Appended in 0.11.0
+        Field::new("lower_statistic".into(), DataType::Float64),
+        Field::new("lower_p_value".into(), DataType::Float64),
+        Field::new("upper_statistic".into(), DataType::Float64),
+        Field::new("upper_p_value".into(), DataType::Float64),
+        Field::new("df".into(), DataType::Float64),
     ];
     Ok(Field::new("tost".into(), DataType::Struct(fields)))
 }
