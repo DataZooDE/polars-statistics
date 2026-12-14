@@ -206,6 +206,7 @@ from polars_statistics.exprs.regression import (
     probit_summary,
     quantile,
     quantile_predict,
+    quantile_process,
     # Summary / predict completeness (issue #18)
     quantile_summary,
     residual_outliers,
@@ -494,6 +495,7 @@ __all__ = [
     # Summary / predict completeness (issue #18)
     "quantile_summary",
     "quantile_predict",
+    "quantile_process",
     "isotonic_predict",
     "lm_dynamic_predict",
     "ttest_1samp",

@@ -4445,3 +4445,71 @@ fn linear_f1b_fits() {
     );
     assert!((s - sz).abs() < 1e-10 * s.abs().max(1.0), "{s} vs {sz}");
 }
+
+/// v0.11.0 Phase 27 slice C: quantile inference through the rlib. The default
+/// `QuantileSummaryKwargs` reproduces `quantile_summary_fit` (NaN inference
+/// columns); `se` fills them; the quantile process runs.
+#[test]
+fn quantile_inference_fits() {
+    let (x1, x2, _x3, y) = nested_f_data();
+    let q_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("tau", 0.5),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let se_col = |s: &Series| -> Vec<f64> {
+        let list = s.list().expect("list");
+        let rows = list.get_as_series(0).expect("rows");
+        rows.struct_()
+            .expect("struct")
+            .field_by_name("std_error")
+            .expect("std_error")
+            .f64()
+            .expect("f64")
+            .iter()
+            .map(|v| v.unwrap_or(f64::NAN))
+            .collect()
+    };
+    let base = quantile_summary_fit(&q_inputs).expect("quantile_summary_fit");
+    let dflt = quantile_summary_fit_se(&q_inputs, &QuantileSummaryKwargs::default())
+        .expect("quantile_summary_fit_se default");
+    assert!(se_col(&base).iter().all(|v| v.is_nan()));
+    assert!(se_col(&dflt).iter().all(|v| v.is_nan()));
+    let nid = QuantileSummaryKwargs {
+        se: Some("nid".into()),
+        ..Default::default()
+    };
+    let s = quantile_summary_fit_se(&q_inputs, &nid).expect("nid");
+    assert!(se_col(&s).iter().all(|v| v.is_finite() && *v > 0.0));
+    let bad = QuantileSummaryKwargs {
+        se: Some("rank".into()),
+        ..Default::default()
+    };
+    assert!(quantile_summary_fit_se(&q_inputs, &bad).is_err());
+
+    let p_inputs = vec![
+        series_f64("y", &y),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let process = quantile_process_fit(
+        &p_inputs,
+        &QuantileProcessKwargs {
+            taus: vec![0.25, 0.5, 0.75],
+            se: Some("iid".into()),
+            level: None,
+            n_boot: None,
+            seed: None,
+        },
+    )
+    .expect("quantile_process_fit");
+    let rows = process
+        .list()
+        .expect("list")
+        .get_as_series(0)
+        .expect("rows");
+    assert_eq!(rows.len(), 9);
+}

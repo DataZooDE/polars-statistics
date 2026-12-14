@@ -19,6 +19,9 @@ use anofox_regression::diagnostics::{
     SeparationType,
 };
 use anofox_regression::inference::{PredictSeOptions, PredictWithSe};
+use anofox_regression::solvers::quantile_inference::{
+    quantile_process, QuantileInference, QuantileSe,
+};
 use anofox_regression::solvers::{
     AidClassifier, AlmDistribution, AlmLoss, AlmRegressor, AnomalyType, BinomialRegressor,
     BlsRegressor, DemandDistribution, DemandType, ElasticNetRegressor, FittedRegressor,
@@ -675,12 +678,23 @@ pub struct PredictOptionsKwargs {
     /// Quantile: L1 penalty on the slopes (default 0).
     #[serde(default)]
     pub alpha: Option<f64>,
-    /// lm_dynamic: `"confidence"` / `"prediction"` intervals (`None`: NaN).
+    /// lm_dynamic: `"confidence"` / `"prediction"` intervals (`None`: NaN);
+    /// quantile: `"confidence"` only.
     #[serde(default)]
     pub interval: Option<String>,
-    /// lm_dynamic: interval level (default 0.95).
+    /// lm_dynamic / quantile: interval level (default 0.95).
     #[serde(default)]
     pub level: Option<f64>,
+    /// Quantile: standard-error type of the confidence interval
+    /// (`"nid"` default, `"iid"`, `"boot"`).
+    #[serde(default)]
+    pub se: Option<String>,
+    /// Quantile: bootstrap replications for `se = "boot"` (default 200).
+    #[serde(default)]
+    pub n_boot: Option<usize>,
+    /// Quantile: bootstrap seed for `se = "boot"` (default 0).
+    #[serde(default)]
+    pub seed: Option<u64>,
 }
 
 impl PredictOptionsKwargs {
@@ -693,6 +707,9 @@ impl PredictOptionsKwargs {
             alpha: None,
             interval: None,
             level: None,
+            se: None,
+            n_boot: None,
+            seed: None,
         }
     }
 }
@@ -1482,8 +1499,9 @@ fn pl_isotonic(inputs: &[Series]) -> PolarsResult<Series> {
 /// Quantile summary fit — tidy coefficient table.
 ///
 /// Input contract: `[y, tau (f64), with_intercept (bool), x_0, ...]`.
-/// Quantile regression has no asymptotic standard errors, so the `std_error`,
-/// `statistic`, and `p_value` columns are filled with NaN.
+/// Without a standard-error type the `std_error`, `statistic`, and `p_value`
+/// columns are NaN; [`quantile_summary_fit_se`] fills them
+/// (`quantreg::summary.rq`).
 pub fn quantile_summary_fit(inputs: &[Series]) -> PolarsResult<Series> {
     quantile_summary_fit_with(inputs, &QuantileKwargs::default())
 }
@@ -1494,7 +1512,89 @@ pub fn quantile_summary_fit_with(
     inputs: &[Series],
     kwargs: &QuantileKwargs,
 ) -> PolarsResult<Series> {
+    quantile_summary_fit_se(
+        inputs,
+        &QuantileSummaryKwargs {
+            alpha: kwargs.alpha,
+            ..Default::default()
+        },
+    )
+}
+
+/// Named kwargs of the `pl_quantile_summary` shim: [`QuantileKwargs`] plus
+/// the standard-error type of `quantreg::summary.rq`.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct QuantileSummaryKwargs {
+    /// L1 penalty on the slopes (default 0). Inference needs `alpha == 0`.
+    pub alpha: f64,
+    /// `None` (default: NaN inference columns), `"iid"`, `"nid"` or `"boot"`.
+    pub se: Option<String>,
+    /// Bootstrap replications for `se = "boot"` (default 200).
+    pub n_boot: Option<usize>,
+    /// Seed of the bootstrap resampling for `se = "boot"` (default 0).
+    pub seed: Option<u64>,
+}
+
+/// Parse a quantile standard-error type (`"iid"`, `"nid"`, `"boot"`).
+pub(crate) fn parse_quantile_se(
+    se: &str,
+    n_boot: Option<usize>,
+    seed: Option<u64>,
+) -> Result<QuantileSe, String> {
+    match se.to_ascii_lowercase().as_str() {
+        "iid" => Ok(QuantileSe::Iid),
+        "nid" => Ok(QuantileSe::Nid),
+        "boot" => {
+            let r = n_boot.unwrap_or(200);
+            if r < 2 {
+                return Err(format!("n_boot must be >= 2, got {r}"));
+            }
+            Ok(QuantileSe::Boot {
+                seed: seed.unwrap_or(0),
+                r,
+            })
+        }
+        other => Err(format!(
+            "unknown quantile se '{other}' (expected 'iid', 'nid' or 'boot')"
+        )),
+    }
+}
+
+fn quantile_se_kwarg(
+    se: Option<&str>,
+    n_boot: Option<usize>,
+    seed: Option<u64>,
+    alpha: f64,
+) -> PolarsResult<Option<QuantileSe>> {
+    let Some(se) = se else { return Ok(None) };
+    let parsed =
+        parse_quantile_se(se, n_boot, seed).map_err(|e| polars_err!(ComputeError: "{}", e))?;
+    if alpha > 0.0 {
+        return Err(polars_err!(
+            ComputeError: "quantile: se requires an unpenalized fit (alpha = 0), got alpha = {}",
+            alpha
+        ));
+    }
+    Ok(Some(parsed))
+}
+
+/// Variant of [`quantile_summary_fit`] taking [`QuantileSummaryKwargs`]: with
+/// `se` set the `std_error`, `statistic` (`estimate / std_error`) and
+/// two-sided `p_value` (Student's t, `n - k` d.f.) columns follow
+/// `quantreg::summary.rq(se = ...)` (anofox-regression
+/// `FittedQuantile::inference`). Same positional input contract.
+pub fn quantile_summary_fit_se(
+    inputs: &[Series],
+    kwargs: &QuantileSummaryKwargs,
+) -> PolarsResult<Series> {
     check_quantile_alpha(kwargs.alpha)?;
+    let se = quantile_se_kwarg(
+        kwargs.se.as_deref(),
+        kwargs.n_boot,
+        kwargs.seed,
+        kwargs.alpha,
+    )?;
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let n_features = inputs.len() - 3;
@@ -1519,7 +1619,12 @@ pub fn quantile_summary_fit_with(
             }
             estimates.extend(col_to_vec(fitted.coefficients()));
             let nans = vec![f64::NAN; estimates.len()];
-            summary_output(terms, estimates, nans.clone(), nans.clone(), nans)
+            match se.map(|se| fitted.inference(&x, &y, se, 0.95)) {
+                Some(Ok(inf)) => {
+                    summary_output(terms, estimates, inf.std_error, inf.statistic, inf.p_value)
+                }
+                _ => summary_output(terms, estimates, nans.clone(), nans.clone(), nans),
+            }
         }
         Err(_) => summary_nan_output(),
     }
@@ -1529,8 +1634,125 @@ pub fn quantile_summary_fit_with(
 /// inputs[0] = y, inputs[1] = tau, inputs[2] = with_intercept, inputs[3..] = x columns
 #[cfg(feature = "python")]
 #[polars_expr(output_type_func=summary_output_dtype)]
-fn pl_quantile_summary(inputs: &[Series], kwargs: QuantileKwargs) -> PolarsResult<Series> {
-    quantile_summary_fit_with(inputs, &kwargs)
+fn pl_quantile_summary(inputs: &[Series], kwargs: QuantileSummaryKwargs) -> PolarsResult<Series> {
+    quantile_summary_fit_se(inputs, &kwargs)
+}
+
+/// Named kwargs of the `pl_quantile_process` shim.
+#[derive(Deserialize, Clone, Debug)]
+pub struct QuantileProcessKwargs {
+    /// Quantiles `τ` to fit (each in (0, 1)).
+    pub taus: Vec<f64>,
+    /// `None` (point estimates only), `"iid"`, `"nid"` or `"boot"`.
+    #[serde(default)]
+    pub se: Option<String>,
+    /// Confidence level of `conf_low` / `conf_high` (default 0.95).
+    #[serde(default)]
+    pub level: Option<f64>,
+    /// Bootstrap replications for `se = "boot"` (default 200).
+    #[serde(default)]
+    pub n_boot: Option<usize>,
+    /// Bootstrap seed for `se = "boot"` (default 0).
+    #[serde(default)]
+    pub seed: Option<u64>,
+}
+
+#[cfg(feature = "python")]
+fn quantile_process_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("tau".into(), DataType::Float64),
+        Field::new("term".into(), DataType::String),
+        Field::new("estimate".into(), DataType::Float64),
+        Field::new("std_error".into(), DataType::Float64),
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("conf_low".into(), DataType::Float64),
+        Field::new("conf_high".into(), DataType::Float64),
+    ];
+    Ok(Field::new(
+        "quantile_process".into(),
+        DataType::List(Box::new(DataType::Struct(fields))),
+    ))
+}
+
+fn quantile_process_output(rows: &[QuantileInference], n_features: usize) -> PolarsResult<Series> {
+    let mut tau = Vec::new();
+    let mut term = Vec::new();
+    let mut cols: [Vec<f64>; 6] = Default::default();
+    for r in rows {
+        let names = build_term_names(n_features, r.has_intercept);
+        for (j, name) in names.into_iter().enumerate() {
+            tau.push(r.tau);
+            term.push(name);
+            cols[0].push(r.estimate[j]);
+            cols[1].push(r.std_error[j]);
+            cols[2].push(r.statistic[j]);
+            cols[3].push(r.p_value[j]);
+            cols[4].push(r.conf_low[j]);
+            cols[5].push(r.conf_high[j]);
+        }
+    }
+    let n = tau.len();
+    let names = [
+        "estimate",
+        "std_error",
+        "statistic",
+        "p_value",
+        "conf_low",
+        "conf_high",
+    ];
+    let mut series = vec![
+        Series::new("tau".into(), tau),
+        Series::new("term".into(), term),
+    ];
+    for (name, v) in names.iter().zip(cols) {
+        series.push(Series::new((*name).into(), v));
+    }
+    let st = StructChunked::from_series("item".into(), n, series.iter())?;
+    Ok(Series::new("quantile_process".into(), &[st.into_series()]))
+}
+
+/// Regression-quantile process (anofox-regression
+/// `quantile_inference::quantile_process`): one quantile regression per `τ`
+/// in `kwargs.taus`, as `quantreg::rq(y ~ x, tau = taus)`, with
+/// `summary.rq(se = ...)` standard errors and `t`-based confidence limits
+/// when `se` is set (NaN otherwise). One row per `(tau, term)`.
+///
+/// Input contract: `[y, with_intercept (bool), x_0, ...]`. A group that cannot
+/// be fitted gives an empty list.
+pub fn quantile_process_fit(
+    inputs: &[Series],
+    kwargs: &QuantileProcessKwargs,
+) -> PolarsResult<Series> {
+    let se = quantile_se_kwarg(kwargs.se.as_deref(), kwargs.n_boot, kwargs.seed, 0.0)?;
+    let level = kwargs.level.unwrap_or(0.95);
+    if !(level > 0.0 && level < 1.0) {
+        return Err(polars_err!(
+            ComputeError: "quantile_process: level must be in (0, 1), got {}",
+            level
+        ));
+    }
+    if kwargs.taus.is_empty() || kwargs.taus.iter().any(|t| !(*t > 0.0 && *t < 1.0)) {
+        return Err(polars_err!(
+            ComputeError: "quantile_process: taus must be non-empty and each in (0, 1), got {:?}",
+            kwargs.taus
+        ));
+    }
+    let with_intercept = inputs[1].bool()?.get(0).unwrap_or(true);
+    let n_features = inputs.len() - 2;
+    let rows = build_xy_data(inputs, 0, 2)
+        .ok()
+        .and_then(|(x, y)| quantile_process(&x, &y, &kwargs.taus, with_intercept, se, level).ok())
+        .unwrap_or_default();
+    quantile_process_output(&rows, n_features)
+}
+
+/// Quantile process expression.
+/// inputs[0] = y, inputs[1] = with_intercept, inputs[2..] = x columns
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=quantile_process_output_dtype)]
+fn pl_quantile_process(inputs: &[Series], kwargs: QuantileProcessKwargs) -> PolarsResult<Series> {
+    quantile_process_fit(inputs, &kwargs)
 }
 
 // ============================================================================
@@ -5683,7 +5905,7 @@ fn pl_bls_predict(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Seri
 }
 
 /// Quantile prediction. Conditional quantile estimates; interval columns are NaN
-/// since quantile regression intervals require bootstrap (not yet wired).
+/// unless [`quantile_predict_fit_with`] is given `interval = "confidence"`.
 ///
 /// Input contract: `[y, tau (f64), with_intercept (bool), null_policy (str), x_0, ...]`.
 pub fn quantile_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsResult<Series> {
@@ -5691,14 +5913,45 @@ pub fn quantile_predict_fit(inputs: &[Series], kwargs: PredictKwargs) -> PolarsR
 }
 
 /// Additive variant of [`quantile_predict_fit`] taking
-/// [`PredictOptionsKwargs`] (`alpha`, the L1 penalty). Same positional input
-/// contract.
+/// [`PredictOptionsKwargs`]: `alpha` (the L1 penalty) and, with
+/// `interval = "confidence"`, `quantreg::predict.rq` confidence intervals at
+/// `level` from the `se` (`"nid"` default, `"iid"`, `"boot"` with `n_boot` /
+/// `seed`) coefficient covariance. Same positional input contract.
 pub fn quantile_predict_fit_with(
     inputs: &[Series],
     kwargs: &PredictOptionsKwargs,
 ) -> PolarsResult<Series> {
     let alpha = kwargs.alpha.unwrap_or(0.0);
     check_quantile_alpha(alpha)?;
+    let level = kwargs.level.unwrap_or(0.95);
+    let se = match kwargs
+        .interval
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        None | Some("none") => None,
+        Some("confidence") => {
+            if !(level > 0.0 && level < 1.0) {
+                return Err(polars_err!(
+                    ComputeError: "quantile_predict: level must be in (0, 1), got {}",
+                    level
+                ));
+            }
+            quantile_se_kwarg(
+                Some(kwargs.se.as_deref().unwrap_or("nid")),
+                kwargs.n_boot,
+                kwargs.seed,
+                alpha,
+            )?
+        }
+        Some(other) => {
+            return Err(polars_err!(
+                ComputeError: "quantile_predict: interval must be 'confidence' (quantreg predict.rq), got '{}'",
+                other
+            ))
+        }
+    };
     let tau = super::inputs::as_f64(&inputs[1])?.get(0).unwrap_or(0.5);
     let with_intercept = inputs[2].bool()?.get(0).unwrap_or(true);
     let null_policy = inputs[3].str()?.get(0).unwrap_or("drop");
@@ -5729,9 +5982,38 @@ pub fn quantile_predict_fit_with(
                     }
                 })
                 .collect();
-            // No analytic intervals for quantile regression — fill with NaN.
-            let nan = vec![f64::NAN; n_rows];
-            prediction_output_with_prefix(predictions, nan.clone(), nan, prefix)
+            let mask = |v: &Col<f64>| -> Vec<f64> {
+                (0..n_rows)
+                    .map(|i| {
+                        if null_policy == "drop" && !valid_mask[i] {
+                            f64::NAN
+                        } else {
+                            v[i]
+                        }
+                    })
+                    .collect()
+            };
+            // Confidence intervals of `quantreg::predict.rq(interval =
+            // "confidence", se = ...)` from the coefficient covariance;
+            // NaN without `interval` or when inference fails.
+            let ci = se.and_then(|se| {
+                fitted
+                    .inference(&x_fit, &y, se, level)
+                    .and_then(|inf| inf.predict_interval(&x_pred, level))
+                    .ok()
+            });
+            match ci {
+                Some(p) => prediction_output_with_prefix(
+                    predictions,
+                    mask(&p.lower),
+                    mask(&p.upper),
+                    prefix,
+                ),
+                None => {
+                    let nan = vec![f64::NAN; n_rows];
+                    prediction_output_with_prefix(predictions, nan.clone(), nan, prefix)
+                }
+            }
         }
         Err(_) => prediction_nan_output_with_prefix(n_rows, prefix),
     }

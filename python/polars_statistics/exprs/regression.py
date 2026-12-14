@@ -6721,12 +6721,27 @@ def quantile_summary(
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
     alpha: float = 0.0,
+    se: str | None = None,
+    n_boot: int = 200,
+    seed: int = 0,
 ) -> pl.Expr:
     """Quantile regression coefficient summary in tidy format.
 
-    Quantile regression has no analytic standard errors, so the std_error,
-    statistic, and p_value columns are NaN. ``alpha`` is the L1 penalty on
-    the slopes, as in :func:`quantile` (default 0: unpenalized).
+    ``alpha`` is the L1 penalty on the slopes, as in :func:`quantile`
+    (default 0: unpenalized).
+
+    ``se`` selects the standard errors of ``quantreg::summary.rq``
+    (anofox-regression ``FittedQuantile::inference``):
+
+    * ``None`` (default): the std_error, statistic and p_value columns are NaN;
+    * ``"iid"``: ``tau (1 - tau) s^2 (X'X)^-1`` with the sparsity ``s``
+      estimated from the ordered residuals;
+    * ``"nid"``: Hendricks-Koenker sandwich with the Hall-Sheather bandwidth;
+    * ``"boot"``: ``(x, y)``-pair bootstrap with ``n_boot`` resamples drawn
+      from ``seed`` (reproducible, but the draws differ from R's).
+
+    ``statistic = estimate / std_error`` and the p-value is two-sided from
+    Student's t with ``n - k`` degrees of freedom. ``se`` needs ``alpha = 0``.
     """
     add_intercept = _resolve_intercept(add_intercept, with_intercept)
     if isinstance(y, str):
@@ -6741,7 +6756,58 @@ def quantile_summary(
             pl.lit(add_intercept, dtype=pl.Boolean),
             *x_exprs,
         ],
-        kwargs={"alpha": float(alpha)},
+        kwargs={
+            "alpha": float(alpha),
+            "se": se,
+            "n_boot": int(n_boot),
+            "seed": int(seed),
+        },
+        returns_scalar=True,
+    )
+
+
+def quantile_process(
+    y: pl.Expr | str,
+    *x: pl.Expr | str,
+    taus: list[float] | tuple[float, ...] = (0.1, 0.25, 0.5, 0.75, 0.9),
+    add_intercept: bool | None = None,
+    with_intercept: bool | None = None,
+    se: str | None = None,
+    level: float = 0.95,
+    n_boot: int = 200,
+    seed: int = 0,
+) -> pl.Expr:
+    """Regression-quantile process: one quantile regression per ``tau``.
+
+    As ``quantreg::rq(y ~ x, tau = taus)`` (anofox-regression
+    ``quantile_inference::quantile_process``), the table behind
+    ``plot(summary(rq(...)))``. Returns one ``List[Struct]`` per group with a
+    row per ``(tau, term)``: ``tau``, ``term``, ``estimate``, ``std_error``,
+    ``statistic``, ``p_value``, ``conf_low``, ``conf_high``. Without ``se``
+    only ``estimate`` is filled; ``se`` (``"iid"``, ``"nid"``, ``"boot"``) is
+    as in :func:`quantile_summary` and the confidence limits are
+    ``estimate +/- t_{n-k} * std_error`` at ``level``. A group that cannot be
+    fitted gives an empty list.
+    """
+    add_intercept = _resolve_intercept(add_intercept, with_intercept)
+    if isinstance(y, str):
+        y = pl.col(y)
+    x_exprs = [(pl.col(xi) if isinstance(xi, str) else xi).cast(pl.Float64) for xi in x]
+    return register_plugin_function(
+        plugin_path=LIB,
+        function_name="pl_quantile_process",
+        args=[
+            y.cast(pl.Float64),
+            pl.lit(add_intercept, dtype=pl.Boolean),
+            *x_exprs,
+        ],
+        kwargs={
+            "taus": [float(t) for t in taus],
+            "se": se,
+            "level": float(level),
+            "n_boot": int(n_boot),
+            "seed": int(seed),
+        },
         returns_scalar=True,
     )
 
@@ -6754,12 +6820,23 @@ def quantile_predict(
     null_policy: str = "drop",
     name: str | None = None,
     alpha: float = 0.0,
+    interval: str | None = None,
+    level: float = 0.95,
+    se: str = "nid",
+    n_boot: int = 200,
+    seed: int = 0,
 ) -> pl.Expr:
     """Quantile-regression per-row predictions.
 
-    Lower/upper interval columns are NaN (the fitted model keeps no training
-    data, so anofox-regression has no interval here). ``alpha`` is the L1
-    penalty on the slopes, as in :func:`quantile` (default 0).
+    ``alpha`` is the L1 penalty on the slopes, as in :func:`quantile`
+    (default 0). Without ``interval`` the lower/upper columns are NaN.
+    ``interval="confidence"`` gives the confidence interval of the
+    conditional ``tau``-quantile at each row, as
+    ``quantreg::predict.rq(interval = "confidence", level, se)``:
+    ``x'b +/- t_{n-k} sqrt(x' V x)`` with the coefficient covariance ``V`` of
+    ``se`` (``"nid"`` default, ``"iid"``, ``"boot"``; see
+    :func:`quantile_summary`). There is no ``"prediction"`` interval for
+    quantile regression. Intervals need ``alpha = 0``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -6775,7 +6852,15 @@ def quantile_predict(
             pl.lit(null_policy, dtype=pl.String),
             *x_exprs,
         ],
-        kwargs={"prefix": prefix, "alpha": float(alpha)},
+        kwargs={
+            "prefix": prefix,
+            "alpha": float(alpha),
+            "interval": interval,
+            "level": float(level),
+            "se": se,
+            "n_boot": int(n_boot),
+            "seed": int(seed),
+        },
         returns_scalar=False,
     )
 
