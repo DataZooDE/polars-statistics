@@ -4309,6 +4309,40 @@ fn stats_surface_v010_fits() {
         assert!((0.0..=1.0).contains(&p));
     }
 
+    // Survival: kaplan_meier (R survfit) and log_rank (R survdiff), event as bool or 0/1.
+    {
+        let time = [1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 4.0, 5.0, 5.0, 6.0];
+        let event = [1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0];
+        let out = kaplan_meier_fit(&[
+            series_f64("time", &time),
+            series_f64("event", &event),
+            scalar_str("conf_type", "log-log"),
+            scalar_f64("conf_level", 0.9),
+        ])
+        .expect("kaplan_meier_fit failed");
+        assert_eq!(list_f64(&out, "time"), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        let surv = list_f64(&out, "survival");
+        assert!((surv[0] - 0.9).abs() < 1e-15 && surv[5] == 0.0);
+        let bool_event: Vec<bool> = event.iter().map(|&e| e == 1.0).collect();
+        let arm = ["a", "b", "a", "b", "a", "b", "a", "b", "b", "a"];
+        let out = log_rank_fit(&[
+            series_f64("time", &time),
+            series_bool("event", &bool_event),
+            series_str("group", &arm),
+        ])
+        .expect("log_rank_fit failed");
+        assert_eq!(struct_f64_field(&out, "df"), 1.0);
+        assert_eq!(list_f64(&out, "observed"), vec![3.0, 4.0]);
+        assert!((0.0..=1.0).contains(&struct_f64_field(&out, "p_value")));
+        assert!(kaplan_meier_fit(&[
+            series_f64("time", &time),
+            series_f64("event", &[2.0; 10]),
+            scalar_str("conf_type", "log"),
+            scalar_f64("conf_level", 0.95),
+        ])
+        .is_err());
+    }
+
     // p_adjust_fit with trailing n (R: p.adjust(c(0.01, 0.02), "bonferroni", n = 10)).
     {
         let out = p_adjust_fit(&[
