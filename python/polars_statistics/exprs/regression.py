@@ -6546,6 +6546,10 @@ def _term_label(col: pl.Expr | str, j: int) -> str:
     if isinstance(col, str):
         return col
     try:
+        # Older polars (1.10) returns the regex text instead of raising for a
+        # multi-output selection, so check explicitly first.
+        if col.meta.has_multiple_outputs():
+            return f"x{j}"
         return col.meta.output_name()
     except Exception:  # noqa: BLE001 - expressions without a single output name
         return f"x{j}"
