@@ -59,7 +59,7 @@ print(f"slope={theilsen.coefficients[0]:.3f} intercept={theilsen.intercept:.3f}"
 ```
 
 ```text
-slope=2.007 intercept=1.028
+slope=1.991 intercept=1.115
 ```
 
 The true relationship is `y = 2x + 1`. Despite 15% of the data being corrupted,
@@ -82,7 +82,7 @@ telling you exactly which rows it trusted.
 ```python
 ransac = RANSAC(random_state=0).fit(x, y)
 print(f"slope={ransac.coefficients[0]:.3f} intercept={ransac.intercept:.3f}")
-print(f"inliers: {ransac.n_inliers}/{ransac.n_observations}")
+print(f"inliers: {ransac.n_inliers}/{len(y)}")  # n_observations counts inliers only
 
 # Which rows were rejected as outliers?
 flagged = np.where(~ransac.inlier_mask)[0]
@@ -144,19 +144,19 @@ for j, c in enumerate(ard.coefficients):
 ```
 
 ```text
-x0:    4.974  <- relevant
-x1:    0.020
+x0:    5.038  <- relevant
+x1:    0.000
 x2:    0.000
-x3:   -3.017  <- relevant
+x3:   -2.990  <- relevant
 x4:    0.000
 x5:    0.000
-x6:    0.004
-x7:    1.974  <- relevant
-x8:    0.000
+x6:    0.000
+x7:    1.973  <- relevant
+x8:   -0.042
 x9:    0.000
 ```
 
-ARD correctly identified features 0, 3, and 7 and drove the other seven to zero.
+ARD correctly identified features 0, 3, and 7 and drove the other seven to (or near) zero.
 The `lambdas` getter exposes the learned per-coefficient precisions if you want to
 inspect the pruning directly.
 

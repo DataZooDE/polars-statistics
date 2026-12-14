@@ -33,7 +33,7 @@ Expected output:
 Estimate:  0.58
 Statistic: 0.58
 p-value:   0.133
-CI: [0.497, 0.670]
+CI: [0.477, 0.678]
 ```
 
 ### Normal Approximation (Z-test)

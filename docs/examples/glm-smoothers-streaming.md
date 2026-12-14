@@ -51,9 +51,9 @@ print(f"multiplicative effect per unit x: {np.exp(gamma.coefficients[0]):.3f}x")
 Gamma Results
 =============
 ...
-coefficients:            array([0.80221158])
+coefficients:            0.8022
 intercept:               0.4044
-aic:                     668.0365
+aic:                     1506.9047
 converged:               true
 
 multiplicative effect per unit x: 2.230x
