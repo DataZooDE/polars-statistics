@@ -3,6 +3,20 @@
 This page documents API changes that require you to update existing code, with
 old-vs-new examples side by side.
 
+## Upgrading from 0.10 to 0.11
+
+0.11.0 adds API and removes none: existing calls keep working, and the backing crates
+(`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2) are unchanged. New output fields
+are appended after the existing ones, so code that reads fields by name or position keeps
+working. One output changes meaning:
+
+| Area | What changed | What to do |
+|------|--------------|------------|
+| `cohen_kappa` | `statistic` held the standard error; it is now the z statistic `kappa / se`. The SE moved to the new `se` field, followed by a 95% Wald `ci_lower` / `ci_upper`. | Read the SE from `se`, not `statistic`. |
+| `cramers_v`, `phi_coefficient`, `contingency_coef` | `statistic` was always NaN and still is (no upstream test statistic); `se`, `ci_lower`, `ci_upper` are new and NaN. | Nothing, unless you relied on the field order (the new fields come after `p_value`). |
+| Cohen's kappa SE | The SE is upstream's approximation and differs from `psych::cohen.kappa`'s Fleiss–Cohen–Everitt SE. | Treat kappa's `statistic`, `p_value` and interval as approximate; use R for exact Fleiss–Cohen–Everitt inference. |
+| Test and ANOVA outputs | Many structs gain trailing fields (t-test means and CIs, ANOVA means and rows, TOST one-sided tests, `chisq_test` `expected` / `residuals`, …). | Code that unnests the whole struct gets extra columns; select the fields you need. |
+
 ## Upgrading from 0.9 to 0.10
 
 0.10.0 adds API but removes none from Python: existing calls keep working. Some

@@ -64,6 +64,30 @@ import polars as pl
 print(ps.__version__)  # "0.10.1"
 ```
 
+### Version notes (0.11.0)
+
+- **Additive outputs:** many test structs gained trailing fields (t-test / Yuen /
+  Brunner-Munzel intervals and `df`, ANOVA group / cell / marginal means, TOST one-sided
+  tests, chi-square `expected` / `residuals`, `model_confidence_set` elimination steps, and
+  more). No field was renamed or reordered — read fields by name; see
+  `polars-statistics-results`.
+- **Behaviour change:** in `cohen_kappa`, `cramers_v`, `phi_coefficient` and
+  `contingency_coef`, `statistic` is now the z statistic (NaN for the last three) and the
+  standard error moved to the new `se` field. The kappa SE is upstream's approximation and
+  differs from R `psych::cohen.kappa`; see `polars-statistics-hypothesis-tests`.
+- **New statistics:** `kaplan_meier`, `log_rank`, `wasserstein_distance`,
+  `wasserstein_test`, `mmd_test_nd` and `mmd_test(kernel=)`; `sample_indices` on the
+  block-bootstrap classes.
+- **New survival models:** `CoxPH` and the `coxph`, `coxph_summary`, `coxph_predict` and
+  `cox_zph` expressions; AFT survival curves and quantiles
+  (`aft_predict_survival_curve`, `aft_predict_quantiles`) and cluster-robust AFT SEs.
+- **New regression options:** `na_action=` on OLS / WLS / Ridge / ElasticNet and the
+  classic GLMs; GLM `cluster_vcov`, `lr_test`, `score_test`, `profile_confint`,
+  `wald_test` (and `ps.lr_test`, `ps.glm_score_test`, `ps.profile_confint`,
+  `ps.wald_test`); quantile-regression inference (`Quantile.inference`,
+  `ps.quantile_summary(se=)`, `ps.quantile_process`); `ps.gamma*`;
+  `ps.variance_decomposition`; `GLMM(n_agq=)`. See `polars-statistics-regression`.
+
 ### Version notes (0.10.0)
 
 - **Python:** supported `polars` is `>=1.10,<3` (was `>=1.0.0`, never tested below 1.10).
@@ -215,6 +239,11 @@ Every PyModel class shares this interface:
 | Count data with exposure / prior-regularised GLM | `ps.penalized_glm("y","x", family="poisson", offset="log_exposure")` | `PenalizedGLM` | priors as tuples, e.g. `priors=[None, ("normal", 0.0, 1.0)]`; see polars-statistics-regression |
 | Survival / time-to-event with censoring | `ps.aft("time","event","x")` | `AFT` | `distribution=` weibull / lognormal / loglogistic / exponential; see polars-statistics-regression |
 | Survival curve, or compare survival between groups (no covariates) | `ps.kaplan_meier("time","event")` / `ps.log_rank("time","event","arm")` | — | R `survfit` / `survdiff` (0.11.0); see polars-statistics-hypothesis-tests |
+| Survival with covariates, proportional hazards | `ps.coxph("time","event","x1","x2")` / `ps.cox_zph(...)` | `CoxPH` | R `survival::coxph` / `cox.zph` (0.11.0); strata, weights, offsets, `(entry, time]` data; see polars-statistics-regression |
+| Quantile-regression standard errors / p-values | `ps.quantile_summary("y","x", tau=0.5, se="nid")` | `Quantile().inference(X, y, se="nid")` | quantreg `summary.rq` (0.11.0); see polars-statistics-regression |
+| Compare nested GLMs (likelihood ratio) or GLM SEs clustered by group | `ps.lr_test("y", reduced=["x1"], full=["x1","x2"])` | `.lr_test(reduced)` / `.cluster_vcov(x, y, clusters)` | R `anova(test="LRT")` / `sandwich::vcovCL` (0.11.0); see polars-statistics-regression |
+| Positive, right-skewed outcome (costs, durations) | `ps.gamma("y","x")` | `Gamma` | expression form new in 0.11.0 |
+| Has the distribution drifted? (distance + p-value) | `ps.wasserstein_test("x","y")` | — | `distance_normed` is evidently's drift score (0.11.0); see polars-statistics-hypothesis-tests |
 | Binary outcome | `ps.logistic("y","x")` | `Logistic`, `LogisticRegression` | `Logistic`=lower-level; `LogisticRegression`=sklearn-style |
 | Flexible GLM (25 families) | `ps.alm("y","x", distribution="normal")` | `ALM` | Augmented Linear Model |
 | Mixed effects | — | `GLMM()` | not available as expression |
@@ -455,7 +484,9 @@ The expression API is unaffected and keeps following `null_policy`.
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,
-`predict_se`, ...) need a 0.10.0 install.
+`predict_se`, ...) need a 0.10.0 install. The 0.11.0 additions (`ps.kaplan_meier`, `CoxPH`,
+`ps.wasserstein_test`, `na_action=`, ...) need a 0.11.0 install; until that release the
+version string of a source build still reads `"0.10.1"`.
 
 ---
 

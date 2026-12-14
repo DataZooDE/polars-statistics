@@ -11,9 +11,9 @@ description edits.
 | Skill | `description` |
 |-------|---------------|
 | `polars-statistics-getting-started` | Get started with polars-statistics — install the package, understand the two API styles (expressions vs. PyModel classes), choose the right model with the decision matrix, and migrate from sklearn. |
-| `polars-statistics-hypothesis-tests` | Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions. |
+| `polars-statistics-hypothesis-tests` | Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions. |
 | `polars-statistics-anova` | Use polars-statistics ANOVA — run one-way ANOVA (Fisher or Welch), two-way ANOVA, repeated-measures ANOVA with Greenhouse-Geisser / Huynh-Feldt sphericity corrections, or intraclass correlation coefficient (ICC); follow up with post-hoc pairwise comparisons (Tukey HSD, pairwise t-tests with confidence intervals, Dunn's test) and p-value adjustment (p_adjust, including R's n = total number of hypotheses) as Polars expressions. |
-| `polars-statistics-regression` | Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics. |
+| `polars-statistics-regression` | Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics. |
 | `polars-statistics-results` | Consume polars-statistics expression results — extract struct fields, unnest result columns, call to_dict() and summary() on PyModel classes, handle PyRuntimeError for unfitted models, or work with the typed .pyi API. |
 
 ---
@@ -31,6 +31,7 @@ description edits.
 | "Which model for time-to-event data with censoring?" | `polars-statistics-getting-started` | CORRECT — "choose the right model with the decision matrix" explicit; the Model Selection Matrix routes survival/censoring rows to `AFT`/`ps.aft` |
 | "Which test should I use to check my regression residuals for autocorrelation or heteroskedasticity?" | `polars-statistics-getting-started` | CORRECT — "choose the right model with the decision matrix"; the 0.10.0 Model Selection Matrix rows point to `ps.ljung_box` / `ps.durbin_watson_test` (hypothesis-tests) and `ps.breusch_pagan` (regression) |
 | "What changed in polars-statistics 0.10.0 and which polars versions are supported?" | `polars-statistics-getting-started` | CORRECT — "install the package" covers requirements; the "Version notes (0.10.0)" section lists `polars>=1.10,<3`, the engine upgrades and the PyModel NaN-row change |
+| "My cohen_kappa statistic changed after upgrading to 0.11 — what changed?" | `polars-statistics-getting-started` | CORRECT — the "Version notes (0.11.0)" section lists the additive output fields and the association-measure `statistic` → z change; details in hypothesis-tests |
 
 ### Family: Hypothesis Tests
 
@@ -62,6 +63,15 @@ description edits.
 | "MMD two-sample test with a fixed Gaussian bandwidth" | `polars-statistics-hypothesis-tests` | CORRECT — "MMD" explicit; `mmd_test(..., bandwidth=)` |
 | "Kaplan-Meier survival curve per treatment arm with 95% CIs" | `polars-statistics-hypothesis-tests` | CORRECT — "Kaplan-Meier survival curves" explicit; `kaplan_meier(time, event, conf_type=)` in `group_by("arm")` (0.11.0) |
 | "Log-rank test: does survival differ between the three groups?" | `polars-statistics-hypothesis-tests` | CORRECT — "the log-rank test" explicit; `log_rank(time, event, group)` (0.11.0). Covariate-adjusted survival (AFT) stays with `polars-statistics-regression` |
+| "Wasserstein distance between last month's and this month's score distribution, with a p-value" | `polars-statistics-hypothesis-tests` | CORRECT — "Wasserstein distance and its permutation test" explicit; `wasserstein_test(x, y, p=1, n_permutations=, seed=)` returns `distance`, `distance_normed`, `p_value` (0.11.0) |
+| "Multivariate MMD test on three feature columns of two datasets" | `polars-statistics-hypothesis-tests` | CORRECT — "MMD (several kernels, univariate or multivariate)" explicit; `mmd_test_nd(x_cols, y_cols, kernel=)` (0.11.0) |
+| "MMD two-sample test with a Laplacian or polynomial kernel" | `polars-statistics-hypothesis-tests` | CORRECT — "MMD (several kernels ...)" explicit; `mmd_test(..., kernel="laplacian")` (0.11.0) |
+| "Show both one-sided test statistics and p-values of my TOST" | `polars-statistics-hypothesis-tests` | CORRECT — "TOST equivalence tests" explicit; `lower_statistic` / `lower_p_value` / `upper_statistic` / `upper_p_value` / `df` (0.11.0) |
+| "Expected counts and Pearson residuals of a chi-square test of independence" | `polars-statistics-hypothesis-tests` | CORRECT — "chi-square" explicit; `chisq_test` returns `expected` / `residuals` matrices (0.11.0) |
+| "Standard error and confidence interval of Cohen's kappa" | `polars-statistics-hypothesis-tests` | CORRECT — categorical tests live here; `cohen_kappa` `se`, `ci_lower`, `ci_upper` (0.11.0), with the gotcha that `statistic` is now z and the SE differs from `psych::cohen.kappa` |
+| "Confidence interval and degrees of freedom of a Welch t-test in group_by" | `polars-statistics-hypothesis-tests` | CORRECT — "t-tests" explicit; `ttest_ind` returns `df`, `mean_x`, `mean_y`, `ci_lower`, `ci_upper` (0.11.0) |
+| "Resample several columns jointly with the same stationary-bootstrap indices" | `polars-statistics-hypothesis-tests` | CORRECT — "block (stationary/circular/moving-block) bootstrap" explicit; `StationaryBootstrap.sample_indices(n)` (0.11.0) |
+| "Two-sided p-value of the Clark-West test" | `polars-statistics-hypothesis-tests` | CORRECT — forecast comparison lives here; `clark_west` `p_value_two_sided` (0.11.0) |
 
 ### Family: ANOVA
 
@@ -78,6 +88,9 @@ description edits.
 | "Pairwise t-tests with a 95% confidence interval for each mean difference" | `polars-statistics-anova` | CORRECT — "pairwise t-tests with confidence intervals" explicit; `pairwise_t_test(..., conf_level=)` |
 | "Adjust these 5 p-values as if 20 hypotheses had been tested" | `polars-statistics-anova` | CORRECT — "p_adjust, including R's n = total number of hypotheses" explicit |
 | "Huynh-Feldt corrected repeated-measures ANOVA" | `polars-statistics-anova` | CORRECT — "repeated-measures ANOVA with Greenhouse-Geisser / Huynh-Feldt sphericity corrections" explicit |
+| "Cell means and marginal means of a two-way ANOVA" | `polars-statistics-anova` | CORRECT — "two-way ANOVA" explicit; `cell_means`, `marginal_means_a` / `_b`, total row (0.11.0) |
+| "Greenhouse-Geisser corrected degrees of freedom and Mauchly chi-square for a repeated-measures ANOVA" | `polars-statistics-anova` | CORRECT — "Greenhouse-Geisser / Huynh-Feldt sphericity corrections" explicit; `gg_df_num`, `gg_df_den`, `mauchly_chi_square`, `mauchly_df` (0.11.0) |
+| "Group sizes and group means alongside a one-way ANOVA" | `polars-statistics-anova` | CORRECT — "one-way ANOVA" explicit; `group_sizes`, `group_means`, `grand_mean`, `ss_total` (0.11.0) |
 
 ### Family: Regression
 
@@ -112,6 +125,22 @@ description edits.
 | "Data for a partial-residual or added-variable plot" | `polars-statistics-regression` | CORRECT — "partial-residual/added-variable diagnostics" explicit |
 | "Quasi-Poisson standard errors for overdispersed counts" | `polars-statistics-regression` | CORRECT — "Poisson" explicit; `Poisson(estimate_dispersion=True)` documented |
 | "Credible intervals for a BayesianRidge fit" | `polars-statistics-regression` | CORRECT — no other skill covers regression models; `credible_intervals(level)` documented |
+| "Cox proportional hazards model with strata and cluster-robust standard errors" | `polars-statistics-regression` | CORRECT — "Cox proportional hazards (coxph, ...)" explicit; `CoxPH` / `ps.coxph(..., strata=, cluster=)` (0.11.0) |
+| "Check the proportional hazards assumption (cox.zph)" | `polars-statistics-regression` | CORRECT — "cox_zph" explicit; `ps.cox_zph` / `CoxPH.cox_zph(transform=)` (0.11.0) |
+| "Predicted survival curve for a new patient from a Cox model" | `polars-statistics-regression` | CORRECT — "CoxPH with ... survfit curves" explicit; `CoxPH.predict_survival`, `ps.coxph_predict(type="survival", t=)` (0.11.0) |
+| "AFT predicted survival curve at several times per customer" | `polars-statistics-regression` | CORRECT — "AFT survival regression" explicit; `AFT.survival_curve`, `ps.aft_predict_survival_curve(times=)` (0.11.0) |
+| "Cluster-robust standard errors for a Poisson GLM by hospital" | `polars-statistics-regression` | CORRECT — "one/multi-way cluster covariance" explicit; `Poisson.cluster_vcov(x, y, clusters)` (0.11.0) |
+| "Likelihood-ratio test of two nested logistic models" | `polars-statistics-regression` | CORRECT — no other skill covers GLM model comparison; `lr_test(reduced)` / `ps.lr_test` (0.11.0) |
+| "Rao score test for adding a variable to a GLM" | `polars-statistics-regression` | CORRECT — GLM inference lives here; `score_test(x, y, x_add)` / `ps.glm_score_test` (0.11.0) |
+| "Profile-likelihood confidence intervals for logistic regression coefficients" | `polars-statistics-regression` | CORRECT — "GLM (logistic ...)" explicit; `profile_confint` / `ps.profile_confint` (R `confint(glm)`, 0.11.0) |
+| "Wald test of the linear hypothesis b1 = b2 after a GLM fit" | `polars-statistics-regression` | CORRECT — regression inference lives here; `wald_test(contrast, rhs=)` / `ps.wald_test` (R `car::linearHypothesis`, 0.11.0) |
+| "Standard errors and p-values for quantile regression coefficients" | `polars-statistics-regression` | CORRECT — "Quantile" explicit; `Quantile.inference(se="nid")`, `ps.quantile_summary(se=)` (quantreg `summary.rq`, 0.11.0) |
+| "Coefficients of quantile regression over a grid of tau values" | `polars-statistics-regression` | CORRECT — "Quantile" explicit; `Quantile.process`, `ps.quantile_process` (0.11.0) |
+| "Keep residuals aligned with the input rows when X has NaN (na.exclude)" | `polars-statistics-regression` | CORRECT — PyModel fit options live here; `na_action="exclude"` on OLS / WLS / Ridge / ElasticNet / classic GLMs (0.11.0) |
+| "Belsley-Kuh-Welsch variance-decomposition proportions for collinearity" | `polars-statistics-regression` | CORRECT — regression diagnostics live here; `ps.variance_decomposition` (0.11.0) |
+| "Gamma GLM per group for positive skewed costs" | `polars-statistics-regression` | CORRECT — "any GLM" explicit; `ps.gamma`, `ps.gamma_summary`, `ps.gamma_predict` (0.11.0) |
+| "GLMM with adaptive Gauss-Hermite quadrature (lme4 nAGQ)" | `polars-statistics-regression` | CORRECT — "GLMM mixed models" explicit; `GLMM(n_agq=)` (0.11.0) |
+| "Ridge regression with glmnet's lambda scaling" | `polars-statistics-regression` | CORRECT — "Ridge" explicit; `lambda_scaling="glmnet"` (0.11.0) |
 
 ### Family: Results
 
@@ -124,6 +153,8 @@ description edits.
 | "I'm getting PyRuntimeError: Model not fitted" | `polars-statistics-results` | CORRECT — "handle PyRuntimeError for unfitted models" explicit |
 | "Turn the list-valued result of ps.acf or ps.anova_table into one row per lag/term" | `polars-statistics-results` | CORRECT — "unnest result columns" explicit; the list-valued example shows unnest + explode |
 | "My code reads struct fields by position and broke after upgrading" | `polars-statistics-results` | CORRECT — "extract struct fields" explicit; the gotcha lists the trailing fields added in 0.10.0 |
+| "Turn the Kaplan-Meier result into one row per time point" | `polars-statistics-results` | CORRECT — "unnest result columns" explicit; the list-valued note covers `kaplan_meier` / `log_rank` (explode all list fields together) |
+| "Which fields does ps.coxph_summary or ps.quantile_summary(se='nid') return?" | `polars-statistics-results` | CORRECT — "extract struct fields" explicit; the output field reference lists the 0.11.0 regression and survival structs |
 
 ---
 
@@ -173,11 +204,22 @@ points to both.
 older `ps.check_binary_separation` heuristic are both documented in
 `polars-statistics-regression`; prefer `detect_separation`.
 
-**No mis-routes detected** — all 78 test prompts resolve to the correct skill based on the
+**Known ambiguity — survival (0.11.0):** "survival analysis" can mean an unadjusted curve
+or a covariate model. Kaplan-Meier curves and the log-rank test (`kaplan_meier`,
+`log_rank`) live in `polars-statistics-hypothesis-tests`, whose description names them;
+Cox PH (`CoxPH`, `coxph*`, `cox_zph`) and AFT (`AFT`, `aft*`, survival curves and
+quantiles) live in `polars-statistics-regression`, whose description names "AFT survival
+regression" and "Cox proportional hazards". Each skill points to the other.
+
+**No mis-routes detected** — all 111 test prompts resolve to the correct skill based on the
 current `description` fields. The 0.10.0 surface was routed by extending the hypothesis-tests, anova and regression
 descriptions (one-sample t-test, distribution, autocorrelation and forecast-comparison tests;
 pairwise CIs and `p_adjust` `n`; prediction SEs, robust covariance, model comparison,
-heteroskedasticity, separation and LOO diagnostics).
+heteroskedasticity, separation and LOO diagnostics). The 0.11.0 surface adds 31 prompts: Wasserstein,
+multivariate / multi-kernel MMD, the new statistics output fields, ANOVA tables' new
+fields, Cox PH, AFT curves, GLM likelihood / score / Wald inference, quantile inference,
+`na_action`, variance decomposition, Gamma GLM, GLMM `nAGQ` and the 0.11.0 version
+notes.
 
 ---
 

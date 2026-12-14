@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
 version: "0.10.1"
 user-invocable: false
 ---
@@ -686,7 +686,8 @@ Notes:
   give NaN statistics and empty lists.
 - Both work in `group_by(...).agg(...)` (one curve / test per group); `kaplan_meier` also
   works in `over` (the group's curve on every row). For covariate-adjusted survival use
-  `ps.aft` (polars-statistics-regression).
+  Cox PH (`ps.coxph`, `CoxPH`) or AFT (`ps.aft`, `AFT`) — see the survival section of
+  polars-statistics-regression.
 
 ---
 
@@ -1432,6 +1433,19 @@ and, like `kruskal_wallis`, wants one column per sample (wide format).
 order. Sort by time before calling (`df.sort("date")`); inside `group_by(...).agg(...)` each
 group's rows keep their frame order. Non-finite values are dropped, which closes gaps rather
 than leaving them.
+
+### Association measures: `statistic` is now z, the SE is in `se` (changed in 0.11.0)
+
+In `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef` the `statistic`
+field held the standard error before 0.11.0. It now holds the z statistic (`kappa / se`
+for `cohen_kappa`; NaN for the other three, which have no upstream test) and the SE moved
+to the new `se` field, followed by `ci_lower` / `ci_upper`. Code that read the SE from
+`statistic` must read `se`. For V, phi and C the value was always NaN, so only its
+meaning changed.
+
+Known discrepancy: the kappa SE is upstream's approximation, not the Fleiss-Cohen-Everitt
+SE of R `psych::cohen.kappa`, so kappa's `statistic`, `p_value` and 95% interval are
+approximate. Compare the kappa `estimate` with R, not its SE.
 
 ### Scalar-argument categorical functions (`binom_test`, `fisher_exact`, etc.)
 

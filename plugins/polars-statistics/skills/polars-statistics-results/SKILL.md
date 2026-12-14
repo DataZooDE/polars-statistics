@@ -302,13 +302,30 @@ if m.is_fitted():                 # safe guard
 | `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean`, then (0.11.0) `subjects_ss`, `subjects_df`, `subjects_ms`, `mauchly_chi_square`, `mauchly_df`, `gg_df_num`, `gg_df_den`, `hf_df_num`, `hf_df_den`, `condition_means`, `subject_means` (`List[Float64]`) |
 | `ols` | `intercept`, `coefficients`, `r_squared`, `adj_r_squared`, `mse`, `rmse`, `f_statistic`, `f_pvalue`, `aic`, `bic`, `n_observations` |
 | `ols_predict` | `ols_prediction`, `ols_lower`, `ols_upper` (prefix customizable with `name=`); with `se=True` (0.10.0) a trailing `ols_se` |
-| `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` | `{name}_prediction`, `{name}_lower`, `{name}_upper`; with `se=True` (0.10.0) a trailing `{name}_se` (standard error of the fitted mean; delta method on the response scale for GLMs) |
+| `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict`, `gamma_predict` (0.11.0), `negative_binomial_predict` (`se=` since 0.11.0) | `{name}_prediction`, `{name}_lower`, `{name}_upper`; with `se=True` (0.10.0) a trailing `{name}_se` (standard error of the fitted mean; delta method on the response scale for GLMs) |
 | `ols_summary` | `List[Struct{term, estimate, std_error, statistic, p_value}]` — use `.explode().unnest()` |
 | `penalized_glm` | `intercept`, `coefficients`, `deviance`, `null_deviance`, `pseudo_r_squared`, `log_likelihood`, `aic`, `bic`, `dispersion`, `theta`, `accuracy`, `has_separation`, `iterations`, `converged`, `n_observations` (15 fields) |
 | `penalized_glm_summary`, `aft_summary` | `List[Struct{term, estimate, std_error, statistic, p_value, ci_lower, ci_upper}]` (widened 7-field tidy summary; `aft_summary` rows are `intercept`/`x1..xp`/`log_scale`, the last omitted for `distribution="exponential"`) — use `.explode().unnest()` |
 | `aft` | `intercept`, `coefficients`, `scale`, `log_likelihood`, `null_log_likelihood`, `aic`, `bic`, `iterations`, `converged`, `n_observations`, `n_events`, `n_censored` (12 fields) |
-| `penalized_glm_predict` | `penalized_glm_prediction`, `penalized_glm_lower`, `penalized_glm_upper` (prefix customizable with `name=`; `lower`/`upper` always `NaN` — no interval-prediction method upstream) |
+| `penalized_glm_predict` | `penalized_glm_prediction`, `penalized_glm_lower`, `penalized_glm_upper` (prefix customizable with `name=`; `lower`/`upper` are `NaN` unless `interval="confidence"` (0.11.0), which fills a confidence interval for the mean at `level=` using `vcov_type=`) |
 | `aft_predict_quantile`, `aft_predict_median`, `aft_predict_survival`, `aft_predict_cdf` | `{name}_prediction`, `{name}_lower`, `{name}_upper` (default `name` is the function name, e.g. `aft_predict_survival_prediction`; `lower`/`upper` always `NaN`) |
+| `aft_predict_survival_curve(times=)`, `aft_predict_quantiles(probs=)` (0.11.0) | Bare `List[Float64]` per row (no Struct): S(t) at each of `times`, or the survival-time quantile at each of `probs`, in argument order |
+| `coxph` (0.11.0) | `coefficients`, `std_errors`, `z_values`, `p_values`, `hazard_ratios`, `robust_std_errors` (`List[Float64]`; `robust_std_errors` is an empty list without `cluster=`), `log_likelihood`, `null_log_likelihood`, `lr_test`, `lr_p_value`, `wald_test`, `wald_p_value`, `score_test`, `score_p_value`, `concordance` (Harrell's C), `dxy`, `r_squared` (`rms::cph`), `df`, `n_observations`, `n_events`, `iterations` (`UInt32`), `converged` (`Boolean`). No intercept |
+| `coxph_summary` (0.11.0) | `List[Struct{term, estimate, std_error, statistic, p_value, ci_lower, ci_upper}]` — `estimate` is the log hazard ratio (exponentiate for HR and its CI); robust SEs when `cluster=` is given |
+| `coxph_predict` (0.11.0) | `coxph_predict_prediction`, `coxph_predict_lower`, `coxph_predict_upper` (prefix from `name=`). `type="lp"` / `"risk"`: bounds `NaN`; `type="survival"` at `t=`: S(t) with `survfit.coxph` limits at `conf_level` |
+| `cox_zph` (0.11.0) | per-term lists `term` (`List[String]`), `chisq`, `df` (`List[UInt32]`), `p_value`, then scalars `global_chisq`, `global_df`, `global_p_value` (R `cox.zph`) |
+| `quantile_summary` | `List[Struct{term, estimate, std_error, statistic, p_value}]`; `std_error`/`statistic`/`p_value` are `NaN` by default and filled with `se="nid"`, `"iid"` or `"boot"` (0.11.0, quantreg `summary.rq`) |
+| `quantile_predict` | `quantile_prediction`, `quantile_lower`, `quantile_upper`; bounds `NaN` unless `interval="confidence"` (0.11.0, `se=` / `level=`) |
+| `quantile_process` (0.11.0) | `List[Struct{tau, term, estimate, std_error, statistic, p_value, conf_low, conf_high}]` — one element per (tau, term); inference fields `NaN` unless `se=` is given |
+| `lm_dynamic_predict` | `lm_dynamic_prediction`, `lm_dynamic_lower`, `lm_dynamic_upper`; bounds `NaN` unless `interval="confidence"` / `"prediction"` (0.11.0) |
+| `gamma` (0.11.0) | `intercept`, `coefficients`, `aic`, `bic`, `n_observations` (as `poisson`); `gamma_summary` is the 5-field tidy `List[Struct]` |
+| `logistic_regression` | `intercept`, `coefficients`, `aic`, `bic`, `n_observations`, then (0.11.0) `std_errors`, `z_values`, `p_values`, `conf_interval_lower`, `conf_interval_upper` (`List[Float64]`), `intercept_std_error`, `intercept_p_value` — the trailing fields are always present but empty lists / `NaN` unless `compute_inference=True` |
+| `lr_test` (0.11.0) | `statistic`, `df` (`UInt32`), `p_value`, `deviance_reduced`, `deviance_full`, `dispersion`, `n_observations` |
+| `glm_score_test` (0.11.0) | `statistic`, `df` (`UInt32`), `p_value`, `z` (`List[Float64]`, per added term), `n_observations` |
+| `profile_confint` (0.11.0) | `estimate`, `lower`, `upper` (`List[Float64]`, intercept first), `n_observations` |
+| `ps.wald_test(beta, vcov, contrast)` (0.11.0) | Not an expression — returns a Python `dict`: `statistic`, `df`, `p_value`, `f_statistic`, `df_residual` (the last two `None` unless `df_residual=` is given) |
+| `generalized_vif` | `gvif` (`List[Float64]`), `n_groups`, then (0.11.0) `df` (`List[UInt32]`, columns per group) and `adjusted_gvif` (`GVIF^(1/(2 df))`, R `car::vif`) |
+| `variance_decomposition` (0.11.0) | `eigenvalue`, `condition_index` (`List[Float64]`), `proportions` (`List[List[Float64]]`, one inner list per eigenvalue, one entry per column incl. the intercept; each column sums to 1 over eigenvalues), `n_observations` (R `olsrr::ols_eigen_cindex`) |
 | `tukey_hsd`, `pairwise_t_test`, `dunn_test` | `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]` — one row per group pair; use `.explode().unnest()`; `dunn_test`'s `df`/`ci_lower`/`ci_upper` are `NaN`; `pairwise_t_test`'s `ci_lower`/`ci_upper` are real intervals since 0.10.0 (infinite bound for one-sided) |
 | `p_adjust`, `ptukey`, `qtukey` | Bare `Float64` (no Struct wrapper, `returns_scalar=False`) — same length as the input column |
 | `augment` | `Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits, loo_residual, loo_fitted, approx_loo_fitted, approx_loo_residual}` — one row per input row (`returns_scalar=False`, like the `*_predict` expressions). The four `loo` fields are trailing since 0.10.0: `loo_residual`/`loo_fitted` are exact for `ols`/`wls` and NaN for GLMs; `approx_loo_*` are one-step GLM approximations and NaN for `ols`/`wls` |
@@ -319,7 +336,8 @@ if m.is_fitted():                 # safe guard
 `fitted_prediction`, `fitted_lower`, `fitted_upper` (plus `fitted_se` with `se=True`).
 
 **List-valued fields (`anova_table`, `acf`, `pacf`, `detect_separation`,
-`model_confidence_set`, `kaplan_meier`, `log_rank`):** these return one Struct row whose fields are lists. Unnest, then
+`model_confidence_set`, `kaplan_meier`, `log_rank`, and in 0.11.0 `cox_zph`,
+`profile_confint`, `generalized_vif`, `variance_decomposition`, `coxph`):** these return one Struct row whose fields are lists. Unnest, then
 explode the parallel list columns together:
 
 ```python
@@ -344,6 +362,21 @@ assert acf["lags"].to_list() == [0, 1, 2, 3] and acf["values"][0] == 1.0
 
 pred = df.select(ps.ols_predict("y", "x1", "x2", se=True, name="p").alias("p")).unnest("p")
 assert pred.columns == ["p_prediction", "p_lower", "p_upper", "p_se"]
+
+# 0.11.0 survival results: explode the parallel lists together
+surv = pl.DataFrame({"time": [5.0, 8.0, 8.0, 12.0, 15.0, 20.0], "event": [1, 1, 0, 1, 0, 1]})
+km = (
+    surv.select(ps.kaplan_meier("time", "event").alias("km"))
+    .unnest("km")
+    .explode("time", "n_risk", "n_event", "n_censor", "survival", "std_err",
+             "ci_lower", "ci_upper", "std_err_log")
+)
+assert km["time"].to_list() == [5.0, 8.0, 12.0, 15.0, 20.0]
+assert km["n_risk"].to_list() == [6, 5, 3, 2, 1]
+
+cox_df = df.with_columns(pl.col("y").exp().alias("tt"), pl.lit(1).alias("ev"))
+zph = cox_df.select(ps.cox_zph("tt", "ev", "x1", "x2").alias("z")).unnest("z")
+assert zph["term"].to_list() == [["x1", "x2"]] and zph["global_df"][0] == 2
 ```
 
 ---
@@ -558,6 +591,20 @@ Releases append new fields at the end of existing Structs. In 0.10.0: `p_value_l
 indexes by position (`row[3]`, `rows()` tuple unpacking, `zip(columns, ...)` with a
 hard-coded list, or `assert df.width == 7`) breaks or silently picks the wrong value. The
 same applies to PyModel dicts: `.augment()` puts `resid_type` third, not last.
+0.11.0 appends many more (all additive, nothing renamed or reordered): `df` / means /
+intervals on the t-tests, `yuen_test`, `brunner_munzel`, `kruskal_wallis`,
+`brown_forsythe`; group / cell / marginal means on the three ANOVAs; one-sided tests on
+every TOST; `expected` / `residuals` on the chi-square tests; `se` / `ci_lower` /
+`ci_upper` on the association measures; `p_value_two_sided` on `clark_west`;
+`eliminated_models` / `step_p_values` on `model_confidence_set`; `dcov` / `dvar_x` /
+`dvar_y` on `distance_cor`; `z_skewness` / `z_kurtosis` on `dagostino`; inference fields on
+`logistic_regression`; `df` / `adjusted_gvif` on `generalized_vif`.
+
+**Association measures: `statistic` changed meaning in 0.11.0**
+In `cohen_kappa`, `cramers_v`, `phi_coefficient` and `contingency_coef`, `statistic` used to
+hold the standard error; it is now the z statistic (NaN for the last three) and the SE is
+in the new `se` field. Reading by name does not protect against this — code that took the
+SE from `statistic` must switch to `se`.
 
 **`with_intercept=` is deprecated — use `add_intercept=`**
 The `with_intercept` parameter still works but emits a `FutureWarning`. All new code should

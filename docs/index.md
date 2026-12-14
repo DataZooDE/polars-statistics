@@ -7,11 +7,21 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 ## Features
 
 - **Native Polars Expressions** — Full support for `group_by`, `over`, and lazy evaluation
-- **Statistical Tests** — Parametric, non-parametric, distributional, correlation, categorical, time-series (ACF/PACF, Ljung-Box, Durbin-Watson), forecast comparison, and TOST equivalence tests
-- **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions)
+- **Statistical Tests** — Parametric, non-parametric, distributional (incl. Wasserstein and MMD), correlation, categorical, time-series (ACF/PACF, Ljung-Box, Durbin-Watson), survival (Kaplan–Meier, log-rank), forecast comparison, and TOST equivalence tests
+- **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions), survival (Cox PH, AFT)
 - **Formula Syntax** — R-style formulas with polynomial and interaction effects
 - **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
 - **High Performance** — Rust-powered with zero-copy data transfer and automatic parallelization
+
+## What's New in 0.11.0
+
+Survival analysis (Kaplan–Meier, log-rank, Cox proportional hazards, AFT survival curves),
+Wasserstein and multivariate MMD tests, GLM likelihood inference (LR, score and Wald tests,
+profile CIs, cluster-robust covariance), quantile regression inference, `na_action=`, and
+new fields on many test outputs. One output changed meaning: the categorical association
+measures now report the z statistic in `statistic` and the SE in `se` — see
+[Upgrading from 0.10 to 0.11](migration.md#upgrading-from-010-to-011) and the
+[New in 0.11.0](API_REFERENCE.md#new-in-0110) index.
 
 ## What's New in 0.10.0
 

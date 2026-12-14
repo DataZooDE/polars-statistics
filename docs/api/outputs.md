@@ -521,6 +521,39 @@ Fewer than 2 finite observations give an all-NaN struct.
 
 ---
 
+## Two-Sample t-Test Output
+
+Returned by `ttest_ind` and `ttest_paired` (fields after `p_value` added in 0.11.0). See
+[Parametric Tests](tests/parametric.md#ttest_ind).
+
+```
+Struct {
+    statistic: Float64,
+    p_value: Float64,
+    df: Float64,         # Welch-Satterthwaite df when equal_var=False
+    mean_x: Float64,     # paired: the mean difference
+    mean_y: Float64,     # paired: NaN
+    ci_lower: Float64,   # CI of the difference, as R t.test
+    ci_upper: Float64,
+}
+```
+
+`yuen_test` returns `statistic`, `p_value`, `df`, `diff`, `trimmed_mean_x`,
+`trimmed_mean_y`, `ci_lower`, `ci_upper` (0.11.0, `WRS2::yuen`); `brown_forsythe` returns
+`statistic`, `p_value`, `df1`, `df2` (0.11.0).
+
+---
+
+## ANOVA Output
+
+`one_way_anova`, `two_way_anova` and `repeated_measures_anova` return flat structs; the
+full field lists (including the 0.11.0 group / cell / marginal means, total and subjects
+rows, Mauchly chi-square and corrected degrees of freedom) are on
+[Parametric Tests](tests/parametric.md#one_way_anova). List fields (`group_means`,
+`cell_means`, `condition_means`, …) follow argument order (one-way) or sorted-label order.
+
+---
+
 ## Two-Sample Distribution Test Output
 
 Returned by `ks_test_2sample` and `cvm_test_2sample`. See
@@ -819,6 +852,84 @@ Struct {
     n_observations: UInt32,
 }
 ```
+
+---
+
+## GLM Likelihood Inference Output
+
+Added in 0.11.0. See [Model Comparison & Heteroskedasticity](regression/inference.md#lr_test).
+
+```
+# ps.lr_test (anova(test = "LRT"))
+Struct {
+    statistic: Float64,        # (D_reduced - D_full) / dispersion
+    df: UInt32,
+    p_value: Float64,
+    deviance_reduced: Float64,
+    deviance_full: Float64,
+    dispersion: Float64,       # 1 for binomial / Poisson / negative binomial
+    n_observations: UInt32,
+}
+
+# ps.glm_score_test (anova(test = "Rao"), statmod::glm.scoretest)
+Struct {
+    statistic: Float64,
+    df: UInt32,
+    p_value: Float64,
+    z: List[Float64],          # one per added column
+    n_observations: UInt32,
+}
+
+# ps.profile_confint (confint(glm))
+Struct {
+    estimate: List[Float64],   # intercept first
+    lower: List[Float64],      # NaN when the profile grid does not reach the bound
+    upper: List[Float64],
+    n_observations: UInt32,
+}
+```
+
+`ps.wald_test(...)` is a plain function returning a `dict` with `statistic`, `df`,
+`p_value`, `f_statistic` and `df_residual`.
+
+---
+
+## Variance Decomposition Output
+
+Returned by `ps.variance_decomposition` (0.11.0, R `olsrr::ols_eigen_cindex`). See
+[Diagnostics](regression/diagnostics.md#variance_decomposition).
+
+```
+Struct {
+    eigenvalue: List[Float64],
+    condition_index: List[Float64],
+    proportions: List[List[Float64]],   # one inner list per eigenvalue
+    n_observations: UInt32,
+}
+```
+
+---
+
+## Quantile Process Output
+
+Returned by `ps.quantile_process` (0.11.0). One row per `(tau, term)`. See
+[Summary & Prediction](regression/summary-predict.md).
+
+```
+List[Struct {
+    tau: Float64,
+    term: String,
+    estimate: Float64,
+    std_error: Float64,    # NaN unless se= is given
+    statistic: Float64,
+    p_value: Float64,
+    conf_low: Float64,     # at level=
+    conf_high: Float64,
+}]
+```
+
+`ps.quantile_summary(se=...)` (0.11.0) fills `std_error`, `statistic` and `p_value` of the
+[Summary Output](#summary-output); they are NaN by default.
 
 ---
 

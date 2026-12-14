@@ -347,7 +347,11 @@ print(segment_results)
 
     # Compute per-segment mean differences and CIs from TOST results
     segments = segment_results["segment"].to_list()
-    tost_data = segment_results.with_columns(
+    tost_data = (
+        df_segments.group_by("segment")
+        .agg(ps.tost_t_test_two_sample("treatment", "control", delta=0.5).alias("tost"))
+        .sort("segment")
+    ).with_columns(
         pl.col("tost").struct.field("estimate").alias("est"),
         pl.col("tost").struct.field("ci_lower").alias("ci_lo"),
         pl.col("tost").struct.field("ci_upper").alias("ci_hi"),

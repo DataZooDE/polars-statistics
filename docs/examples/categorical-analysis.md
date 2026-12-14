@@ -75,7 +75,7 @@ result = observed.select(
 gof = result["gof"][0]
 print(f"Chi² statistic: {gof['statistic']:.2f}")
 print(f"p-value:        {gof['p_value']:.3f}")
-print(f"df:             {gof['df']}")
+print(f"df:             {gof['df']:.0f}")
 ```
 
 Expected output:
@@ -133,7 +133,7 @@ result = ct.select(
 g = result["g"][0]
 print(f"G statistic: {g['statistic']:.3f}")
 print(f"p-value:     {g['p_value']:.3f}")
-print(f"df:          {g['df']}")
+print(f"df:          {g['df']:.0f}")
 ```
 
 Expected output:
@@ -162,7 +162,7 @@ result = pl.select(
 m = result["mcnemar"][0]
 print(f"Chi² statistic: {m['statistic']:.1f}")
 print(f"p-value:        {m['p_value']:.3f}")
-print(f"df:             {m['df']}")
+print(f"df:             {m['df']:.0f}")
 ```
 
 Expected output:
@@ -214,8 +214,10 @@ result = ratings.select(
 
 k = result["kappa"][0]
 print(f"Kappa:     {k['estimate']:.3f}")
-print(f"SE:        {k['statistic']:.3f}")
+print(f"SE:        {k['se']:.3f}")
+print(f"z:         {k['statistic']:.2f}")
 print(f"p-value:   {k['p_value']:.6f}")
+print(f"95% CI:    [{k['ci_lower']:.3f}, {k['ci_upper']:.3f}]")
 ```
 
 Expected output:
@@ -223,10 +225,19 @@ Expected output:
 ```
 Kappa:     0.729
 SE:        0.153
+z:         4.77
 p-value:   0.000002
+95% CI:    [0.430, 1.028]
 ```
 
 A kappa of 0.73 indicates substantial agreement (0.61-0.80 is "substantial" on the Landis-Koch scale).
+
+!!! note "Changed in 0.11.0"
+
+    `statistic` is the z statistic `kappa / se`; before 0.11.0 it held the standard error,
+    which is now in `se`. The SE is upstream's approximation, not the Fleiss–Cohen–Everitt
+    SE of R `psych::cohen.kappa`, so z, the p-value and the Wald interval (which can
+    exceed 1) are approximate.
 
 ![Agreement heatmap](../assets/images/cat_agreement_heatmap.png)
 
@@ -299,6 +310,9 @@ Contingency coefficient: 0.102
 ```
 
 Both measures indicate a very weak association (values below 0.1 are typically considered negligible).
+`phi_coefficient`, `cramers_v` and `contingency_coef` report only the `estimate`: their
+`statistic`, `p_value`, `se`, `ci_lower` and `ci_upper` are NaN, since upstream provides no
+test or standard error for them. Test the association with `chisq_test` instead.
 
 !!! tip "Choosing the right association measure"
 
