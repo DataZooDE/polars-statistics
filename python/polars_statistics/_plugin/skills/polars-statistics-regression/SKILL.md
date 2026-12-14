@@ -35,6 +35,7 @@ Route here when the task involves:
 - Rank-deficient / aliased designs for OLS or WLS (`alias_tolerance`)
 - Standard errors / confidence intervals of predictions (`predict_se`, `se=True` on `*_predict`)
 - Robust (HC) or clustered covariance matrices for OLS/WLS (`hc_vcov`, `cluster_vcov`)
+- Cluster-robust covariance, LR / score / Wald tests and profile-likelihood CIs for GLMs (`.cluster_vcov`, `.lr_test`, `.score_test`, `.profile_confint`, `ps.lr_test`, `ps.glm_score_test`, `ps.profile_confint`, `ps.wald_test`)
 - Comparing nested linear models or an ANOVA table of a regression (`ps.nested_f_test`, `ps.anova_table`)
 - Testing for heteroskedasticity (`ps.breusch_pagan`, `ps.white_test`) or logistic separation (`ps.detect_separation`)
 - Leave-one-out / PRESS cross-validation without refitting (`press`, `Ridge.loo`, augment `loo_*` fields)
@@ -863,6 +864,50 @@ MovingBlockBootstrap(                     # (0.10.0) moving (non-circular) block
 # e.g. repr -> "StationaryBootstrap(expected_block_length=10.0, seed=None)". Full documentation (and the matching
 # ps.bootstrap_ci(method="moving_block") / ps.model_confidence_set(bootstrap_method="moving_block")) lives in the
 # polars-statistics-hypothesis-tests skill.
+```
+
+---
+
+### GLM inference: cluster vcov, LR / score / Wald tests, profile CIs (0.11.0)
+
+Classic GLM classes (`Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Gamma`,
+`Tweedie`) have `.cluster_vcov(x, y, clusters, cluster_type="hc0", cadjust=True)`
+(`sandwich::vcovCL`; note: GLMs need `y`, default `"hc0"`; HC2/HC3 raise),
+`.lr_test(reduced)` / `.model_lr_test()` (dicts `statistic, df, p_value`),
+`.profile_confint(x, y, level=0.95, offset=None)` -> `(p+1, 2)` (`confint(glm)`),
+`.score_test(x, y, x_add, offset=None)` (Rao; adds `z` per column) and
+`.wald_test(C, rhs=None, vcov=None)`. `PenalizedGLM.cluster_vcov(x, y, clusters)`;
+`AFT.cluster_vcov(x, time, event, clusters)` (defaults = `survreg(cluster=)`), `AFT.lr_test`.
+Expressions: `ps.lr_test(y, reduced=[...], full=[...], family=...)` ->
+`{statistic, df, p_value, deviance_reduced, deviance_full, dispersion, n_observations}`;
+`ps.glm_score_test(y, reduced=[...], added=[...], family=...)` -> `{statistic, df, p_value, z, n_observations}`;
+`ps.profile_confint(y, *x, family=..., level=0.95)` -> `{estimate, lower, upper, n_observations}`.
+Families: `"binomial"` (link logit/probit/cloglog), `"poisson"`, `"gamma"`/`"tweedie"`
+(`link_power`, `var_power`), `"negative_binomial"` (needs `theta`), `"gaussian"`; `weights=`, `offset=`.
+`ps.wald_test(beta, vcov, contrast, rhs=None, df_residual=None)` is a plain function.
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(0)
+n = 300
+firm = rng.integers(0, 30, n)
+x = rng.normal(size=(n, 2))
+y = rng.binomial(1, 1 / (1 + np.exp(-(0.3 + x[:, 0] - 0.5 * x[:, 1])))).astype(float)
+
+full = ps.Logistic().fit(x, y)
+reduced = ps.Logistic().fit(x[:, :1], y)
+V = full.cluster_vcov(x, y, firm)                       # (3, 3), intercept first
+print(full.lr_test(reduced))                            # {'statistic', 'df': 1, 'p_value'}
+print(full.profile_confint(x, y))                       # (3, 2) lower/upper
+print(full.wald_test(np.array([[0.0, 0.0, 1.0]]), vcov=V))     # cluster-robust Wald test of x2
+print(reduced.score_test(x[:, :1], y, x[:, 1:]))        # Rao test for adding x2
+
+df = pl.DataFrame({"y": y, "x1": x[:, 0], "x2": x[:, 1]})
+print(df.select(ps.lr_test("y", reduced=["x1"], full=["x1", "x2"]).alias("lr")).unnest("lr"))
+print(df.select(ps.profile_confint("y", "x1", "x2", family="binomial").alias("ci"))["ci"][0])
 ```
 
 ---

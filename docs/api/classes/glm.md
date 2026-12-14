@@ -84,6 +84,37 @@ The `*_predict` expressions take `se=True` for the same standard error as a trai
 the covariance — R `glm(family = quasipoisson)` (same coefficients); the value used is
 the `dispersion` getter (1 by default). Validated against R `glm` to 1e-6.
 
+### Cluster-robust covariance and likelihood inference (0.11.0)
+
+Every classic GLM class (`Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`,
+`Gamma`, `Tweedie`) has:
+
+```python
+model.cluster_vcov(X, y, clusters, cluster_type="hc0", cadjust=True)
+# (p+1, p+1) sandwich::vcovCL(glm, cluster = , type = ) — clusters 1-D, or 2-D (n, d) for
+# multi-way clustering; "hc0" (vcovCL's GLM default) or "hc1"
+full.lr_test(reduced)        # {statistic, df, p_value} — anova(reduced, full, test = "LRT")
+model.model_lr_test()        # vs the intercept-only model ("Model L.R.")
+model.profile_confint(X, y, level=0.95, offset=None)   # (p+1, 2) — confint(glm), R >= 4.4
+model.score_test(X, y, X_add, offset=None)
+# {statistic, df, p_value, z} — anova(fit, fit + X_add, test = "Rao"); z = statmod::glm.scoretest
+model.wald_test(C, rhs=None, vcov=None)
+# Wald χ² of C β = r on (intercept, coefficients); vcov= e.g. a cluster_vcov
+```
+
+The LR statistic is `(D_reduced − D_full)/φ` (φ = 1 for binomial / Poisson; the full
+fit's Pearson dispersion for Gamma / Tweedie; `−2 log L` difference for
+`NegativeBinomial`). `profile_confint` and `score_test` refit the unpenalized GLM of the
+same family and link on `X` / `y` (pass the fit's `offset`; prior weights are taken from
+the fit; `NegativeBinomial` holds `theta` at its estimate). `PenalizedGLM.cluster_vcov(X,
+y, clusters, ...)` gives the sandwich of the (penalized) estimating equation and
+`AFT.cluster_vcov(X, time, event, clusters, cluster_type="hc0", cadjust=False)`
+reproduces `survreg(..., cluster = id)`; `AFT` also has `lr_test` / `model_lr_test`. For
+data-free tests see [`ps.wald_test`](../regression/inference.md#wald_test) and the
+expressions [`ps.lr_test`, `ps.glm_score_test`, `ps.profile_confint`](../regression/inference.md#lr_test).
+Validated against upstream `r_validation_cluster` (vcovCL, survreg) and
+`r_validation_likelihood` (anova LRT / Rao, glm.scoretest, confint).
+
 ### Missing values (`na_action`, 0.11.0)
 
 Every classic GLM class takes `na_action=` (`"omit"` default, `"exclude"`, `"fail"`,

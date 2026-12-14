@@ -151,6 +151,65 @@ df.group_by("store").agg(
 
 ---
 
+## `lr_test`
+
+Likelihood-ratio test of nested GLMs, R `anova(glm(y ~ reduced), glm(y ~ full), test =
+"LRT")`: `(D_reduced − D_full)/φ` on `k_full − k_reduced` d.f. (φ = 1 for binomial /
+Poisson / negative binomial, the full model's Pearson dispersion otherwise). Both models
+are fitted by IRLS on the complete rows.
+
+```python
+ps.lr_test(
+    y, reduced, full,
+    family="binomial",      # "poisson", "gamma", "tweedie", "negative_binomial", "gaussian"
+    link=None,              # binomial: logit/probit/cloglog; poisson: log/identity/sqrt
+    var_power=1.5, link_power=0.0, theta=None,   # tweedie / gamma / negative_binomial
+    weights=None, offset=None, add_intercept=True,
+)
+```
+
+**Returns:** `{statistic, df, p_value, deviance_reduced, deviance_full, dispersion,
+n_observations}`. `reduced` may be empty (intercept-only) or a list of positions in
+`full`.
+
+## `glm_score_test`
+
+Rao score test for adding `added` to the reduced GLM, evaluated at the reduced fit only:
+`statistic` / `p_value` as `anova(fit0, fit1, test = "Rao")` (scaled by the larger
+model's dispersion), `z` per added column as `statmod::glm.scoretest`. Same family
+options as `lr_test`.
+
+```python
+ps.glm_score_test(y, reduced=["x1"], added=["x2", "x3"], family="poisson", offset="log_expo")
+```
+
+**Returns:** `{statistic, df, p_value, z (list), n_observations}`.
+
+## `profile_confint`
+
+Profile-likelihood confidence intervals, R `confint(glm(...), level=)` (R >= 4.4;
+`MASS::confint.glm` before). A bound the profiling grid does not reach is NaN.
+
+```python
+ps.profile_confint(y, *x, family="binomial", level=0.95, ...)
+```
+
+**Returns:** `{estimate, lower, upper, n_observations}` (lists, intercept first).
+
+## `wald_test`
+
+A plain function (not an expression) on any estimate and covariance:
+`ps.wald_test(beta, vcov, contrast, rhs=None, df_residual=None)` tests `H0: C β = r`
+with `W = (Cβ − r)ᵀ (C V Cᵀ)⁻¹ (Cβ − r)` on `q = rows(C)` d.f. (χ²), or `F = W/q` on
+`(q, df_residual)` when `df_residual` is given — `car::linearHypothesis`. Returns
+`{statistic, df, p_value, f_statistic, df_residual}`. Pass a `cluster_vcov` for a
+cluster-robust test; GLM classes also have `.wald_test(C, rhs=, vcov=)`.
+
+Validated against upstream `r_validation_likelihood` (glm, anova LRT / Rao,
+glm.scoretest, confint) and `r_validation_anova` (linearHypothesis).
+
+---
+
 ## See Also
 
 - [Diagnostics](diagnostics.md) — `augment` (incl. leave-one-out / PRESS fields),

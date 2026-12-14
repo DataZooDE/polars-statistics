@@ -77,6 +77,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nested_f_test_indices_fit`, `breusch_pagan_z_fit`, `variance_decomposition_fit`,
   `quantile_summary_fit_se` and `quantile_process_fit`, with new kwargs structs; `PenalizedGlmKwargs` keeps its 0.10 field set (the predict-only
   `interval` moved to `PenalizedGlmPredictKwargs`).
+- Regression: `cluster_vcov(x, y, clusters, cluster_type="hc0", cadjust=True)` on
+  `Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Gamma`, `Tweedie` and
+  `PenalizedGLM`, and `AFT.cluster_vcov(x, time, event, clusters)` (one- or multi-way;
+  R `sandwich::vcovCL` / `survreg(cluster =)`).
+- Regression: `lr_test(reduced)` and `model_lr_test()` on the classic GLM classes and
+  `AFT`; `profile_confint(x, y, level=, offset=)`, `score_test(x, y, x_add, offset=)` and
+  `wald_test(contrast, rhs=, vcov=)` on the classic GLM classes.
+- Regression: `ps.lr_test`, `ps.glm_score_test` and `ps.profile_confint` expressions
+  (R `anova(test = "LRT" / "Rao")`, `statmod::glm.scoretest`, `confint(glm)`) and the
+  `ps.wald_test(beta, vcov, contrast, rhs=, df_residual=)` function
+  (`car::linearHypothesis`); Rust API `glm_lr_test_fit`, `glm_score_test_fit`,
+  `glm_profile_confint_fit`.
 
 ### Fixed
 
