@@ -4513,3 +4513,52 @@ fn quantile_inference_fits() {
         .expect("rows");
     assert_eq!(rows.len(), 9);
 }
+
+#[test]
+fn glm_likelihood_fits() {
+    // Poisson counts on two predictors; the LR, score and profile-CI
+    // expressions are reachable and give finite results.
+    let x1: Vec<f64> = (0..40).map(|i| (i as f64) / 10.0).collect();
+    let x2: Vec<f64> = (0..40).map(|i| ((i * 7) % 11) as f64 / 5.0).collect();
+    let y: Vec<f64> = (0..40).map(|i| ((i * 3) % 7 + i / 8) as f64).collect();
+    let family = GlmFamilyKwargs {
+        family: "poisson".into(),
+        ..GlmFamilyKwargs::default()
+    };
+    let nested = GlmNestedKwargs {
+        n_reduced: 1,
+        family: family.clone(),
+    };
+    let lr_inputs = vec![
+        series_f64("y", &y),
+        series_f64("r1", &x1),
+        series_f64("f1", &x1),
+        series_f64("f2", &x2),
+    ];
+    let out = glm_lr_test_fit(&lr_inputs, &nested).expect("glm_lr_test_fit");
+    let lr = struct_f64_field(&out, "statistic");
+    assert!(lr.is_finite() && lr >= 0.0, "LR = {lr}");
+
+    let sc_inputs = vec![
+        series_f64("y", &y),
+        series_f64("r1", &x1),
+        series_f64("a1", &x2),
+    ];
+    let out = glm_score_test_fit(&sc_inputs, &nested).expect("glm_score_test_fit");
+    let rao = struct_f64_field(&out, "statistic");
+    assert!(rao.is_finite() && rao >= 0.0, "Rao = {rao}");
+
+    let ci_inputs = vec![series_f64("y", &y), series_f64("x1", &x1)];
+    let out = glm_profile_confint_fit(
+        &ci_inputs,
+        &GlmProfileKwargs {
+            level: 0.95,
+            family,
+        },
+    )
+    .expect("glm_profile_confint_fit");
+    let st = out.struct_().unwrap();
+    let lower = st.field_by_name("lower").unwrap();
+    let lower = lower.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(lower.len(), 2);
+}

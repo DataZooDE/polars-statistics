@@ -48,6 +48,12 @@ SHA256 = {
     "tests/fixtures/huber_joint_validation.rs": (
         "da8ae9361c73da0e7e8047c776f7f65777d9d3f02e925aff6d0bd2764c47c5e0"
     ),
+    "tests/fixtures/likelihood_validation.rs": (
+        "ed46afd5e95824b55c3c7064fa8de730ae21b7fae5159271a6be90526a1fd30c"
+    ),
+    "tests/fixtures/anova_validation.rs": (
+        "266c60026ca5b2502fca9bd018dd225f593be07b8bef678343f7351ae74163c4"
+    ),
     "tests/fixtures/loo_press_validation.rs": (
         "d2abddd3e502c1b3dde73b09a05a7cbb3320c650863973a0f4c5b2472ef3a50d"
     ),
