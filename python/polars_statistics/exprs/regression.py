@@ -7291,7 +7291,7 @@ def detect_separation(
 
 def nested_f_test(
     y: pl.Expr | str,
-    reduced: Sequence[pl.Expr | str],
+    reduced: Sequence[pl.Expr | str | int],
     full: Sequence[pl.Expr | str],
     add_intercept: bool | None = None,
     with_intercept: bool | None = None,
@@ -7347,15 +7347,19 @@ def nested_f_test(
             plugin_path=LIB,
             function_name="pl_nested_f_test_indices",
             args=[y.cast(pl.Float64), *_as_float_exprs(full)],
-            kwargs={"reduced": [int(r) for r in reduced], "with_intercept": bool(add_intercept)},
+            kwargs={
+                "reduced": [int(r) for r in reduced if isinstance(r, int)],
+                "with_intercept": bool(add_intercept),
+            },
             returns_scalar=True,
         )
     if any(isinstance(r, int) and not isinstance(r, bool) for r in reduced):
         raise TypeError("nested_f_test: `reduced` mixes column positions and columns")
+    reduced_cols = [r for r in reduced if not isinstance(r, int)]
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_nested_f_test",
-        args=[y.cast(pl.Float64), *_as_float_exprs(reduced), *_as_float_exprs(full)],
+        args=[y.cast(pl.Float64), *_as_float_exprs(reduced_cols), *_as_float_exprs(full)],
         kwargs={"n_reduced": len(reduced), "with_intercept": bool(add_intercept)},
         returns_scalar=True,
     )
