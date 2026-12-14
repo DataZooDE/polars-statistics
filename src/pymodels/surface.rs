@@ -8,9 +8,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use anofox_regression::diagnostics::{added_variable, partial_residuals, press, Augmentable};
+use anofox_regression::diagnostics::{
+    added_variable, partial_residuals, press, Augmentable, PartialResiduals,
+};
 use anofox_regression::inference::{
-    ClusterOptions, ClusterType, HcType, PredictSeOptions, PredictWithSe,
+    ClusterOptions, ClusterType, HcType, PredictSeOptions, PredictWithSe, PredictionSe,
 };
 use anofox_regression::solvers::FittedRegressor;
 use anofox_regression::{IntervalType, PredictionType};
@@ -32,7 +34,11 @@ pub(crate) fn parse_hc(hc_type: &str) -> PyResult<HcType> {
 }
 
 /// Build [`PredictSeOptions`] from the Python keyword arguments.
-fn predict_se_options(level: f64, interval: &str, scale: &str) -> PyResult<PredictSeOptions> {
+pub(crate) fn predict_se_options(
+    level: f64,
+    interval: &str,
+    scale: &str,
+) -> PyResult<PredictSeOptions> {
     if !(level > 0.0 && level < 1.0) {
         return Err(PyValueError::new_err(format!(
             "level must be in (0, 1), got {level}"
@@ -76,6 +82,14 @@ pub(crate) fn predict_se_dict<'py, F: PredictWithSe + ?Sized>(
     let r = fitted
         .predict_se(&x_mat, &options)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    prediction_se_to_dict(py, &r)
+}
+
+/// Convert a [`PredictionSe`] to the `predict_se` dict (see [`predict_se_dict`]).
+pub(crate) fn prediction_se_to_dict<'py>(
+    py: Python<'py>,
+    r: &PredictionSe,
+) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("fit", (&r.fit).into_numpy(py))?;
     dict.set_item("se_fit", (&r.se_fit).into_numpy(py))?;
@@ -182,7 +196,16 @@ pub(crate) fn partial_residuals_dict<'py, F: FittedRegressor + ?Sized>(
     let y_col = y.to_faer();
     let parts = partial_residuals(fitted, &x_mat, &y_col)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let n = x_mat.nrows();
+    partial_residuals_to_dict(py, &parts, x_mat.nrows())
+}
+
+/// Convert per-term [`PartialResiduals`] (`n` rows) to the
+/// `partial_residuals` dict (see [`partial_residuals_dict`]).
+pub(crate) fn partial_residuals_to_dict<'py>(
+    py: Python<'py>,
+    parts: &[PartialResiduals],
+    n: usize,
+) -> PyResult<Bound<'py, PyDict>> {
     let k = parts.len();
     let component = Mat::from_fn(n, k, |i, j| parts[j].component[i]);
     let partial = Mat::from_fn(n, k, |i, j| parts[j].partial_residual[i]);

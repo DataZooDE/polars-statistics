@@ -9,7 +9,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use anofox_regression::diagnostics::{augment, augment_with, Augmentable};
+use anofox_regression::diagnostics::{augment, augment_with, Augment, Augmentable};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -57,7 +57,14 @@ pub(crate) fn augment_dict<'py, M: Augmentable + ?Sized>(
         None => augment(fitted, &x_mat, &y_col, w_col.as_ref()),
     }
     .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    augment_to_dict(py, &result)
+}
 
+/// Convert an upstream [`Augment`] to the `augment` dict (see [`augment_dict`]).
+pub(crate) fn augment_to_dict<'py>(
+    py: Python<'py>,
+    result: &Augment,
+) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     dict.set_item("fitted", (&result.fitted).into_numpy(py))?;
     dict.set_item("residual", (&result.residual).into_numpy(py))?;

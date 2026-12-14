@@ -153,18 +153,7 @@ impl PyAFT {
             )));
         }
 
-        let mut event_bool = Vec::with_capacity(n);
-        for (i, &v) in event.iter().enumerate() {
-            if v == 0.0 {
-                event_bool.push(false);
-            } else if v == 1.0 {
-                event_bool.push(true);
-            } else {
-                return Err(PyValueError::new_err(format!(
-                    "event[{i}] must be 0 or 1 (got {v}); R's 1/2 coding is not accepted"
-                )));
-            }
-        }
+        let event_bool = parse_event(&event)?;
 
         let x_mat = x.to_faer();
         let time_col = time.to_faer();
@@ -263,6 +252,118 @@ impl PyAFT {
             .as_ref()
             .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
         Ok(fitted.predict_cdf(&x.to_faer(), t).into_numpy(py))
+    }
+
+    /// Standardized residuals ``zᵢ = (log tᵢ − ηᵢ)/σ`` (Harrell RMS §18.3);
+    /// for a correct model their censored distribution is the error
+    /// distribution. Pass the data of the fit.
+    fn standardized_residuals<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::errors::validate_xy("AFT", &x, &time)?;
+        Ok(fitted
+            .standardized_residuals(&x.to_faer(), &time.to_faer())
+            .into_numpy(py))
+    }
+
+    /// Cox–Snell residuals ``−log S(tᵢ | xᵢ)``: unit exponential (censored)
+    /// for a correct model. Pass the data of the fit.
+    fn cox_snell_residuals<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        crate::pymodels::errors::validate_xy("AFT", &x, &time)?;
+        Ok(fitted
+            .cox_snell_residuals(&x.to_faer(), &time.to_faer())
+            .into_numpy(py))
+    }
+
+    /// Per-observation score contributions ``(n, k)`` at the estimate, in the
+    /// parameter order of :attr:`vcov`: intercept (if fitted), the
+    /// coefficients, then ``log σ`` when the scale is estimated (the meat of
+    /// a sandwich covariance; their column sums are 0 for an unpenalized
+    /// fit). Pass the data of the fit.
+    fn score_contributions<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        time: PyReadonlyArray1<'py, f64>,
+        event: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let event_bool = parse_event(&event)?;
+        let m = fitted
+            .score_contributions(&x.to_faer(), &time.to_faer(), &event_bool)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((&m).into_numpy(py))
+    }
+
+    /// Survival curves ``S(t | x)`` of every row of ``x`` at each of ``times``
+    /// (R ``psurvreg(times, η, σ, dist, lower.tail = FALSE)``); ``S = 1`` for
+    /// ``t <= 0``.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of shape (n_rows, n_times)
+    fn survival_curve<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        times: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let xa = x.as_array();
+        let rows: Vec<Vec<f64>> = xa
+            .rows()
+            .into_iter()
+            .map(|r| fitted.survival_curve(&r.to_vec(), &times))
+            .collect();
+        Ok(rows_matrix(py, &rows, times.len()))
+    }
+
+    /// Survival-time quantiles of every row of ``x`` at each of ``probs`` (R
+    /// ``predict(survreg, type = "quantile", p = probs)``): 0 at ``p = 0``,
+    /// ``inf`` at ``p = 1``, NaN outside ``[0, 1]``.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of shape (n_rows, n_probs)
+    fn quantiles<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        probs: Vec<f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("AFT"))?;
+        let xa = x.as_array();
+        let rows: Vec<Vec<f64>> = xa
+            .rows()
+            .into_iter()
+            .map(|r| fitted.quantiles(&r.to_vec(), &probs))
+            .collect();
+        Ok(rows_matrix(py, &rows, probs.len()))
     }
 
     fn is_fitted(&self) -> bool {
@@ -593,4 +694,30 @@ impl PyAFT {
     fn summary(slf: &Bound<'_, Self>) -> PyResult<String> {
         crate::pymodels::ergonomics::generic_summary(slf.as_any())
     }
+}
+
+/// Parse the 0/1 `event` indicator (bool / int / float); anything else
+/// (e.g. R's 1/2 coding) raises `ValueError`.
+fn parse_event(event: &[f64]) -> PyResult<Vec<bool>> {
+    event
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| {
+            if v == 0.0 {
+                Ok(false)
+            } else if v == 1.0 {
+                Ok(true)
+            } else {
+                Err(PyValueError::new_err(format!(
+                    "event[{i}] must be 0 or 1 (got {v}); R's 1/2 coding is not accepted"
+                )))
+            }
+        })
+        .collect()
+}
+
+/// Row-major rows (each `k` long) as an `(n, k)` numpy array.
+fn rows_matrix<'py>(py: Python<'py>, rows: &[Vec<f64>], k: usize) -> Bound<'py, PyArray2<f64>> {
+    let m = faer::Mat::from_fn(rows.len(), k, |i, j| rows[i][j]);
+    (&m).into_numpy(py)
 }

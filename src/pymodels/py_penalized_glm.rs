@@ -323,6 +323,133 @@ impl PyPenalizedGLM {
         Ok(fitted.predict_linear(&x_mat).into_numpy(py))
     }
 
+    /// Per-observation diagnostics of the fit (R ``broom::augment`` of the
+    /// ``glm``): fitted mean, residual (deviance by default), standardized /
+    /// studentized residuals, leverage, Cook's distance, DFFITS and the
+    /// approximate leave-one-out fit. Pass the training data (without the
+    /// offset). Unpenalized fits only (``lambda_=0`` and flat priors).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The feature matrix used to fit the model.
+    /// y : array-like of shape (n_samples,)
+    ///     The target values used to fit the model.
+    /// residual_type : str, optional
+    ///     ``"deviance"`` (default), ``"pearson"``, or ``"response"``.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     Same keys as :meth:`Poisson.augment`.
+    #[pyo3(signature = (x, y, residual_type=None))]
+    fn augment<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        residual_type: Option<String>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
+        crate::pymodels::errors::validate_xy("PenalizedGLM", &x, &y)?;
+        let x_mat = x.to_faer();
+        let y_col = y.to_faer();
+        let rt = match residual_type.as_deref() {
+            Some(r) => crate::expressions::parse_residual_type(r).map_err(PyValueError::new_err)?,
+            None => anofox_regression::diagnostics::ResidualType::Deviance,
+        };
+        let a = fitted
+            .augment_with(&x_mat, &y_col, rt)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        crate::pymodels::augment::augment_to_dict(py, &a)
+    }
+
+    /// Predictions with standard errors and confidence intervals (R
+    /// ``predict.glm(se.fit = TRUE, type = ...)``; intervals are
+    /// ``linkinv(eta ∓ z·se_link)``). Needs ``compute_inference=True``.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     New data (same feature columns as the fit).
+    /// offset : numpy.ndarray of shape (n_samples,), optional
+    ///     Offset for the new rows, added to the linear predictor.
+    /// level : float, default 0.95
+    ///     Interval level in (0, 1).
+    /// interval : str, default "confidence"
+    ///     Only ``"confidence"`` is defined for GLMs.
+    /// scale : str, default "response"
+    ///     ``"response"`` or ``"link"``.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se_fit``, ``lower``, ``upper``, ``df``,
+    ///     ``residual_scale``, ``level``, ``interval``, ``scale``.
+    #[pyo3(signature = (x, offset=None, level=0.95, interval="confidence", scale="response"))]
+    fn predict_se<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        offset: Option<PyReadonlyArray1<'py, f64>>,
+        level: f64,
+        interval: &str,
+        scale: &str,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
+        let options = crate::pymodels::surface::predict_se_options(level, interval, scale)?;
+        let x_mat = x.to_faer();
+        let o = crate::pymodels::glm_common::offset_col(
+            "PenalizedGLM.predict_se",
+            offset,
+            x_mat.nrows(),
+        )?;
+        let r = match o {
+            Some(o) => fitted.predict_se_with_offset(&x_mat, &o, &options),
+            None => {
+                use anofox_regression::inference::PredictWithSe;
+                fitted.predict_se(&x_mat, &options)
+            }
+        }
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        crate::pymodels::surface::prediction_se_to_dict(py, &r)
+    }
+
+    /// Component-plus-residual data (R ``residuals(glm, type = "partial")``):
+    /// working residual plus ``b_j (x_j − mean(x_j))`` per feature. Pass the
+    /// training data (without the offset).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``terms`` (0-based feature columns), ``component`` and
+    ///     ``partial_residual`` (``(n_samples, n_terms)``).
+    fn partial_residuals<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("PenalizedGLM"))?;
+        crate::pymodels::errors::validate_xy("PenalizedGLM", &x, &y)?;
+        let xa = x.as_array();
+        let cols: Vec<Vec<f64>> = (0..xa.ncols()).map(|j| xa.column(j).to_vec()).collect();
+        let yv: Vec<f64> = y.as_array().to_vec();
+        let parts =
+            anofox_regression::diagnostics::partial_residuals_glm(fitted.result(), &yv, &cols)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        crate::pymodels::surface::partial_residuals_to_dict(py, &parts, yv.len())
+    }
+
     fn is_fitted(&self) -> bool {
         self.fitted.is_some()
     }
