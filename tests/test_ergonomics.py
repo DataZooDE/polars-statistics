@@ -195,6 +195,10 @@ def test_to_dict_values_are_json_like(reg_data):
 # =============================================================================
 
 
+# Output fields of ttest_ind (df ... ci_upper appended in 0.11.0).
+_TTEST_FIELDS = {"statistic", "p_value", "df", "mean_x", "mean_y", "ci_lower", "ci_upper"}
+
+
 @pytest.fixture
 def ttest_result_df():
     df = pl.DataFrame(
@@ -206,25 +210,25 @@ def ttest_result_df():
 def test_struct_to_dict_single_row(ttest_result_df):
     d = ps.struct_to_dict(ttest_result_df)
     assert isinstance(d, dict)
-    assert set(d) == {"statistic", "p_value"}
+    assert set(d) == _TTEST_FIELDS
     assert isinstance(d["statistic"], float)
 
 
 def test_struct_to_dict_explicit_column(ttest_result_df):
     d = ps.struct_to_dict(ttest_result_df, "test")
-    assert set(d) == {"statistic", "p_value"}
+    assert set(d) == _TTEST_FIELDS
 
 
 def test_unnest_basic(ttest_result_df):
     out = ps.unnest(ttest_result_df)
     assert isinstance(out, pl.DataFrame)
-    assert set(out.columns) == {"statistic", "p_value"}
+    assert set(out.columns) == _TTEST_FIELDS
     assert out.height == 1
 
 
 def test_unnest_prefix(ttest_result_df):
     out = ps.unnest(ttest_result_df, prefix="ttest_")
-    assert set(out.columns) == {"ttest_statistic", "ttest_p_value"}
+    assert set(out.columns) == {f"ttest_{f}" for f in _TTEST_FIELDS}
 
 
 def test_unnest_keeps_other_columns():
@@ -276,4 +280,4 @@ def test_unnest_errors_on_wrong_column():
 def test_unnest_auto_resolves_single_struct(ttest_result_df):
     # No column arg, single struct column -> resolves automatically.
     out = ps.unnest(ttest_result_df)
-    assert set(out.columns) == {"statistic", "p_value"}
+    assert set(out.columns) == _TTEST_FIELDS

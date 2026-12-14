@@ -1,6 +1,7 @@
 //! PyO3 wrappers for bootstrap methods.
 
 use numpy::{PyArray1, PyArray2, PyReadonlyArray1};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use anofox_statistics::{CircularBlockBootstrap, MovingBlockBootstrap, StationaryBootstrap};
@@ -91,6 +92,43 @@ impl PyStationaryBootstrap {
         PyArray2::from_vec2(py, &samples)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
     }
+    /// Draw the bootstrap indices of a single sample.
+    ///
+    /// A new block starts at a uniform random index with probability
+    /// ``1 / expected_block_length`` after every draw; otherwise the next index is the
+    /// previous one plus 1, wrapping from ``n - 1`` to 0.
+    ///
+    /// The method draws from the same random stream as ``sample`` and ``samples``:
+    /// every call advances it, so repeated calls give different indices, and
+    /// ``sample(data)`` equals ``data[sample_indices(len(data))]`` on two objects
+    /// built with the same seed.
+    ///
+    /// Parameters
+    /// ----------
+    /// n : int
+    ///     Length of the original series; indices lie in ``[0, n)``.
+    /// length : int, optional
+    ///     Number of indices to draw (default: ``n``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of int64
+    ///     Indices into the original series (empty if ``n`` or ``length`` is 0).
+    #[pyo3(signature = (n, length=None))]
+    fn sample_indices<'py>(
+        &mut self,
+        py: Python<'py>,
+        n: usize,
+        length: Option<usize>,
+    ) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let idx = self.inner.sample_indices(n, length.unwrap_or(n));
+        let out = idx
+            .into_iter()
+            .map(|i| i64::try_from(i).map_err(|e| PyValueError::new_err(e.to_string())))
+            .collect::<PyResult<Vec<i64>>>()?;
+        Ok(PyArray1::from_vec(py, out))
+    }
+
     /// Expected (mean) block length passed at construction.
     #[getter]
     fn expected_block_length(&self) -> f64 {
@@ -210,6 +248,43 @@ impl PyCircularBlockBootstrap {
         PyArray2::from_vec2(py, &samples)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
     }
+    /// Draw the bootstrap indices of a single sample.
+    ///
+    /// Blocks of ``block_length`` consecutive indices start at a uniform random
+    /// index in ``[0, n)`` and wrap around from ``n - 1`` to 0; the last block is truncated
+    /// to fill ``length``.
+    ///
+    /// The method draws from the same random stream as ``sample`` and ``samples``:
+    /// every call advances it, so repeated calls give different indices, and
+    /// ``sample(data)`` equals ``data[sample_indices(len(data))]`` on two objects
+    /// built with the same seed.
+    ///
+    /// Parameters
+    /// ----------
+    /// n : int
+    ///     Length of the original series; indices lie in ``[0, n)``.
+    /// length : int, optional
+    ///     Number of indices to draw (default: ``n``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of int64
+    ///     Indices into the original series (empty if ``n`` or ``length`` is 0).
+    #[pyo3(signature = (n, length=None))]
+    fn sample_indices<'py>(
+        &mut self,
+        py: Python<'py>,
+        n: usize,
+        length: Option<usize>,
+    ) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let idx = self.inner.sample_indices(n, length.unwrap_or(n));
+        let out = idx
+            .into_iter()
+            .map(|i| i64::try_from(i).map_err(|e| PyValueError::new_err(e.to_string())))
+            .collect::<PyResult<Vec<i64>>>()?;
+        Ok(PyArray1::from_vec(py, out))
+    }
+
     /// Fixed block length passed at construction.
     #[getter]
     fn block_length(&self) -> usize {
@@ -333,6 +408,43 @@ impl PyMovingBlockBootstrap {
 
         PyArray2::from_vec2(py, &samples)
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))
+    }
+
+    /// Draw the bootstrap indices of a single sample.
+    ///
+    /// Blocks of ``min(block_length, n)`` consecutive indices start uniformly at
+    /// one of the ``n - k + 1`` positions that keep the block inside the series (no
+    /// wrap-around); the last block is truncated to fill ``length``.
+    ///
+    /// The method draws from the same random stream as ``sample`` and ``samples``:
+    /// every call advances it, so repeated calls give different indices, and
+    /// ``sample(data)`` equals ``data[sample_indices(len(data))]`` on two objects
+    /// built with the same seed.
+    ///
+    /// Parameters
+    /// ----------
+    /// n : int
+    ///     Length of the original series; indices lie in ``[0, n)``.
+    /// length : int, optional
+    ///     Number of indices to draw (default: ``n``).
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of int64
+    ///     Indices into the original series (empty if ``n`` or ``length`` is 0).
+    #[pyo3(signature = (n, length=None))]
+    fn sample_indices<'py>(
+        &mut self,
+        py: Python<'py>,
+        n: usize,
+        length: Option<usize>,
+    ) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let idx = self.inner.sample_indices(n, length.unwrap_or(n));
+        let out = idx
+            .into_iter()
+            .map(|i| i64::try_from(i).map_err(|e| PyValueError::new_err(e.to_string())))
+            .collect::<PyResult<Vec<i64>>>()?;
+        Ok(PyArray1::from_vec(py, out))
     }
 
     /// Fixed block length passed at construction.

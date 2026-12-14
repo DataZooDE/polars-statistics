@@ -13,6 +13,9 @@ use super::py_ttest_ind::TestResult;
 /// with equal variances. It is more robust to departures from normality
 /// than Levene's test.
 ///
+/// After ``fit``: ``statistic`` (F), ``p_value``, and the F degrees of freedom
+/// ``df1`` (k - 1) and ``df2`` (N - k), as R ``car::leveneTest(center = median)``.
+///
 /// Examples
 /// --------
 /// >>> import numpy as np
@@ -23,10 +26,12 @@ use super::py_ttest_ind::TestResult;
 /// >>>
 /// >>> test = BrownForsythe()
 /// >>> test.fit(x, y)
-/// >>> print(test.statistic, test.p_value)
+/// >>> print(test.statistic, test.p_value, test.df1, test.df2)
 #[pyclass(name = "BrownForsythe")]
 pub struct PyBrownForsythe {
     fitted: Option<TestResult>,
+    /// F degrees of freedom (df1, df2) of the fitted test.
+    dfs: Option<(f64, f64)>,
 }
 
 #[pymethods]
@@ -34,7 +39,10 @@ impl PyBrownForsythe {
     /// Create a new Brown-Forsythe test.
     #[new]
     fn new() -> Self {
-        Self { fitted: None }
+        Self {
+            fitted: None,
+            dfs: None,
+        }
     }
 
     /// Perform the Brown-Forsythe test on two samples.
@@ -68,6 +76,7 @@ impl PyBrownForsythe {
             n1: x_vec.len(),
             n2: Some(y_vec.len()),
         });
+        slf.dfs = Some((result.df1, result.df2));
 
         Ok(slf)
     }
@@ -92,6 +101,22 @@ impl PyBrownForsythe {
         self.fitted
             .as_ref()
             .map(|r| r.p_value)
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("BrownForsythe"))
+    }
+
+    /// Numerator degrees of freedom of the F statistic (k - 1).
+    #[getter]
+    fn df1(&self) -> PyResult<f64> {
+        self.dfs
+            .map(|d| d.0)
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("BrownForsythe"))
+    }
+
+    /// Denominator degrees of freedom of the F statistic (N - k).
+    #[getter]
+    fn df2(&self) -> PyResult<f64> {
+        self.dfs
+            .map(|d| d.1)
             .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("BrownForsythe"))
     }
 

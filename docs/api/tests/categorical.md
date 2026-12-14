@@ -134,7 +134,11 @@ ps.chisq_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(List(Float64)), residuals: List(List(Float64))}`
+
+- `expected`: expected counts under independence, one inner list per table row (R `chisq.test()$expected`).
+- `residuals`: Pearson residuals `(o - e) / sqrt(e)`, same layout (R `chisq.test()$residuals`). They are never continuity corrected, also with `correction=True`.
+- `expected` and `residuals` were added in 0.11.0. On error the scalars are NaN and the lists empty.
 
 **Null hypothesis:** The row and column variables are independent (no association).
 
@@ -155,6 +159,10 @@ df.select(ps.chisq_test("counts", n_rows=2, n_cols=2))
 
 # 3x3 table analysis
 df.select(ps.chisq_test("frequencies", n_rows=3, n_cols=3))
+
+# Which cells drive the association? Pearson residuals per cell
+res = df.select(ps.chisq_test("counts", n_rows=2, n_cols=2).alias("r")).item()
+res["expected"], res["residuals"]
 ```
 
 **When to avoid:**
@@ -176,7 +184,9 @@ ps.chisq_goodness_of_fit(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(Float64), residuals: List(Float64)}`
+
+`expected` holds the expected count and `residuals` the Pearson residual `(o - e) / sqrt(e)` of each category (R `chisq.test(x, p = p)$expected` / `$residuals`). Both were added in 0.11.0; on error they are empty.
 
 **Null hypothesis:** The observed distribution matches the expected distribution.
 
@@ -210,7 +220,9 @@ ps.g_test(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32}`
+**Returns:** `Struct{statistic: Float64, p_value: Float64, df: Float64, n: UInt32, expected: List(List(Float64))}`
+
+`expected` (added in 0.11.0) holds the expected counts under independence, one inner list per table row; it is empty on error.
 
 **Null hypothesis:** The row and column variables are independent.
 
@@ -397,12 +409,26 @@ ps.cohen_kappa(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64 (kappa), statistic: Float64 (se), p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+- `estimate`: kappa (matches R `psych::cohen.kappa`).
+- `statistic`: the z statistic `kappa / se`; `p_value` is its two-sided normal p-value.
+- `se`: standard error; `ci_lower` / `ci_upper`: 95% Wald interval `kappa ∓ qnorm(0.975) · se`.
+
+!!! warning "Changed in 0.11.0"
+    `statistic` used to hold the standard error. It now holds z, and the SE is in the new
+    `se` field. `se`, `ci_lower` and `ci_upper` were appended after `p_value`.
+
+!!! note "Standard error"
+    The SE is upstream anofox-statistics' approximation. It does not equal the
+    Fleiss, Cohen & Everitt (1969) large-sample SE that `psych::cohen.kappa` reports
+    (for the 3 × 3 example in the tests: 0.150 vs 0.067), and `statistic`, `p_value`
+    and the interval inherit the difference. Treat them as approximate.
 
 **Null hypothesis:** Agreement is no better than chance (κ = 0).
 
 **Parameters:**
-- `weighted=True`: Uses linear weights for ordinal categories (penalizes disagreements by distance)
+- `weighted=True`: Uses linear weights for ordinal categories (penalizes disagreements by distance). With 3 or more categories this matches `psych::cohen.kappa(x, w = abs(outer(1:k, 1:k, "-")))`; with 2 categories it is the unweighted kappa.
 
 **Interpretation (Landis & Koch, 1977):**
 | κ | Agreement Level |
@@ -443,7 +469,9 @@ ps.cramers_v(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+Only `estimate` is filled. Upstream anofox-statistics gives no test statistic, p-value, SE or confidence interval for this measure, so the other fields are NaN; use `chisq_test` for the test of independence. (Since 0.11.0 `statistic` is reserved for a z statistic and `se`, `ci_lower`, `ci_upper` are appended; before, `statistic` was documented as the SE and was always NaN.)
 
 **Interpretation:**
 | V | Association |
@@ -475,7 +503,9 @@ ps.phi_coefficient(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+Only `estimate` is filled. Upstream anofox-statistics gives no test statistic, p-value, SE or confidence interval for this measure, so the other fields are NaN; use `chisq_test` for the test of independence. (Since 0.11.0 `statistic` is reserved for a z statistic and `se`, `ci_lower`, `ci_upper` are appended; before, `statistic` was documented as the SE and was always NaN.)
 
 **Range:** -1 to +1 (can be negative unlike Cramér's V)
 - φ = +1: Perfect positive association
@@ -505,7 +535,9 @@ ps.contingency_coef(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, se: Float64, ci_lower: Float64, ci_upper: Float64}`
+
+Only `estimate` is filled. Upstream anofox-statistics gives no test statistic, p-value, SE or confidence interval for this measure, so the other fields are NaN; use `chisq_test` for the test of independence. (Since 0.11.0 `statistic` is reserved for a z statistic and `se`, `ci_lower`, `ci_upper` are appended; before, `statistic` was documented as the SE and was always NaN.)
 
 **Range:** 0 to √((k-1)/k) where k = min(n_rows, n_cols)
 

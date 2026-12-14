@@ -103,15 +103,38 @@ pub fn clark_west_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let e1_vec: Vec<f64> = e1.into_no_null_iter().collect();
     let e2_vec: Vec<f64> = e2.into_no_null_iter().collect();
 
-    match clark_west(&e1_vec, &e2_vec, h) {
-        Ok(result) => generic_stats_output(result.statistic, result.p_value, "clark_west"),
-        Err(_) => generic_stats_output(f64::NAN, f64::NAN, "clark_west"),
-    }
+    let (statistic, p_value, p_value_two_sided) = match clark_west(&e1_vec, &e2_vec, h) {
+        Ok(r) => (r.statistic, r.p_value, r.p_value_two_sided),
+        Err(_) => (f64::NAN, f64::NAN, f64::NAN),
+    };
+    StructChunked::from_series(
+        "clark_west".into(),
+        1,
+        [
+            &Series::new("statistic".into(), &[statistic]),
+            &Series::new("p_value".into(), &[p_value]),
+            &Series::new("p_value_two_sided".into(), &[p_value_two_sided]),
+        ]
+        .into_iter(),
+    )
+    .map(|ca| ca.into_series())
+}
+
+/// Clark-West output type. Field order: statistic, p_value (one-sided, upper tail),
+/// then (appended in 0.11.0) p_value_two_sided = 2 * P(Z > |statistic|).
+#[cfg(feature = "python")]
+fn clark_west_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = vec![
+        Field::new("statistic".into(), DataType::Float64),
+        Field::new("p_value".into(), DataType::Float64),
+        Field::new("p_value_two_sided".into(), DataType::Float64),
+    ];
+    Ok(Field::new("clark_west".into(), DataType::Struct(fields)))
 }
 
 /// Clark-West test for nested model comparison.
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=stats_output_dtype)]
+#[polars_expr(output_type_func=clark_west_output_dtype)]
 fn pl_clark_west(inputs: &[Series]) -> PolarsResult<Series> {
     clark_west_fit(inputs)
 }
@@ -191,7 +214,11 @@ fn pl_spa_test(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// MCS output type. Field order: included_models, mcs_p_value, then (appended in
-/// 0.10.0) mcs_p_values (per model, indexed by model) and elimination_order.
+/// 0.10.0) mcs_p_values (per model, indexed by model) and elimination_order, then
+/// (appended in 0.11.0) eliminated_models (model indices in elimination order) and
+/// step_p_values (raw per-step p-values of the tested elimination steps; entry `k`
+/// belongs to `elimination_order[k]`; the list stops at the first step that is not
+/// eliminated, so it is a prefix of the elimination path).
 #[cfg(feature = "python")]
 fn mcs_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
     let fields = vec![
@@ -208,34 +235,53 @@ fn mcs_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
             "elimination_order".into(),
             DataType::List(Box::new(DataType::UInt32)),
         ),
+        // Appended in 0.11.0
+        Field::new(
+            "eliminated_models".into(),
+            DataType::List(Box::new(DataType::UInt32)),
+        ),
+        Field::new(
+            "step_p_values".into(),
+            DataType::List(Box::new(DataType::Float64)),
+        ),
     ];
     Ok(Field::new("mcs_result".into(), DataType::Struct(fields)))
 }
 
 /// Build the MCS output struct; `Err` gives empty lists and a NaN p-value.
 fn mcs_output(result: Result<MCSResult, StatError>) -> PolarsResult<Series> {
-    let (included, p_value, p_values, order): (Vec<u32>, f64, Vec<f64>, Vec<u32>) = match result {
+    let to_u32 = |v: &[usize]| v.iter().map(|&i| i as u32).collect::<Vec<u32>>();
+    let (included, p_value, p_values, order, eliminated, step_p) = match result {
         Ok(r) => (
-            r.included_models.iter().map(|&i| i as u32).collect(),
+            to_u32(&r.included_models),
             r.mcs_p_value,
             r.mcs_p_values,
-            r.elimination_order.iter().map(|&i| i as u32).collect(),
+            to_u32(&r.elimination_order),
+            to_u32(&r.eliminated_models),
+            r.elimination_sequence
+                .iter()
+                .map(|s| s.p_value)
+                .collect::<Vec<f64>>(),
         ),
-        Err(_) => (Vec::new(), f64::NAN, Vec::new(), Vec::new()),
+        Err(_) => (
+            Vec::new(),
+            f64::NAN,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ),
     };
-    let included_series = Series::new(
-        "included_models".into(),
-        [Series::new("".into(), &included)],
-    );
-    let p_value = Series::new("mcs_p_value".into(), &[p_value]);
-    let p_values_series = Series::new("mcs_p_values".into(), [Series::new("".into(), &p_values)]);
-    let order_series = Series::new("elimination_order".into(), [Series::new("".into(), &order)]);
-    StructChunked::from_series(
-        "mcs_result".into(),
-        1,
-        [&included_series, &p_value, &p_values_series, &order_series].into_iter(),
-    )
-    .map(|ca| ca.into_series())
+    let list = |name: &str, inner: Series| Series::new(name.into(), [inner]);
+    let fields = [
+        list("included_models", Series::new("".into(), &included)),
+        Series::new("mcs_p_value".into(), &[p_value]),
+        list("mcs_p_values", Series::new("".into(), &p_values)),
+        list("elimination_order", Series::new("".into(), &order)),
+        list("eliminated_models", Series::new("".into(), &eliminated)),
+        list("step_p_values", Series::new("".into(), &step_p)),
+    ];
+    StructChunked::from_series("mcs_result".into(), 1, fields.iter()).map(|ca| ca.into_series())
 }
 
 fn parse_mcs_statistic(s: &str) -> MCSStatistic {

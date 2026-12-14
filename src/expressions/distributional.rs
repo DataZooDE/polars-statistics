@@ -6,7 +6,9 @@ use pyo3_polars::derive::polars_expr;
 
 use anofox_statistics::{dagostino_k_squared, jarque_bera, shapiro_wilk};
 
-use crate::expressions::output_types::{generic_stats_output, jarque_bera_output};
+use crate::expressions::output_types::{
+    f64_struct_output, generic_stats_output, jarque_bera_output,
+};
 #[cfg(feature = "python")]
 use crate::expressions::output_types::{jarque_bera_output_dtype, stats_output_dtype};
 
@@ -29,21 +31,46 @@ fn pl_shapiro_wilk(inputs: &[Series]) -> PolarsResult<Series> {
     shapiro_wilk_fit(inputs)
 }
 
+/// Field names of the `dagostino` output struct (all Float64); `z_skewness`,
+/// `z_kurtosis` appended in 0.11.0.
+const DAGOSTINO_FIELDS: [&str; 4] = ["statistic", "p_value", "z_skewness", "z_kurtosis"];
+
+/// Output dtype of `dagostino`: struct{statistic, p_value, z_skewness, z_kurtosis}
+/// (all f64).
+#[cfg(feature = "python")]
+fn dagostino_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields = DAGOSTINO_FIELDS
+        .iter()
+        .map(|n| Field::new((*n).into(), DataType::Float64))
+        .collect();
+    Ok(Field::new("stats".into(), DataType::Struct(fields)))
+}
+
 /// Public Rust-callable variant. Same input contract as the `pl_dagostino` expression shim.
+///
+/// # Input contract
+/// `inputs[0]`: x (f64 Series).
+///
+/// Returns struct{statistic, p_value, z_skewness, z_kurtosis}: the omnibus
+/// `K^2 = z_skewness^2 + z_kurtosis^2` with its chi-square(2) p-value, the skewness
+/// z-score of D'Agostino (1970) (R `moments::agostino.test` `z`) and the kurtosis
+/// z-score of Anscombe & Glynn (1983) (R `moments::anscombe.test` `z`); all NaN on error.
 pub fn dagostino_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let x = super::inputs::as_f64(&inputs[0])?;
 
     let x_vec: Vec<f64> = x.into_no_null_iter().collect();
 
-    match dagostino_k_squared(&x_vec) {
-        Ok(result) => generic_stats_output(result.statistic, result.p_value, "dagostino"),
-        Err(_) => generic_stats_output(f64::NAN, f64::NAN, "dagostino"),
-    }
+    let vals = match dagostino_k_squared(&x_vec) {
+        Ok(r) => [r.statistic, r.p_value, r.z_skewness, r.z_kurtosis],
+        Err(_) => [f64::NAN; 4],
+    };
+    let fields: Vec<(&str, f64)> = DAGOSTINO_FIELDS.iter().copied().zip(vals).collect();
+    f64_struct_output("dagostino", &fields)
 }
 
 /// D'Agostino K-squared test for normality
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=stats_output_dtype)]
+#[polars_expr(output_type_func=dagostino_output_dtype)]
 fn pl_dagostino(inputs: &[Series]) -> PolarsResult<Series> {
     dagostino_fit(inputs)
 }

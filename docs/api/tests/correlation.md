@@ -145,7 +145,23 @@ ps.distance_cor(
 ) -> pl.Expr
 ```
 
-**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, ci_lower: Float64, ci_upper: Float64, n: UInt32}`
+**Returns:** `Struct{estimate: Float64, statistic: Float64, p_value: Float64, ci_lower: Float64,
+ci_upper: Float64, n: UInt32, dcov: Float64, dvar_x: Float64, dvar_y: Float64}`, as R
+`energy::dcor.test(x, y, R = n_permutations)`.
+
+- `estimate`: the distance correlation dCor `= dcov / sqrt(dvar_x * dvar_y)`.
+- `statistic`: `n * dcov^2`.
+- `dcov`, `dvar_x`, `dvar_y` (added in 0.11.0): the V-statistic distance covariance and the
+  distance variances of `x` and `y`, as square roots (R `energy::dcov(x, y)`, `dcov(x, x)`,
+  `dcov(y, y)`).
+- `p_value`: permutation p-value `(1 + #{T* >= T}) / (1 + n_permutations)`.
+- `ci_lower`, `ci_upper`: always `NaN` placeholders; no confidence interval is computed.
+
+> **`n_permutations=0`:** no permutation is drawn and `p_value` is exactly `1.0`. That value is a
+> placeholder, **not a test result** — use `n_permutations=0` only for the coefficients
+> (`estimate`, `dcov`, `dvar_x`, `dvar_y`, `statistic`).
+
+On error (fewer than 3 pairs, unequal lengths) all floats are `NaN` and `n` is 0.
 
 **Key property:** Distance correlation = 0 ⟺ X and Y are independent.
 
@@ -165,6 +181,9 @@ df.select(ps.distance_cor("x", "y", n_permutations=999))
 
 # Reproducible result
 df.select(ps.distance_cor("x", "y", seed=42))
+
+# Coefficients only (p_value is then a 1.0 placeholder)
+df.select(ps.distance_cor("x", "y", n_permutations=0).alias("dc")).unnest("dc")
 ```
 
 ---

@@ -13,6 +13,11 @@ use super::py_ttest_ind::TestResult;
 /// distribution. This test is based on the skewness and kurtosis
 /// of the sample.
 ///
+/// After ``fit``: ``statistic`` (K-squared), ``p_value`` (chi-square, 2 df) and the
+/// component z-scores ``z_skewness`` (D'Agostino 1970, R ``moments::agostino.test``)
+/// and ``z_kurtosis`` (Anscombe & Glynn 1983, R ``moments::anscombe.test``), with
+/// ``statistic = z_skewness**2 + z_kurtosis**2``.
+///
 /// Examples
 /// --------
 /// >>> import numpy as np
@@ -22,10 +27,12 @@ use super::py_ttest_ind::TestResult;
 /// >>>
 /// >>> test = DAgostino()
 /// >>> test.fit(x)
-/// >>> print(test.statistic, test.p_value)
+/// >>> print(test.statistic, test.p_value, test.z_skewness, test.z_kurtosis)
 #[pyclass(name = "DAgostino")]
 pub struct PyDAgostino {
     fitted: Option<TestResult>,
+    /// Component z-scores (z_skewness, z_kurtosis) of the fitted test.
+    z_scores: Option<(f64, f64)>,
 }
 
 #[pymethods]
@@ -33,7 +40,10 @@ impl PyDAgostino {
     /// Create a new D'Agostino-Pearson test.
     #[new]
     fn new() -> Self {
-        Self { fitted: None }
+        Self {
+            fitted: None,
+            z_scores: None,
+        }
     }
 
     /// Perform the D'Agostino-Pearson test on a sample.
@@ -68,6 +78,7 @@ impl PyDAgostino {
             n1: x_vec.len(),
             n2: None,
         });
+        slf.z_scores = Some((result.z_skewness, result.z_kurtosis));
 
         Ok(slf)
     }
@@ -92,6 +103,22 @@ impl PyDAgostino {
         self.fitted
             .as_ref()
             .map(|r| r.p_value)
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("DAgostino"))
+    }
+
+    /// Skewness z-score (D'Agostino 1970; R ``moments::agostino.test``).
+    #[getter]
+    fn z_skewness(&self) -> PyResult<f64> {
+        self.z_scores
+            .map(|z| z.0)
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("DAgostino"))
+    }
+
+    /// Kurtosis z-score (Anscombe & Glynn 1983; R ``moments::anscombe.test``).
+    #[getter]
+    fn z_kurtosis(&self) -> PyResult<f64> {
+        self.z_scores
+            .map(|z| z.1)
             .ok_or_else(|| crate::pymodels::errors::not_fitted_test_err("DAgostino"))
     }
 

@@ -11,11 +11,13 @@ use anofox_statistics::{
     Alternative,
 };
 
-use crate::expressions::output_types::fisher_output;
 #[cfg(feature = "python")]
 use crate::expressions::output_types::{
-    association_output_dtype, chisq_output_dtype, fisher_output_dtype, proportion_output_dtype,
-    stats_output_dtype,
+    association_output_dtype, chisq_gof_output_dtype, chisq_output_dtype, chisq_test_output_dtype,
+    fisher_output_dtype, g_test_output_dtype, proportion_output_dtype, stats_output_dtype,
+};
+use crate::expressions::output_types::{
+    f64_struct_output, fisher_output, list_f64_field, list_list_f64_field, struct_output,
 };
 
 /// Read a trailing `conf_level` scalar input at `idx`, defaulting to 0.95 when
@@ -87,23 +89,73 @@ fn chisq_output(statistic: f64, p_value: f64, df: f64, n: u32, name: &str) -> Po
     Ok(result.into_series())
 }
 
-/// Helper to create association output
+/// Chi-square output with trailing matrix fields: `chisq_output`'s four fields
+/// followed by each `(name, matrix)` as a `List(List(Float64))` field.
+fn chisq_matrix_output(
+    statistic: f64,
+    p_value: f64,
+    df: f64,
+    n: u32,
+    matrices: &[(&str, &[Vec<f64>])],
+    name: &str,
+) -> PolarsResult<Series> {
+    let mut fields = vec![
+        Series::new("statistic".into(), &[statistic]),
+        Series::new("p_value".into(), &[p_value]),
+        Series::new("df".into(), &[df]),
+        Series::new("n".into(), &[n]),
+    ];
+    for (field, m) in matrices {
+        fields.push(list_list_f64_field(field, m));
+    }
+    struct_output(name, &fields)
+}
+
+/// Association-measure output: `estimate`, `statistic` (the z statistic), `p_value`,
+/// `se`, `ci_lower`, `ci_upper`. Missing upstream values are NaN.
 fn association_output(
     estimate: f64,
     statistic: f64,
     p_value: f64,
+    se: f64,
+    ci: (f64, f64),
     name: &str,
 ) -> PolarsResult<Series> {
-    let estimate_s = Series::new("estimate".into(), &[estimate]);
-    let statistic_s = Series::new("statistic".into(), &[statistic]);
-    let p_value_s = Series::new("p_value".into(), &[p_value]);
+    f64_struct_output(
+        name,
+        &[
+            ("estimate", estimate),
+            ("statistic", statistic),
+            ("p_value", p_value),
+            ("se", se),
+            ("ci_lower", ci.0),
+            ("ci_upper", ci.1),
+        ],
+    )
+}
 
-    let result = StructChunked::from_series(
-        name.into(),
-        1,
-        [&estimate_s, &statistic_s, &p_value_s].into_iter(),
-    )?;
-    Ok(result.into_series())
+/// `association_output` from an upstream `AssociationResult`. Upstream has no test
+/// statistic or p-value for these measures (both NaN); `se` and the CI are NaN when
+/// upstream gives none.
+fn association_result_output(
+    r: Option<&anofox_statistics::AssociationResult>,
+    name: &str,
+) -> PolarsResult<Series> {
+    let nan = f64::NAN;
+    match r {
+        Some(r) => association_output(
+            r.estimate,
+            nan,
+            nan,
+            r.se.unwrap_or(nan),
+            (
+                r.conf_int_lower.unwrap_or(nan),
+                r.conf_int_upper.unwrap_or(nan),
+            ),
+            name,
+        ),
+        None => association_output(nan, nan, nan, nan, (nan, nan), name),
+    }
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_binom_test` expression shim.
@@ -260,6 +312,11 @@ fn pl_prop_test_two(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_chisq_test` expression shim.
+///
+/// Returns `statistic`, `p_value`, `df`, `n`, then (since 0.11.0) the `expected`
+/// counts and the Pearson `residuals` `(o - e) / sqrt(e)` as `List(List(Float64))`
+/// matrices (one inner list per table row; residuals are never continuity corrected,
+/// as R `chisq.test()$residuals`). On error the scalars are NaN and the lists empty.
 pub fn chisq_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     // Expects a flattened contingency table with dimensions
     let data = super::inputs::as_u32(&inputs[0])?;
@@ -287,26 +344,39 @@ pub fn chisq_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     match chisq_test(&observed, correction) {
         Ok(result) => {
             let total: usize = observed.iter().map(|r| r.iter().sum::<usize>()).sum();
-            chisq_output(
+            let residuals = result.residuals.unwrap_or_default();
+            chisq_matrix_output(
                 result.statistic,
                 result.p_value,
                 result.df,
                 total as u32,
+                &[("expected", &result.expected), ("residuals", &residuals)],
                 "chisq_test",
             )
         }
-        Err(_) => chisq_output(f64::NAN, f64::NAN, f64::NAN, 0, "chisq_test"),
+        Err(_) => chisq_matrix_output(
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            0,
+            &[("expected", &[]), ("residuals", &[])],
+            "chisq_test",
+        ),
     }
 }
 
 /// Chi-square test for contingency table
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=chisq_output_dtype)]
+#[polars_expr(output_type_func=chisq_test_output_dtype)]
 fn pl_chisq_test(inputs: &[Series]) -> PolarsResult<Series> {
     chisq_test_fit(inputs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_chisq_goodness_of_fit` expression shim.
+///
+/// Returns `statistic`, `p_value`, `df`, `n`, then (since 0.11.0) the `expected` counts
+/// and the Pearson `residuals` per category as `List(Float64)`. On error the scalars
+/// are NaN and the lists empty.
 pub fn chisq_goodness_of_fit_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let observed = super::inputs::as_u32(&inputs[0])?;
     let has_expected = inputs[1].bool()?.get(0).unwrap_or(false);
@@ -325,29 +395,47 @@ pub fn chisq_goodness_of_fit_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let expected_slice = expected_opt.as_deref();
 
-    match chisq_goodness_of_fit(&observed_vec, expected_slice) {
-        Ok(result) => {
-            let total: usize = observed_vec.iter().sum();
-            chisq_output(
-                result.statistic,
-                result.p_value,
-                result.df,
-                total as u32,
-                "chisq_gof",
-            )
-        }
-        Err(_) => chisq_output(f64::NAN, f64::NAN, f64::NAN, 0, "chisq_gof"),
-    }
+    let (stat, p, df, n, expected, residuals) =
+        match chisq_goodness_of_fit(&observed_vec, expected_slice) {
+            Ok(result) => {
+                let total: usize = observed_vec.iter().sum();
+                // Upstream stores the 1-D vectors as single-row matrices.
+                let first = |m: Vec<Vec<f64>>| m.into_iter().next().unwrap_or_default();
+                (
+                    result.statistic,
+                    result.p_value,
+                    result.df,
+                    total as u32,
+                    first(result.expected),
+                    first(result.residuals.unwrap_or_default()),
+                )
+            }
+            Err(_) => (f64::NAN, f64::NAN, f64::NAN, 0, Vec::new(), Vec::new()),
+        };
+    struct_output(
+        "chisq_gof",
+        &[
+            Series::new("statistic".into(), &[stat]),
+            Series::new("p_value".into(), &[p]),
+            Series::new("df".into(), &[df]),
+            Series::new("n".into(), &[n]),
+            list_f64_field("expected", &expected),
+            list_f64_field("residuals", &residuals),
+        ],
+    )
 }
 
 /// Chi-square goodness-of-fit test
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=chisq_output_dtype)]
+#[polars_expr(output_type_func=chisq_gof_output_dtype)]
 fn pl_chisq_goodness_of_fit(inputs: &[Series]) -> PolarsResult<Series> {
     chisq_goodness_of_fit_fit(inputs)
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_g_test` expression shim.
+///
+/// Returns `statistic`, `p_value`, `df`, `n`, then (since 0.11.0) the `expected` counts
+/// as a `List(List(Float64))` matrix (one inner list per table row; empty on error).
 pub fn g_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let data = super::inputs::as_u32(&inputs[0])?;
     let n_rows = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(2) as usize;
@@ -372,21 +460,29 @@ pub fn g_test_fit(inputs: &[Series]) -> PolarsResult<Series> {
     match g_test(&observed) {
         Ok(result) => {
             let total: usize = observed.iter().map(|r| r.iter().sum::<usize>()).sum();
-            chisq_output(
+            chisq_matrix_output(
                 result.statistic,
                 result.p_value,
                 result.df,
                 total as u32,
+                &[("expected", &result.expected)],
                 "g_test",
             )
         }
-        Err(_) => chisq_output(f64::NAN, f64::NAN, f64::NAN, 0, "g_test"),
+        Err(_) => chisq_matrix_output(
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            0,
+            &[("expected", &[])],
+            "g_test",
+        ),
     }
 }
 
 /// G-test (likelihood ratio test)
 #[cfg(feature = "python")]
-#[polars_expr(output_type_func=chisq_output_dtype)]
+#[polars_expr(output_type_func=g_test_output_dtype)]
 fn pl_g_test(inputs: &[Series]) -> PolarsResult<Series> {
     g_test_fit(inputs)
 }
@@ -549,6 +645,11 @@ fn pl_mcnemar_exact(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_cohen_kappa` expression shim.
+///
+/// Returns `estimate` (kappa), `statistic` (z = kappa / se), `p_value` (two-sided
+/// normal), `se`, and the 95% Wald interval `ci_lower` / `ci_upper`
+/// (`kappa -/+ qnorm(0.975) * se`), all from upstream `KappaResult`. Before 0.11.0
+/// `statistic` held the SE.
 pub fn cohen_kappa_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let data = super::inputs::as_u32(&inputs[0])?;
     let n_categories = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(2) as usize;
@@ -567,8 +668,18 @@ pub fn cohen_kappa_fit(inputs: &[Series]) -> PolarsResult<Series> {
     }
 
     match cohen_kappa(&matrix, weighted) {
-        Ok(result) => association_output(result.kappa, result.se, result.p_value, "cohen_kappa"),
-        Err(_) => association_output(f64::NAN, f64::NAN, f64::NAN, "cohen_kappa"),
+        Ok(r) => association_output(
+            r.kappa,
+            r.z,
+            r.p_value,
+            r.se,
+            (r.conf_int_lower, r.conf_int_upper),
+            "cohen_kappa",
+        ),
+        Err(_) => {
+            let nan = f64::NAN;
+            association_output(nan, nan, nan, nan, (nan, nan), "cohen_kappa")
+        }
     }
 }
 
@@ -580,6 +691,10 @@ fn pl_cohen_kappa(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_cramers_v` expression shim.
+///
+/// Returns `estimate` (Cramér's V). Upstream gives no test statistic, p-value, SE or
+/// confidence interval for it, so `statistic`, `p_value`, `se`, `ci_lower` and
+/// `ci_upper` are NaN.
 pub fn cramers_v_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let data = super::inputs::as_u32(&inputs[0])?;
     let n_rows = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(2) as usize;
@@ -601,15 +716,7 @@ pub fn cramers_v_fit(inputs: &[Series]) -> PolarsResult<Series> {
         observed.push(row);
     }
 
-    match cramers_v(&observed) {
-        Ok(result) => association_output(
-            result.estimate,
-            result.se.unwrap_or(f64::NAN),
-            f64::NAN,
-            "cramers_v",
-        ),
-        Err(_) => association_output(f64::NAN, f64::NAN, f64::NAN, "cramers_v"),
-    }
+    association_result_output(cramers_v(&observed).ok().as_ref(), "cramers_v")
 }
 
 /// Cramér's V for association strength
@@ -620,6 +727,10 @@ fn pl_cramers_v(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_phi_coefficient` expression shim.
+///
+/// Returns `estimate` (the phi coefficient). Upstream gives no test statistic, p-value, SE or
+/// confidence interval for it, so `statistic`, `p_value`, `se`, `ci_lower` and
+/// `ci_upper` are NaN.
 pub fn phi_coefficient_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let a = super::inputs::as_u32(&inputs[0])?.get(0).unwrap_or(0) as usize;
     let b = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(0) as usize;
@@ -628,15 +739,7 @@ pub fn phi_coefficient_fit(inputs: &[Series]) -> PolarsResult<Series> {
 
     let table = [[a, b], [c, d]];
 
-    match phi_coefficient(&table) {
-        Ok(result) => association_output(
-            result.estimate,
-            result.se.unwrap_or(f64::NAN),
-            f64::NAN,
-            "phi",
-        ),
-        Err(_) => association_output(f64::NAN, f64::NAN, f64::NAN, "phi"),
-    }
+    association_result_output(phi_coefficient(&table).ok().as_ref(), "phi")
 }
 
 /// Phi coefficient for 2x2 tables
@@ -647,6 +750,10 @@ fn pl_phi_coefficient(inputs: &[Series]) -> PolarsResult<Series> {
 }
 
 /// Public Rust-callable variant. Same input contract as the `pl_contingency_coef` expression shim.
+///
+/// Returns `estimate` (the contingency coefficient). Upstream gives no test statistic, p-value, SE or
+/// confidence interval for it, so `statistic`, `p_value`, `se`, `ci_lower` and
+/// `ci_upper` are NaN.
 pub fn contingency_coef_fit(inputs: &[Series]) -> PolarsResult<Series> {
     let data = super::inputs::as_u32(&inputs[0])?;
     let n_rows = super::inputs::as_u32(&inputs[1])?.get(0).unwrap_or(2) as usize;
@@ -668,15 +775,10 @@ pub fn contingency_coef_fit(inputs: &[Series]) -> PolarsResult<Series> {
         observed.push(row);
     }
 
-    match contingency_coef(&observed) {
-        Ok(result) => association_output(
-            result.estimate,
-            result.se.unwrap_or(f64::NAN),
-            f64::NAN,
-            "contingency_coef",
-        ),
-        Err(_) => association_output(f64::NAN, f64::NAN, f64::NAN, "contingency_coef"),
-    }
+    association_result_output(
+        contingency_coef(&observed).ok().as_ref(),
+        "contingency_coef",
+    )
 }
 
 /// Contingency coefficient

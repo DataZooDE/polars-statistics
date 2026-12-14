@@ -762,6 +762,8 @@ MovingBlockBootstrap(                     # (0.10.0) moving (non-circular) block
 )
   .sample(data: np.ndarray, length: int | None = None) -> np.ndarray
   .samples(data: np.ndarray, n_samples: int, length: int | None = None) -> np.ndarray
+# (0.11.0) All three also have .sample_indices(n: int, length: int | None = None) -> np.ndarray
+# (int64 positions in [0, n), same random stream as .sample, so each call advances it).
 # All three expose their constructor parameters as properties (.expected_block_length or
 # .block_length, and .seed), returned by .to_dict() and shown by repr() / .summary(),
 # e.g. repr -> "StationaryBootstrap(expected_block_length=10.0, seed=None)". Full documentation (and the matching

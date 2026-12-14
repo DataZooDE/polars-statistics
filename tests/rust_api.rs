@@ -2109,7 +2109,20 @@ fn forecast_fits() {
             series_f64("e2", &e2),
             scalar_u32("h", 1),
         ];
-        let _ = clark_west_fit(&inputs).expect("clark_west_fit failed");
+        let out = clark_west_fit(&inputs).expect("clark_west_fit failed");
+        let field = |name: &str| {
+            out.struct_()
+                .unwrap()
+                .field_by_name(name)
+                .unwrap()
+                .f64()
+                .unwrap()
+                .get(0)
+                .unwrap()
+        };
+        let (t, p2) = (field("statistic"), field("p_value_two_sided"));
+        assert!((p2 - 2.0 * field("p_value").min(1.0 - field("p_value"))).abs() < 1e-12);
+        assert!(t.is_finite());
     }
 
     // spa_test_fit: benchmark, n_bootstrap, block_length, seed, then model losses.
@@ -2181,6 +2194,70 @@ fn modern_fits() {
             scalar_u64("seed", 42),
         ];
         let _ = mmd_test_fit(&inputs).expect("mmd_test_fit failed");
+    }
+
+    // mmd_test_fit with the 0.11.0 trailing kernel inputs: bandwidth, kernel,
+    // degree, scale, offset. The 4-input call above stays the median-heuristic Gaussian.
+    for kernel in ["gaussian", "laplacian", "linear", "polynomial"] {
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 42),
+            scalar_f64_null("bandwidth"),
+            scalar_str("kernel", kernel),
+            scalar_u32("degree", 3),
+            scalar_f64("scale", 0.5),
+            scalar_f64("offset", 2.0),
+        ];
+        let out = mmd_test_fit(&inputs).expect("mmd_test_fit (kernel) failed");
+        let stat = out.struct_().unwrap().field_by_name("statistic").unwrap();
+        assert!(stat.f64().unwrap().get(0).unwrap().is_finite(), "{kernel}");
+    }
+
+    // mmd_test_nd_fit: d, n_perm, seed, bandwidth, kernel, degree, scale, offset,
+    // then d X columns and d Y columns.
+    {
+        let inputs = vec![
+            scalar_u32("d", 2),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 1),
+            scalar_f64_null("bandwidth"),
+            scalar_str("kernel", "gaussian"),
+            scalar_u32("degree", 2),
+            scalar_f64("scale", 1.0),
+            scalar_f64("offset", 1.0),
+            series_f64("x1", &a),
+            series_f64("x2", &b),
+            series_f64("y1", &b),
+            series_f64("y2", &a),
+        ];
+        let out = mmd_test_nd_fit(&inputs).expect("mmd_test_nd_fit failed");
+        let bw = out.struct_().unwrap().field_by_name("bandwidth").unwrap();
+        assert!(bw.f64().unwrap().get(0).unwrap() > 0.0);
+    }
+
+    // wasserstein_distance_fit: x, y, p; wasserstein_test_fit: x, y, p, n_perm, seed.
+    {
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_f64("p", 1.0),
+        ];
+        let out = wasserstein_distance_fit(&inputs).expect("wasserstein_distance_fit failed");
+        let d = out.struct_().unwrap().field_by_name("distance").unwrap();
+        assert!(d.f64().unwrap().get(0).unwrap() >= 0.0);
+
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_f64("p", 2.0),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 7),
+        ];
+        let out = wasserstein_test_fit(&inputs).expect("wasserstein_test_fit failed");
+        let p = out.struct_().unwrap().field_by_name("p_value").unwrap();
+        assert!(p.f64().unwrap().get(0).unwrap() > 0.0);
     }
 }
 
@@ -4232,6 +4309,40 @@ fn stats_surface_v010_fits() {
         assert!((0.0..=1.0).contains(&p));
     }
 
+    // Survival: kaplan_meier (R survfit) and log_rank (R survdiff), event as bool or 0/1.
+    {
+        let time = [1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 4.0, 5.0, 5.0, 6.0];
+        let event = [1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0];
+        let out = kaplan_meier_fit(&[
+            series_f64("time", &time),
+            series_f64("event", &event),
+            scalar_str("conf_type", "log-log"),
+            scalar_f64("conf_level", 0.9),
+        ])
+        .expect("kaplan_meier_fit failed");
+        assert_eq!(list_f64(&out, "time"), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        let surv = list_f64(&out, "survival");
+        assert!((surv[0] - 0.9).abs() < 1e-15 && surv[5] == 0.0);
+        let bool_event: Vec<bool> = event.iter().map(|&e| e == 1.0).collect();
+        let arm = ["a", "b", "a", "b", "a", "b", "a", "b", "b", "a"];
+        let out = log_rank_fit(&[
+            series_f64("time", &time),
+            series_bool("event", &bool_event),
+            series_str("group", &arm),
+        ])
+        .expect("log_rank_fit failed");
+        assert_eq!(struct_f64_field(&out, "df"), 1.0);
+        assert_eq!(list_f64(&out, "observed"), vec![3.0, 4.0]);
+        assert!((0.0..=1.0).contains(&struct_f64_field(&out, "p_value")));
+        assert!(kaplan_meier_fit(&[
+            series_f64("time", &time),
+            series_f64("event", &[2.0; 10]),
+            scalar_str("conf_type", "log"),
+            scalar_f64("conf_level", 0.95),
+        ])
+        .is_err());
+    }
+
     // p_adjust_fit with trailing n (R: p.adjust(c(0.01, 0.02), "bonferroni", n = 10)).
     {
         let out = p_adjust_fit(&[
@@ -4294,5 +4405,10 @@ fn stats_surface_v010_fits() {
         ])
         .expect("model_confidence_set_with_method_fit failed");
         assert_eq!(list_f64(&out, "mcs_p_values").len(), 2);
+        // 0.11.0: one tested step for two models; its MCS p-value is the step p-value.
+        let steps = list_f64(&out, "step_p_values");
+        assert_eq!(steps.len(), 1);
+        assert!((0.0..=1.0).contains(&steps[0]));
+        assert_eq!(out.struct_().unwrap().fields_as_series().len(), 6);
     }
 }
