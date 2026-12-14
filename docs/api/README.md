@@ -15,6 +15,7 @@ Complete API documentation for polars-statistics.
 | [Forecast Tests](tests/forecast.md) | Diebold-Mariano, Clark-West, SPA (incl. `p_value_lower`), MCS (per-model `mcs_p_values`, `elimination_order`, `bootstrap_method`), MMD (`mmd_test`, multivariate `mmd_test_nd`, four kernels), Wasserstein (`wasserstein_distance`, `wasserstein_test`) and other modern distribution tests |
 | [Time-Series Diagnostics](tests/timeseries.md) | `acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test` |
 | [Survival Analysis](tests/survival.md) | Kaplan-Meier curves (`kaplan_meier`) and the k-group log-rank test (`log_rank`) |
+| [Model Evaluation](tests/evaluation.md) | ROC / PR / calibration curves, AUC (with its random-classifier p-value), Brier, log-loss, classification / regression / ranking metric suites, and Harrell's accuracy indexes (`concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`) |
 | [Correlation Tests](tests/correlation.md) | Pearson, Spearman, Kendall, distance correlation, partial correlation, icc (matrix-input) |
 | [Categorical Tests](tests/categorical.md) | Chi-square (with `expected` / Pearson `residuals`), Fisher exact (incl. conditional), McNemar, Cohen's Kappa and association measures (z `statistic`, `se`, CI) |
 | [TOST Equivalence](tests/tost.md) | Two One-Sided Tests for equivalence |

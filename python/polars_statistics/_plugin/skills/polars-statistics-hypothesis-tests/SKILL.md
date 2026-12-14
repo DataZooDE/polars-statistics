@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, Diebold-Mariano / SPA / Model Confidence Set forecast comparison, or model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value, Brier, log-loss, confusion matrix and classification / regression / ranking metric suites, Harrell's concordance, rcorr.cens, lrm stats and val.prob) as Polars expressions.
 version: "0.11.0"
 user-invocable: false
 ---
@@ -12,7 +12,8 @@ polars-statistics exposes 70 hypothesis-test expression functions across eleven 
 function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `correlation.py`,
 `categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, `survival.py`,
 and `forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
-and private `_`-prefixed helpers). Expression functions integrate
+and private `_`-prefixed helpers), plus 21 model-evaluation functions in `exprs/evaluation.py`
+(new in 0.12.0, Group M). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
 
@@ -47,7 +48,10 @@ Route here when the user asks to:
 - Test for normality via Jarque-Bera (`jarque_bera`)
 - Build a bootstrap confidence interval for a mean, median, or standard deviation, IID or block bootstrap for dependent data (`bootstrap_mean_ci`, `bootstrap_ci`, `MovingBlockBootstrap`)
 - Get a conditional (R `fisher.test`-style) odds ratio (`fisher_exact_conditional`)
-- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set
+- Evaluate a classifier or a risk model: ROC / PR / calibration curves, AUC and its p-value, Brier, log-loss, confusion matrix, precision / recall / F1 / MCC (`roc_curve`, `pr_curve`, `calibration_curve`, `auc`, `auc_null_p_value`, `brier_score`, `log_loss`, `confusion_matrix`, `classification_metrics`)
+- Score point forecasts or rankings (`regression_metrics`, `ndcg_at_k`, `ranking_metrics`)
+- Compute Harrell's accuracy indexes — C / Dxy / gamma / tau-a, censored C, `rms::lrm` stats, `rms::val.prob` external validation, g-index, effective sample size (`concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`, `r2_measures`, `nagelkerke_r2`)
+- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set, ROC curve, AUC, precision-recall, calibration curve, Brier score, log loss, confusion matrix, F1, MCC, NDCG, concordance index, Somers' Dxy, val.prob
 
 **Do NOT route here for:**
 - ANOVA (one-way, two-way, repeated-measures) -> polars-statistics-anova
@@ -689,6 +693,63 @@ Notes:
   Cox PH (`ps.coxph`, `CoxPH`) or AFT (`ps.aft`, `AFT`) — see the survival section of
   polars-statistics-regression.
 
+### Group M — Model Evaluation (`exprs/evaluation.py`, new in 0.12.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.auc(y_true, y_score, pos_label=None, weights=None)
+ps.brier_score(y_true, y_prob, pos_label=None, weights=None)
+ps.log_loss(y_true, y_prob, pos_label=None)
+ps.roc_curve(y_true, y_score, pos_label=None, drop_intermediate=True)
+ps.pr_curve(y_true, y_score, pos_label=None)
+ps.calibration_curve(y_true, y_prob, n_bins=10, conf_level=0.95, pos_label=None)
+ps.auc_null_quantile(n_pos, n_neg, prob=0.95)        # elementwise
+ps.auc_null_p_value(auc, n_pos, n_neg)               # elementwise
+ps.confusion_matrix(y_true, y_pred)
+ps.classification_metrics(y_true, y_pred, average="macro", pos_label=None, zero_division=0.0)
+ps.regression_metrics(y_true, y_pred)
+ps.ndcg_at_k(relevance, score, k=10)
+ps.ranking_metrics(query, relevance, score, k=10, min_relevance=None, include_no_feedback=False)
+ps.concordance(y, pred, weights=None)
+ps.rcorr_cens(time, event, pred)
+ps.lrm_stats(y, lp, df, weights=None)
+ps.val_prob(y, prob)
+ps.gini_md(x)
+ps.effective_sample_size(freq)
+ps.r2_measures(lr, p, n, ess=None)                   # elementwise
+ps.nagelkerke_r2(lr, null_deviance, n)               # elementwise
+```
+
+| Function | Reference | Output |
+|----------|-----------|--------|
+| `auc` | sklearn `roc_auc_score`, pROC; weighted: `Hmisc::somers2` | `auc`, `dxy`, `n_pos`, `n_neg` (u32), `p_value` (exact one-sided vs a random classifier; NaN with weights) |
+| `brier_score` / `log_loss` | sklearn `brier_score_loss` (weighted: rms Brier) / `log_loss` | Float64 |
+| `roc_curve` | sklearn `roc_curve` (`drop_intermediate=False`: `pROC::coords`) | parallel lists `thresholds`, `fpr`, `tpr`; first point (0, 0) at `+inf` |
+| `pr_curve` | sklearn `precision_recall_curve` | parallel lists `thresholds`, `precision`, `recall`; the end point (1, 0) has threshold `+inf` |
+| `calibration_curve` | sklearn `calibration_curve(strategy="uniform")` + Wilson CI | lists `bin`, `mean_pred`, `frac_pos`, `n`, `ci_lower`, `ci_upper` (non-empty bins) |
+| `auc_null_quantile` / `auc_null_p_value` | R `qwilcox` / `pwilcox` scaled by `n_pos n_neg` | Float64 |
+| `confusion_matrix` | sklearn `confusion_matrix` | `labels` (list[str], sorted), `counts` (list[list[u64]], rows = true) |
+| `classification_metrics` | sklearn, yardstick | `n`, `accuracy`, `precision`, `recall`, `f1`, `specificity`, `balanced_accuracy`, `mcc`, `cohen_kappa` |
+| `regression_metrics` | sklearn, yardstick | `n`, `mae`, `mse`, `rmse`, `mape`, `smape` (fractions), `median_ae`, `r2`, `explained_variance`, `max_error` |
+| `ndcg_at_k` / `ranking_metrics` | sklearn `ndcg_score` / evidently | Float64 / `n_queries`, `ndcg`, `map`, `mrr`, `precision`, `recall`, `hit_rate` |
+| `concordance` | `survival::concordancefit` | `c`, `dxy`, `gamma`, `tau_a`, pair counts (`concordant`, `discordant`, `tied_x`, `tied_y`, `tied_xy`), `n` |
+| `rcorr_cens` | `Hmisc::rcorr.cens` | `c`, `dxy`, `sd`, `n`, `missing`, `uncensored`, `relevant_pairs`, `concordant`, `uncertain` |
+| `lrm_stats` | `rms::lrm` stats | `obs`, `sum_weights`, `model_lr`, `df`, `p_value`, `c`, `dxy`, `gamma`, `tau_a`, `r2` (Nagelkerke), `r2_n`, `r2_adj`, `r2_ess`, `r2_adj_ess`, `effective_sample_size`, `brier`, `g`, `gr`, `gp` |
+| `val_prob` | `rms::val.prob` | `dxy`, `c`, `r2`, `d`, `d_chisq`, `d_p`, `u`, `u_chisq`, `u_p`, `q`, `brier`, `intercept`, `slope`, `emax`, `e90`, `eavg`, `s_z`, `s_p`, `n` |
+
+Notes:
+- Outcome first, prediction second (`auc(y_true, y_score)`); `rcorr_cens(time, event, pred)`
+  follows `kaplan_meier`, and its `pred` is "larger = longer survival" (pass `-lp` for Cox).
+- Binary labels are boolean or 0 / 1; for other encodings pass `pos_label=` (the column is
+  compared with it). Class labels for the metric suites: integers / booleans compare
+  numerically, anything else as strings; `average="binary"` needs `pos_label` for string
+  labels (numeric default 1).
+- One name per quantity: there is no `somers2` (use `auc(..., weights=)` or `concordance`)
+  and one `brier_score` (unweighted sklearn, weighted rms).
+- Degenerate groups (one class, no rows) give NaN / empty lists instead of raising, so
+  `group_by("model").agg(...)` never fails on one bad group; out-of-range probabilities
+  and labels other than 0 / 1 raise `ComputeError`.
+
 ---
 
 ### Group H — PyModel Test Classes
@@ -1251,6 +1312,55 @@ lr = df.select(ps.log_rank("time", "event", "arm").alias("lr")).unnest("lr")
 assert lr["groups"][0].to_list() == ["drug", "placebo"]
 assert lr["df"][0] == 1.0 and lr["p_value"][0] < 0.05
 print(lr.explode(["groups", "n", "observed", "expected"]))
+```
+
+
+### Example 15: Evaluating a classifier and a risk model (0.12.0)
+```python
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "model": ["a"] * 8 + ["b"] * 8,
+    "y": [0, 0, 1, 1, 0, 1, 1, 0] * 2,
+    "p": [0.1, 0.4, 0.35, 0.8, 0.2, 0.9, 0.6, 0.3,
+          0.5, 0.5, 0.6, 0.4, 0.3, 0.7, 0.5, 0.6],
+})
+
+# Scores per model: AUC (+ exact p-value against random scores), Brier, log-loss
+scores = df.group_by("model", maintain_order=True).agg(
+    ps.auc("y", "p").alias("auc"),
+    ps.brier_score("y", "p").alias("brier"),
+    ps.log_loss("y", "p").alias("log_loss"),
+).unnest("auc")
+print(scores)
+assert scores["auc"][0] > scores["auc"][1]
+
+# ROC curve as one row per point
+roc = (
+    df.filter(pl.col("model") == "a")
+    .select(ps.roc_curve("y", "p").alias("roc"))
+    .unnest("roc")
+    .explode(["thresholds", "fpr", "tpr"])
+)
+assert roc["fpr"][0] == 0.0 and roc["tpr"][-1] == 1.0
+
+# Thresholded predictions -> metric suite; string labels need pos_label for "binary"
+cls = df.with_columns(
+    pl.when(pl.col("y") == 1).then(pl.lit("yes")).otherwise(pl.lit("no")).alias("truth"),
+    pl.when(pl.col("p") >= 0.5).then(pl.lit("yes")).otherwise(pl.lit("no")).alias("pred"),
+)
+m = cls.select(
+    ps.classification_metrics("truth", "pred", average="binary", pos_label="yes").alias("m")
+).unnest("m")
+assert 0.0 <= m["f1"][0] <= 1.0
+print(cls.select(ps.confusion_matrix("truth", "pred").alias("cm")).unnest("cm"))
+
+# rms::val.prob-style external validation and Harrell's concordance
+v = df.filter(pl.col("model") == "a").select(ps.val_prob("y", "p").alias("v")).unnest("v")
+c = df.filter(pl.col("model") == "a").select(ps.concordance("y", "p").alias("c")).unnest("c")
+assert abs(v["c"][0] - c["c"][0]) < 1e-12        # same ROC area
+print(v.select("c", "brier", "intercept", "slope", "eavg"))
 ```
 
 ---
