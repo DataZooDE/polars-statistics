@@ -86,7 +86,8 @@ model.conf_interval_lower, model.conf_interval_upper      # np.ndarray | None �
 
 # Per-observation diagnostics
 diag = model.augment(X, y, residual_type=None)   # dict: fitted/residual/std_residual/
-                                                   # stud_residual/leverage/cooks_d/dffits/resid_type
+                                                   # stud_residual/leverage/cooks_d/dffits/
+                                                   # loo_residual/loo_fitted/approx_loo_*/resid_type
 ```
 
 **`alias_tolerance`** (default `1e-7`, R `lm`'s own tolerance): see
@@ -113,6 +114,63 @@ compute it.
 (`x_new @ variance_factor() @ x_new.T`, diagonal only). Raises `ValueError` (never
 a faer panic) when `x_new`'s column count doesn't match the fitted model's feature
 count. Returns `NaN` for moments-fits (same reason as `variance_factor()`).
+
+### Prediction standard errors, robust covariance and plot data (OLS, WLS)
+
+New in the anofox-regression 0.12 surface. `x`/`y` are the training data
+(no intercept column) unless noted.
+
+```python
+out = model.predict_se(x_new, level=0.95, interval="confidence", scale="response")
+# dict: fit, se_fit, lower, upper (arrays), df, residual_scale, level, interval, scale
+
+model.vcov()                                   # (p+1)x(p+1) σ²(X'X)⁻¹, intercept first
+model.hc_vcov(x, hc_type="hc1")                # sandwich::vcovHC(fit, type = ...)
+model.cluster_vcov(x, clusters, cluster_type="hc1", cadjust=True)
+                                               # sandwich::vcovCL(fit, cluster = ...)
+model.partial_residuals(x, y)                  # dict: terms, component, partial_residual
+model.added_variable(x, y)                     # dict: terms, x_residual, y_residual, slope
+model.press(x, y)                              # dict: press, press_rmse, loo_r_squared, n
+```
+
+- **`predict_se`** — R `predict.lm(newdata, se.fit = TRUE, interval = ..., level = ...)`.
+  `se_fit` is the standard error of the fitted mean, `sqrt(x0' V x0)`, for both
+  interval types; a `"prediction"` interval uses `sqrt(se_fit² + σ²)` (for WLS a new
+  observation of weight 1, R's default `pred.var`). `df` is the residual df of the t
+  quantile, `residual_scale` is σ. The same method exists on `Ridge` and on the GLM
+  classes (see [GLM classes](glm.md#prediction-standard-errors-predict_se)). Validated
+  against R to 1e-9.
+- **`hc_vcov`** — heteroskedasticity-consistent covariance, `"hc0"`–`"hc3"`; for WLS the
+  weighted sandwich. Matches `sandwich::vcovHC` to 1e-10. (`OLS.hc_inference` keeps
+  returning the per-coefficient SE / t / p dict.)
+- **`cluster_vcov`** — cluster-robust covariance. `clusters` is a 1-D integer array
+  (one clustering dimension) or a 2-D `(n, d)` array (multi-way clustering by
+  Cameron–Gelbach–Miller inclusion–exclusion); any integer labels. `cluster_type`
+  `"hc0"`/`"hc1"`/`"hc2"`/`"hc3"` and `cadjust` are `vcovCL`'s `type` and `cadjust`;
+  the default (`"hc1"`, `cadjust=True`) is Stata's CR1, `"hc0"` with `cadjust=False`
+  is `rms::robcov`. Matches `vcovCL` to 1e-9.
+- **`partial_residuals`** — component-plus-residual data, R
+  `residuals(fit, type = "partial")` / `car::crPlots`: for each non-aliased column the
+  component `b_j (x_j − mean(x_j))` (uncentred without an intercept) and
+  `residual + component`, as `(n, n_terms)` arrays.
+- **`added_variable`** — `car::avPlots` coordinates: `x_j` and `y` regressed on the other
+  columns (weighted for WLS); `slope` equals the coefficient (Frisch–Waugh–Lovell).
+- **`press`** — PRESS `Σ wᵢ (eᵢ / (1 − hᵢ))²`, `sqrt(PRESS / n)` and the predicted R²
+  `1 − PRESS / SST`. NaN when a row has leverage 1. The per-row LOO residuals are the
+  `loo_residual` / `loo_fitted` keys of `.augment()`.
+
+```python
+import numpy as np
+from polars_statistics import OLS
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(200, 2))
+firm = rng.integers(0, 25, size=200)
+y = 1 + X @ [0.5, -1.0] + rng.normal(size=200)
+m = OLS().fit(X, y)
+se_cl = np.sqrt(np.diag(m.cluster_vcov(X, firm)))   # clustered SEs (intercept first)
+band = m.predict_se(X[:5], interval="prediction", level=0.9)
+```
 
 ### `fit_from_accumulator` (OLS)
 
@@ -162,8 +220,14 @@ model = Ridge(
     lambda_: float = 1.0,
     with_intercept: bool = True,
     compute_inference: bool = True,
+    confidence_level: float = 0.95,
+    conditioning_aware: tuple[float, float] | None = None,  # (lambda_small, cond_threshold)
 )
 model.fit(X, y)
+model.effective_lambda      # λ actually used
+model.predict_se(x_new)     # as OLS.predict_se (sandwich variance)
+model.loo(X, y)             # dict: leverage, loo_residual, loo_fitted, press, press_rmse,
+                            #       loo_r_squared, n
 
 # Inference (readable for the first time at lambda_ > 0)
 model.std_errors           # np.ndarray | None — sandwich SE: sigma^2 * A @ X'X @ A'
@@ -179,6 +243,15 @@ ridge sandwich standard errors (matching R). `t_statistics`/`p_values` are `None
 when `lambda_ > 0` — a classical t-test on shrunken/biased coefficients is not
 statistically valid. At `lambda_ = 0`, Ridge delegates fully to OLS inference
 (`t_statistics`/`p_values` populated, matching OLS to machine precision).
+
+**`conditioning_aware=(lambda_small, cond_threshold)`** picks λ from the design's
+conditioning at fit time: `lambda_small` when the condition number `κ(XᵀX)` is at most
+`cond_threshold`, the configured `lambda_` otherwise (useful when most groups are well
+conditioned and only some need shrinkage). `effective_lambda` reports the choice.
+
+**`loo(x, y)`** — exact leave-one-out quantities of the ridge fit at the same λ: the
+ridge hat-matrix diagonal, `(yᵢ − ŷᵢ)/(1 − hᵢ)`, `ŷ₍ᵢ₎`, and PRESS / its RMSE /
+predicted R². Equal to refitting without each row (checked in the test suite).
 
 ### `hc_inference` (Ridge)
 
@@ -322,6 +395,7 @@ model = Huber(
     tol: float = 1e-5,
     compute_inference: bool = False,
     confidence_level: float = 0.95,
+    scale: str = "mad",          # "mad" (MASS::rlm) or "joint" (sklearn HuberRegressor)
 )
 model.fit(X, y)
 
@@ -355,6 +429,13 @@ covariance (the nine getters above). Default `False` keeps every getter `None`
 `conf_interval_lower`/`conf_interval_upper`/`intercept_conf_interval` — a narrower
 `confidence_level` (e.g. `0.90`) gives a strictly narrower interval around the
 same point estimate.
+
+**`scale`** (default `"mad"`): `"mad"` re-estimates σ by the MAD of the residuals at
+every IRLS step (`MASS::rlm`). `"joint"` minimises Owen's concomitant-scale objective
+jointly in (β, σ), as scikit-learn's `HuberRegressor`; `scale`, `outliers` and `alpha`
+then have sklearn's meaning (`scale_`, `outliers_`, `alpha`). Validated against
+scikit-learn 1.9 (coefficients and scale to 5e-5; objective never worse). The
+expression `ps.huber(..., scale="joint")` takes the same option.
 
 ---
 
@@ -398,14 +479,23 @@ from polars_statistics import Quantile
 model = Quantile(
     tau: float = 0.5,  # Quantile to estimate
     with_intercept: bool = True,
+    alpha: float = 0.0,  # L1 penalty on the slopes
 )
-model.fit(X, y)
+model.fit(X, y, weights=None)
 
 # Additional properties
+model.alpha            # float
 model.tau              # float
 model.pseudo_r_squared # float
 model.check_loss       # float
 ```
+
+**`alpha`** (default `0`): L1 penalty on the slopes (the intercept is unpenalized),
+scikit-learn's `QuantileRegressor(alpha=...)` objective
+`(1/Σw) Σ wᵢ ρ_τ(rᵢ) + alpha ‖β‖₁`, solved exactly as a linear program — penalized
+slopes are exactly `0`. `alpha=0` is the unpenalized `quantreg::rq` fit. Optional
+`weights` in `fit` are observation weights. Validated against scikit-learn 1.9 (1e-8).
+The expression `ps.quantile(..., alpha=...)` takes the same option.
 
 ---
 
@@ -478,6 +568,10 @@ model = TheilSen(
     max_iter: int = 300,
     tol: float = 1e-3,
     univariate_pairwise: bool = True,
+    compute_inference: bool = False,
+    confidence_level: float = 0.95,
+    ci_method: str = "auto",     # "auto", "exact" or "bootstrap"
+    n_bootstrap: int = 999,
 )
 model.fit(X, y)
 
@@ -486,7 +580,22 @@ model.coefficients      # np.ndarray
 model.intercept         # float or None
 model.r_squared         # float
 model.n_observations    # int
+
+# Intervals (compute_inference=True)
+model.conf_interval_lower, model.conf_interval_upper   # np.ndarray | None
+model.intercept_conf_interval                          # (lo, hi) | None — bootstrap only
+model.std_errors, model.intercept_std_error            # bootstrap SDs | None
+model.t_statistics, model.p_values                     # Kendall z / p | None — exact only
+model.ci_method                                        # "exact" | "bootstrap" | None
+model.bootstrap_replicates                             # int | None
 ```
+
+**Confidence intervals** (`compute_inference=True`): `ci_method="exact"` is Sen's (1968)
+distribution-free interval for the single slope (one feature with an intercept), with
+Kendall's tie-corrected z statistic and two-sided p-value — R `trend::sens.slope` /
+`cor.test(method = "kendall")`, validated to 1e-12. `"bootstrap"` is a pairs bootstrap
+(`n_bootstrap` refits) with percentile intervals and bootstrap SDs for every coefficient
+and the intercept. `"auto"` uses the exact interval when it applies.
 
 **`univariate_pairwise`** (default `True`): for a single-feature `X`, use the
 classical Theil-Sen estimator — the median of all pairwise slopes (Sen, 1968).
@@ -623,7 +732,17 @@ model.sigma               # np.ndarray — posterior covariance of weights
 model.scores              # list[float] — evidence lower bound history (if compute_score=True)
 model.r_squared           # float
 model.n_observations      # int
+
+# Posterior uncertainty
+model.predict_std(X_new)              # predictive SD sqrt((x − x̄)ᵀΣ(x − x̄) + 1/α)
+model.credible_intervals(level=0.95)  # dict: level, sd, lower, upper, intercept_sd,
+                                      #       intercept_interval
 ```
+
+`predict_std` is scikit-learn's `predict(X, return_std=True)` (≥ 1.9, centred rows);
+`credible_intervals` gives the Gaussian-posterior SDs and central intervals of the
+coefficients and the intercept. Both validated against scikit-learn 1.9 (1e-6). `ARD`
+has the same two methods (pruned features get SD 0 and the interval `[0, 0]`).
 
 ---
 

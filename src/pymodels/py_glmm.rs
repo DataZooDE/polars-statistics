@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use anofox_regression::solvers::IterativeFit;
-use anofox_regression::solvers::{FittedGlmm, GlmmRegressor, GlmmRegressorBuilder};
+use anofox_regression::solvers::{FittedGlmm, GlmmDdf, GlmmRegressor, GlmmRegressorBuilder};
 use faer::Col;
 
 use crate::utils::{IntoNumpy, ToFaer};
@@ -63,15 +63,22 @@ pub struct PyGLMM {
     reml: bool,
     max_iter: usize,
     tol: f64,
+    /// Compute Satterthwaite degrees of freedom (Gaussian fits only).
+    satterthwaite: bool,
     fitted: Option<FittedGlmm>,
 }
 
 #[pymethods]
 impl PyGLMM {
     /// Construct a Gaussian GLMM (REML by default).
+    ///
+    /// ``satterthwaite=True`` (default False) also computes Satterthwaite
+    /// degrees of freedom for the fixed effects, as ``lmerTest``'s
+    /// ``summary(lmer(...), ddf = "Satterthwaite")``; see
+    /// :attr:`satterthwaite_df` and :meth:`inference`.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=true, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0))]
+    #[pyo3(signature = (add_intercept=None, with_intercept=None, reml=true, max_iter=100, tol=1e-8, random_intercept=true, random_slopes=None, random_slopes_per_factor=None, theta_max=1000.0, satterthwaite=false))]
     fn gaussian(
         py: Python<'_>,
         add_intercept: Option<bool>,
@@ -83,10 +90,11 @@ impl PyGLMM {
         random_slopes: Option<Vec<usize>>,
         random_slopes_per_factor: Option<Vec<Vec<usize>>>,
         theta_max: f64,
+        satterthwaite: bool,
     ) -> PyResult<Self> {
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
-        Self::construct(
+        let mut model = Self::construct(
             "gaussian",
             1.5,
             None,
@@ -98,7 +106,9 @@ impl PyGLMM {
             reml,
             max_iter,
             tol,
-        )
+        )?;
+        model.satterthwaite = satterthwaite;
+        Ok(model)
     }
 
     /// Construct a Poisson GLMM.
@@ -823,6 +833,122 @@ impl PyGLMM {
         }
     }
 
+    /// Covariance matrix of the fixed effects ``σ² M⁻¹`` (lme4 ``vcov()``),
+    /// intercept first when present.
+    #[getter]
+    fn vcov<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(crate::pymodels::surface::rows_to_numpy(py, fitted.vcov()))
+    }
+
+    /// Satterthwaite degrees of freedom of the fixed effects (intercept
+    /// first), as ``lmerTest``. ``None`` unless this is a Gaussian fit built
+    /// with ``GLMM.gaussian(satterthwaite=True)``.
+    #[getter]
+    fn satterthwaite_df<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, PyArray1<f64>>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted
+            .satterthwaite_df()
+            .map(|d| PyArray1::from_slice(py, d)))
+    }
+
+    /// Conditional standard error of each group's random-intercept BLUP
+    /// (``lme4::ranef(condVar = TRUE)`` / ``arm::se.ranef``).
+    #[getter]
+    fn random_effects_se<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(fitted.random_effects_se().into_numpy(py))
+    }
+
+    /// Conditional standard errors of all BLUPs, ``(n_groups, q)`` (same layout
+    /// as :attr:`random_effects_matrix`).
+    #[getter]
+    fn random_effects_se_matrix<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        Ok(crate::pymodels::surface::rows_to_numpy(
+            py,
+            fitted.random_effects_se_matrix(),
+        ))
+    }
+
+    /// Fixed-effect inference table.
+    ///
+    /// Parameters
+    /// ----------
+    /// ddf : str, default "wald"
+    ///     ``"wald"``: z statistics, normal p-values and Wald intervals (lme4).
+    ///     ``"satterthwaite"``: t statistics with Satterthwaite df, t p-values
+    ///     and t intervals (``lmerTest``); needs
+    ///     ``GLMM.gaussian(satterthwaite=True)``.
+    /// level : float, default 0.95
+    ///     Confidence level.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``std_errors``, ``statistics``, ``df`` (``None`` for Wald),
+    ///     ``p_values``, ``conf_low``, ``conf_high`` (intercept first).
+    ///
+    /// Examples
+    /// --------
+    /// >>> m = GLMM.gaussian(satterthwaite=True).fit(X, y, group)
+    /// >>> m.inference(ddf="satterthwaite")["p_values"]
+    #[pyo3(signature = (ddf="wald", level=0.95))]
+    fn inference<'py>(
+        &self,
+        py: Python<'py>,
+        ddf: &str,
+        level: f64,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("GLMM"))?;
+        let ddf = match ddf.to_ascii_lowercase().as_str() {
+            "wald" => GlmmDdf::Wald,
+            "satterthwaite" => GlmmDdf::Satterthwaite,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown ddf '{other}' (expected 'wald' or 'satterthwaite')"
+                )))
+            }
+        };
+        if !(level > 0.0 && level < 1.0) {
+            return Err(PyValueError::new_err(format!(
+                "level must be in (0, 1), got {level}"
+            )));
+        }
+        let inf = fitted
+            .inference(ddf, level)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let dict = PyDict::new(py);
+        dict.set_item("std_errors", PyArray1::from_slice(py, &inf.std_errors))?;
+        dict.set_item("statistics", PyArray1::from_slice(py, &inf.statistics))?;
+        dict.set_item("df", inf.df.as_ref().map(|d| PyArray1::from_slice(py, d)))?;
+        dict.set_item("p_values", PyArray1::from_slice(py, &inf.p_values))?;
+        dict.set_item("conf_low", PyArray1::from_slice(py, &inf.conf_low))?;
+        dict.set_item("conf_high", PyArray1::from_slice(py, &inf.conf_high))?;
+        Ok(dict)
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]
@@ -903,6 +1029,7 @@ impl PyGLMM {
             reml,
             max_iter,
             tol,
+            satterthwaite: false,
             fitted: None,
         })
     }
@@ -925,7 +1052,8 @@ impl PyGLMM {
         .reml(self.reml)
         .max_iterations(self.max_iter)
         .tolerance(self.tol)
-        .theta_max(self.theta_max);
+        .theta_max(self.theta_max)
+        .satterthwaite(self.satterthwaite);
 
         if let Some(per) = &self.random_slopes_per_factor {
             builder = builder.random_slopes_per_factor(per.clone());

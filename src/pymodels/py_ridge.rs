@@ -24,6 +24,12 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Whether to compute statistical inference.
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals.
+/// conditioning_aware : tuple of (float, float) or None, default None
+///     ``(lambda_small, cond_threshold)``: choose λ from the design's
+///     conditioning at fit time — ``lambda_small`` when the condition number
+///     ``κ(XᵀX) <= cond_threshold``, the configured ``lambda_`` otherwise
+///     (anofox-regression ``RidgeRegressorBuilder::conditioning_aware``). The
+///     λ actually used is :attr:`effective_lambda`.
 ///
 /// Examples
 /// --------
@@ -42,13 +48,15 @@ pub struct PyRidge {
     with_intercept: bool,
     compute_inference: bool,
     confidence_level: f64,
+    conditioning_aware: Option<(f64, f64)>,
     fitted: Option<FittedRidge>,
 }
 
 #[pymethods]
 impl PyRidge {
     #[new]
-    #[pyo3(signature = (lambda_=1.0, add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95))]
+    #[pyo3(signature = (lambda_=1.0, add_intercept=None, with_intercept=None, compute_inference=true, confidence_level=0.95, conditioning_aware=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         lambda_: f64,
@@ -56,7 +64,20 @@ impl PyRidge {
         with_intercept: Option<bool>,
         compute_inference: bool,
         confidence_level: f64,
+        conditioning_aware: Option<(f64, f64)>,
     ) -> PyResult<Self> {
+        if let Some((lambda_small, cond_threshold)) = conditioning_aware {
+            if !(lambda_small.is_finite() && lambda_small >= 0.0) {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "conditioning_aware lambda_small must be finite and >= 0, got {lambda_small}"
+                )));
+            }
+            if cond_threshold.is_nan() || cond_threshold <= 0.0 {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "conditioning_aware cond_threshold must be > 0, got {cond_threshold}"
+                )));
+            }
+        }
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -64,6 +85,7 @@ impl PyRidge {
             with_intercept,
             compute_inference,
             confidence_level,
+            conditioning_aware,
             fitted: None,
         })
     }
@@ -90,12 +112,15 @@ impl PyRidge {
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
 
-        let model = RidgeRegressor::builder()
+        let mut builder = RidgeRegressor::builder()
             .lambda(slf.lambda_)
             .with_intercept(slf.with_intercept)
             .compute_inference(slf.compute_inference)
-            .confidence_level(slf.confidence_level)
-            .build();
+            .confidence_level(slf.confidence_level);
+        if let Some((lambda_small, cond_threshold)) = slf.conditioning_aware {
+            builder = builder.conditioning_aware(lambda_small, cond_threshold);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -203,6 +228,62 @@ impl PyRidge {
     #[getter]
     fn lambda_value(&self) -> f64 {
         self.lambda_
+    }
+
+    /// The λ the fit actually used: ``lambda_``, or ``lambda_small`` when
+    /// ``conditioning_aware`` picked it for a well-conditioned design.
+    #[getter]
+    fn effective_lambda(&self) -> PyResult<f64> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        Ok(fitted.lambda())
+    }
+
+    /// Exact leave-one-out quantities of the ridge fit (same λ): the ridge
+    /// hat-matrix diagonal, the LOO residuals ``(yᵢ − ŷᵢ) / (1 − hᵢ)``, the
+    /// LOO predictions and the PRESS statistics.
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     The training feature matrix.
+    /// y : array-like of shape (n_samples,)
+    ///     The training target.
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``leverage``, ``loo_residual``, ``loo_fitted`` (arrays) and
+    ///     ``press``, ``press_rmse``, ``loo_r_squared``, ``n``.
+    ///
+    /// Examples
+    /// --------
+    /// >>> loo = Ridge(lambda_=0.5).fit(X, y).loo(X, y)
+    /// >>> loo["press"], loo["loo_r_squared"]
+    fn loo<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        let r = fitted
+            .loo(&x.to_faer(), &y.to_faer())
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        let dict = pyo3::types::PyDict::new(py);
+        dict.set_item("leverage", (&r.leverage).into_numpy(py))?;
+        dict.set_item("loo_residual", (&r.loo_residual).into_numpy(py))?;
+        dict.set_item("loo_fitted", (&r.loo_fitted).into_numpy(py))?;
+        dict.set_item("press", r.press.press)?;
+        dict.set_item("press_rmse", r.press.press_rmse)?;
+        dict.set_item("loo_r_squared", r.press.loo_r_squared)?;
+        dict.set_item("n", r.press.n)?;
+        Ok(dict)
     }
 
     /// Compute HC (heteroskedasticity-consistent) standard errors.
@@ -406,6 +487,49 @@ impl PyRidge {
             )));
         }
         Ok(fitted.leverage_new(&x_new_mat).into_numpy(py))
+    }
+
+    /// Predictions with standard errors and intervals (R
+    /// ``predict.lm(se.fit = TRUE, interval = ...)``).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     New data (same feature columns as the fit, no intercept column).
+    /// level : float, default 0.95
+    ///     Interval level in (0, 1).
+    /// interval : str, default "confidence"
+    ///     ``"confidence"`` (mean response) or ``"prediction"`` (new
+    ///     observation, ``fit ± t·sqrt(se_fit² + σ²)``).
+    /// scale : str, default "response"
+    ///     ``"response"`` or ``"link"`` (identical for a linear model).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se_fit``, ``lower``, ``upper`` (arrays), ``df`` (t degrees
+    ///     of freedom; ``inf`` for GLMs, which use the normal quantile),
+    ///     ``residual_scale`` (σ for linear models, ``None`` for GLMs),
+    ///     ``level``, ``interval``, ``scale``.
+    ///
+    /// Examples
+    /// --------
+    /// >>> out = model.predict_se(X_new, level=0.9)
+    /// >>> out["fit"], out["se_fit"], out["lower"], out["upper"]
+    #[pyo3(signature = (x, level=0.95, interval="confidence", scale="response"))]
+    fn predict_se<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        level: f64,
+        interval: &str,
+        scale: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Ridge"))?;
+        crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
     }
 
     /// Model type, error family (R naming; None for estimators without a

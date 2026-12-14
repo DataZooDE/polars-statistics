@@ -94,28 +94,37 @@ impl PyGamma {
     ///     Feature matrix. Must be float64.
     /// y : numpy.ndarray of shape (n_samples,)
     ///     Response vector. All values must be strictly positive.
+    /// weights : numpy.ndarray of shape (n_samples,), optional
+    ///     Prior (frequency / precision) weights, as R ``glm(weights = )``.
+    ///     Non-negative; rows with weight 0 do not contribute.
     ///
     /// Returns
     /// -------
     /// self
     ///     The fitted model (enables method chaining).
+    #[pyo3(signature = (x, y, weights=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Gamma", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
+        let w_col = crate::pymodels::surface::prior_weights("Gamma", weights, y_col.nrows())?;
 
-        let model = GammaRegressor::builder()
+        let mut builder = GammaRegressor::builder()
             .with_intercept(slf.with_intercept)
             .max_iterations(slf.max_iter)
             .tolerance(slf.tol)
             .lambda(slf.lambda_)
             .compute_inference(slf.compute_inference)
-            .confidence_level(slf.confidence_level)
-            .build();
+            .confidence_level(slf.confidence_level);
+        if let Some(w) = w_col {
+            builder = builder.weights(w);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -385,7 +394,8 @@ impl PyGamma {
     /// -------
     /// dict
     ///     Keys: fitted, residual, resid_type, std_residual, stud_residual,
-    ///     leverage, cooks_d, dffits.
+    ///     leverage, cooks_d, dffits, loo_residual, loo_fitted,
+    ///     approx_loo_fitted, approx_loo_residual.
     #[pyo3(signature = (x, y, residual_type=None))]
     fn augment<'py>(
         &self,
@@ -402,6 +412,49 @@ impl PyGamma {
     }
 
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Predictions with standard errors and intervals (R ``predict.glm(se.fit = TRUE, type = ...)``;
+    /// intervals are ``linkinv(eta ∓ z·se_link)``).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : array-like of shape (n_samples, n_features)
+    ///     New data (same feature columns as the fit, no intercept column).
+    /// level : float, default 0.95
+    ///     Interval level in (0, 1).
+    /// interval : str, default "confidence"
+    ///     Only ``"confidence"`` is defined for GLMs; ``"prediction"`` raises.
+    /// scale : str, default "response"
+    ///     ``"response"`` (mean, delta-method SE, interval mapped through the
+    ///     inverse link) or ``"link"`` (linear predictor).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``fit``, ``se_fit``, ``lower``, ``upper`` (arrays), ``df`` (t degrees
+    ///     of freedom; ``inf`` for GLMs, which use the normal quantile),
+    ///     ``residual_scale`` (σ for linear models, ``None`` for GLMs),
+    ///     ``level``, ``interval``, ``scale``.
+    ///
+    /// Examples
+    /// --------
+    /// >>> out = model.predict_se(X_new, level=0.9)
+    /// >>> out["fit"], out["se_fit"], out["lower"], out["upper"]
+    #[pyo3(signature = (x, level=0.95, interval="confidence", scale="response"))]
+    fn predict_se<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+        level: f64,
+        interval: &str,
+        scale: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("Gamma"))?;
+        crate::pymodels::surface::predict_se_dict(py, fitted, x, level, interval, scale)
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

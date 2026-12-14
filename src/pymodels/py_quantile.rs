@@ -24,6 +24,12 @@ use crate::utils::{IntoNumpy, ToFaer};
 ///     Maximum number of IRLS iterations.
 /// tolerance : float, default 1e-6
 ///     Convergence tolerance for IRLS.
+/// alpha : float, default 0.0
+///     L1 penalty on the slopes (intercept unpenalized): minimises
+///     ``(1/Σw) Σ wᵢ ρ_τ(rᵢ) + alpha ‖β‖₁``, scikit-learn's
+///     ``QuantileRegressor(alpha=...)`` objective, solved exactly as a linear
+///     program (penalized slopes can be exactly 0). ``0`` is the unpenalized
+///     ``quantreg::rq`` fit.
 ///
 /// Examples
 /// --------
@@ -44,6 +50,7 @@ pub struct PyQuantile {
     with_intercept: bool,
     max_iterations: usize,
     tolerance: f64,
+    alpha: f64,
     fitted: Option<FittedQuantile>,
 }
 
@@ -51,7 +58,8 @@ pub struct PyQuantile {
 impl PyQuantile {
     /// Create a new Quantile regression model.
     #[new]
-    #[pyo3(signature = (tau=0.5, add_intercept=None, with_intercept=None, max_iterations=100, tolerance=1e-6))]
+    #[pyo3(signature = (tau=0.5, add_intercept=None, with_intercept=None, max_iterations=100, tolerance=1e-6, alpha=0.0))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         tau: f64,
@@ -59,7 +67,13 @@ impl PyQuantile {
         with_intercept: Option<bool>,
         max_iterations: usize,
         tolerance: f64,
+        alpha: f64,
     ) -> PyResult<Self> {
+        if !(alpha.is_finite() && alpha >= 0.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "alpha must be finite and >= 0, got {alpha}"
+            )));
+        }
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -67,6 +81,7 @@ impl PyQuantile {
             with_intercept,
             max_iterations,
             tolerance,
+            alpha,
             fitted: None,
         })
     }
@@ -79,26 +94,35 @@ impl PyQuantile {
     ///     Training data.
     /// y : array-like of shape (n_samples,)
     ///     Target values.
+    /// weights : array-like of shape (n_samples,), optional
+    ///     Observation weights (non-negative).
     ///
     /// Returns
     /// -------
     /// self
     ///     Fitted model.
+    #[pyo3(signature = (x, y, weights=None))]
     fn fit<'py>(
         mut slf: PyRefMut<'py, Self>,
         x: PyReadonlyArray2<'py, f64>,
         y: PyReadonlyArray1<'py, f64>,
+        weights: Option<PyReadonlyArray1<'py, f64>>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         crate::pymodels::errors::validate_xy("Quantile", &x, &y)?;
         let x_mat = x.to_faer();
         let y_col = y.to_faer();
+        let w_col = crate::pymodels::surface::prior_weights("Quantile", weights, y_col.nrows())?;
 
-        let model = QuantileRegressor::builder()
+        let mut builder = QuantileRegressor::builder()
             .tau(slf.tau)
             .with_intercept(slf.with_intercept)
             .max_iterations(slf.max_iterations)
             .tolerance(slf.tolerance)
-            .build();
+            .alpha(slf.alpha);
+        if let Some(w) = w_col {
+            builder = builder.weights(w);
+        }
+        let model = builder.build();
 
         let fitted = model
             .fit(&x_mat, &y_col)
@@ -159,6 +183,12 @@ impl PyQuantile {
     }
 
     /// Get the quantile (tau) that was estimated.
+    /// The L1 penalty ``alpha`` given at construction.
+    #[getter]
+    fn alpha(&self) -> f64 {
+        self.alpha
+    }
+
     #[getter]
     fn tau(&self) -> f64 {
         self.tau

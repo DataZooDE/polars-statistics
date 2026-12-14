@@ -55,6 +55,35 @@ field semantics and R equivalence. The instance's own fitted parameters (link, `
 `var_power`, etc.) are always used, so `.augment()` always describes exactly what that
 instance was fit with.
 
+### Prediction standard errors (`predict_se`)
+
+`Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Tweedie` and `Gamma`
+(like `OLS`/`WLS`/`Ridge`) have
+
+```python
+out = model.predict_se(x_new, level=0.95, interval="confidence", scale="response")
+# dict: fit, se_fit, lower, upper (arrays), df (inf), residual_scale (None),
+#       level, interval, scale
+```
+
+R `predict.glm(newdata, se.fit = TRUE, type = ...)`: on the link scale `se_fit` is
+`sqrt(x0' V x0)` (V includes the dispersion where it is estimated); on the response scale
+it is the delta-method `|dμ/dη| · se_link`. The interval is built on the link scale with
+the normal quantile and mapped through the inverse link (`linkinv(η ∓ z·se_link)`, so it
+stays inside the range of the mean). `interval="prediction"` raises `ValueError` (not
+defined for GLMs). Needs `compute_inference=True` (the default). Validated against R
+`predict.glm` to 1e-6 (binomial, Poisson, Gamma, Tweedie) and `MASS::glm.nb` to 1e-5.
+The `*_predict` expressions take `se=True` for the same standard error as a trailing
+`{name}_se` field (see [Summary & Prediction](../regression/summary-predict.md)).
+
+### Prior weights and quasi-Poisson
+
+`Poisson`, `Gamma` and `Tweedie` take optional prior weights in `fit(x, y, weights=None)`
+(R `glm(weights = )`; non-negative, weight-0 rows do not contribute). `Poisson` also takes
+`estimate_dispersion=False`: `True` estimates the dispersion as Pearson χ²/df and scales
+the covariance — R `glm(family = quasipoisson)` (same coefficients); the value used is
+the `dispersion` getter (1 by default). Validated against R `glm` to 1e-6.
+
 **`model_info` (0.8.0):** every class on this page (`Logistic`, `Poisson`, `Probit`, `Cloglog`,
 `NegativeBinomial`, `Tweedie`, `Gamma`, `LogisticRegression`, `PenalizedGLM`, `GLMM`, `PSpline`)
 exposes `model_info -> dict` — `{"model_type": str, "family": str | None, "link": str}`. The
@@ -128,8 +157,10 @@ from polars_statistics import Poisson
 model = Poisson(
     lambda_: float = 0.0,
     with_intercept: bool = True,
+    estimate_dispersion: bool = False,   # True: quasi-Poisson
 )
-model.fit(X, y)  # y: non-negative counts
+model.fit(X, y, weights=None)  # y: non-negative counts
+model.dispersion               # 1, or Pearson χ²/df with estimate_dispersion=True
 ```
 
 ---
@@ -468,6 +499,7 @@ model = GLMM.gaussian(
     random_slopes: list[int] | None = None,          # feature indices with a random slope
     random_slopes_per_factor: dict | None = None,    # per-factor random slopes (crossed fits)
     theta_max: float = 1000.0,       # upper bound for the variance-component search
+    satterthwaite: bool = False,     # gaussian() only: lmerTest Satterthwaite df
 )
 model.fit(x, y, group, offset=None)              # group: 1D array of group labels (int or str)
 model.fit_crossed(x, y, groups, offset=None)      # groups: list of 1D arrays, one per factor
@@ -485,7 +517,23 @@ model.model_info            # dict — {"model_type": "glmm", "family": str, "li
 model.z_values               # np.ndarray — fixed_effects / std_errors
 model.p_values                # np.ndarray — 2 * (1 - Phi(|z|))
 model.conf_int(level=0.95)   # tuple[np.ndarray, np.ndarray] — (lower, upper)
+
+# Covariance, Satterthwaite and random-effect SEs
+model.vcov                       # (p, p) fixed-effect covariance (lme4 vcov())
+model.satterthwaite_df           # np.ndarray | None — GLMM.gaussian(satterthwaite=True)
+model.inference(ddf="wald", level=0.95)   # dict: std_errors, statistics, df, p_values,
+                                          #       conf_low, conf_high
+model.random_effects_se          # conditional SE of each random-intercept BLUP
+model.random_effects_se_matrix   # (n_groups, q) conditional SEs of all BLUPs
 ```
+
+**Satterthwaite inference:** `GLMM.gaussian(satterthwaite=True)` computes Satterthwaite
+degrees of freedom for the fixed effects (intercept first); `inference(ddf="satterthwaite")`
+gives t statistics, t p-values and t intervals, as `lmerTest`'s
+`summary(lmer(...), ddf = "Satterthwaite")` (validated against lmerTest 3.2: df to 1e-3,
+SEs / t to 1e-5). `ddf="wald"` (any family) gives lme4's z inference. The Satterthwaite
+option is ignored by the non-Gaussian families. `random_effects_se` is lme4's
+`ranef(condVar = TRUE)` conditional SD (`sqrt(postVar)`, validated to 1e-5).
 
 **Family factories:** `GLMM.gaussian(...)` (`reml=True` default), `GLMM.poisson(...)`,
 `GLMM.binomial(...)`, `GLMM.gamma(...)` (log link), `GLMM.tweedie(power=1.5, ...)` (log link),
@@ -590,6 +638,11 @@ model.n_observations    # int
 # Predict
 smooth = model.predict(x_new)
 ```
+
+**`lambda_` getter:** after `fit`, `model.lambda_` is the smoothing parameter actually
+used — the GCV-selected value when constructed with `lambda_=None`, which matches mgcv's
+`sp` of `gam(y ~ s(x, bs = "ps", k, m = c(2, m2)), method = "GCV.Cp")` (validated to
+1e-3 on anofox-regression's mgcv fixture), or the given value.
 
 **Example:**
 ```python

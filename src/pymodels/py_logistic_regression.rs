@@ -367,7 +367,8 @@ impl PyLogisticRegression {
     /// -------
     /// dict
     ///     Keys: fitted, residual, resid_type, std_residual, stud_residual,
-    ///     leverage, cooks_d, dffits.
+    ///     leverage, cooks_d, dffits, loo_residual, loo_fitted,
+    ///     approx_loo_fitted, approx_loo_residual.
     #[pyo3(signature = (x, y, residual_type=None))]
     fn augment<'py>(
         &self,

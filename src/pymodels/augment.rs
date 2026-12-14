@@ -23,7 +23,10 @@ use crate::utils::{IntoNumpy, ToFaer};
 /// models, deviance for GLMs).
 ///
 /// Returns a dict with keys `fitted`, `residual`, `resid_type`,
-/// `std_residual`, `stud_residual`, `leverage`, `cooks_d`, `dffits`.
+/// `std_residual`, `stud_residual`, `leverage`, `cooks_d`, `dffits`, and the
+/// leave-one-out fields `loo_residual`, `loo_fitted` (linear models; NaN for
+/// GLMs), `approx_loo_fitted`, `approx_loo_residual` (GLMs; NaN for linear
+/// models).
 pub(crate) fn augment_dict<'py, M: Augmentable + ?Sized>(
     py: Python<'py>,
     fitted: &M,
@@ -64,5 +67,15 @@ pub(crate) fn augment_dict<'py, M: Augmentable + ?Sized>(
     dict.set_item("leverage", (&result.leverage).into_numpy(py))?;
     dict.set_item("cooks_d", (&result.cooks_d).into_numpy(py))?;
     dict.set_item("dffits", (&result.dffits).into_numpy(py))?;
+    dict.set_item("loo_residual", (&result.loo_residual).into_numpy(py))?;
+    dict.set_item("loo_fitted", (&result.loo_fitted).into_numpy(py))?;
+    dict.set_item(
+        "approx_loo_fitted",
+        (&result.approx_loo_fitted).into_numpy(py),
+    )?;
+    dict.set_item(
+        "approx_loo_residual",
+        (&result.approx_loo_residual).into_numpy(py),
+    )?;
     Ok(dict)
 }

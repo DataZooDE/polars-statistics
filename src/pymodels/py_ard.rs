@@ -244,6 +244,90 @@ impl PyARD {
         Ok(fitted.result().n_observations)
     }
     /// Informative repr: class name plus key state; never panics if unfitted.
+    /// Posterior predictive standard deviation of new rows,
+    /// ``sqrt((x − x̄)ᵀ Σ (x − x̄) + 1/α)``, as scikit-learn's
+    /// ``predict(X, return_std=True)`` (≥ 1.9).
+    ///
+    /// Parameters
+    /// ----------
+    /// x : numpy.ndarray of shape (n_samples, n_features)
+    ///     New data.
+    ///
+    /// Returns
+    /// -------
+    /// numpy.ndarray of shape (n_samples,)
+    ///     Predictive standard deviations.
+    ///
+    /// Examples
+    /// --------
+    /// >>> m = ARD().fit(X, y)
+    /// >>> mean, sd = m.predict(X_new), m.predict_std(X_new)
+    fn predict_std<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray2<'py, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        let x_mat = x.to_faer();
+        let expected = fitted.coefficients().nrows();
+        if x_mat.ncols() != expected {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "ARD.predict_std: x has {} columns but the model was fit with {}",
+                x_mat.ncols(),
+                expected
+            )));
+        }
+        Ok(fitted.predict_std(&x_mat).into_numpy(py))
+    }
+
+    /// Posterior standard deviations and central credible intervals of the
+    /// coefficients and the intercept (Gaussian posterior).
+    ///
+    /// Parameters
+    /// ----------
+    /// level : float, default 0.95
+    ///     Credible level in (0, 1).
+    ///
+    /// Returns
+    /// -------
+    /// dict
+    ///     ``level``, ``sd``, ``lower``, ``upper`` (per coefficient),
+    ///     ``intercept_sd`` and ``intercept_interval`` (``(lower, upper)``;
+    ///     ``None`` without an intercept).
+    ///
+    /// Examples
+    /// --------
+    /// >>> ci = ARD().fit(X, y).credible_intervals(0.9)
+    /// >>> ci["lower"], ci["upper"]
+    #[pyo3(signature = (level=0.95))]
+    fn credible_intervals<'py>(
+        &self,
+        py: Python<'py>,
+        level: f64,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fitted = self
+            .fitted
+            .as_ref()
+            .ok_or_else(|| crate::pymodels::errors::not_fitted_err("ARD"))?;
+        if !(level > 0.0 && level < 1.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "level must be in (0, 1), got {level}"
+            )));
+        }
+        let ci = fitted.credible_intervals(level);
+        let dict = pyo3::types::PyDict::new(py);
+        dict.set_item("level", ci.level)?;
+        dict.set_item("sd", PyArray1::from_slice(py, &ci.sd))?;
+        dict.set_item("lower", PyArray1::from_slice(py, &ci.lower))?;
+        dict.set_item("upper", PyArray1::from_slice(py, &ci.upper))?;
+        dict.set_item("intercept_sd", ci.intercept_sd)?;
+        dict.set_item("intercept_interval", ci.intercept_interval)?;
+        Ok(dict)
+    }
+
     /// Model type, error family (R naming; None for estimators without a
     /// likelihood) and link of the fit (anofox-regression ModelInfo).
     #[getter]

@@ -3944,6 +3944,164 @@ fn input_dtype_upcast() {
 }
 
 // =============================================================================
+// Phase 22: anofox-regression 0.12 inference / diagnostics surface
+// =============================================================================
+
+/// 12-point data of anofox-regression's `r_validation_nested_f.rs`; the R
+/// values come from `tests/fixtures/regression_surface_reference.csv`.
+fn nested_f_data() -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+    let x1 = vec![
+        1.2, 2.5, 3.1, 4.8, 5.0, 6.7, 7.3, 8.1, 9.6, 10.2, 11.5, 12.9,
+    ];
+    let x2 = vec![
+        0.5, -1.2, 2.3, 0.8, -0.4, 1.9, -2.1, 0.3, 1.1, -0.7, 2.6, -1.5,
+    ];
+    let x3 = vec![3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0, 5.0, 3.0, 5.0, 8.0];
+    let y = vec![
+        2.9, 4.1, 7.8, 8.2, 9.1, 14.0, 10.9, 14.6, 17.9, 17.1, 23.0, 20.4,
+    ];
+    (x1, x2, x3, y)
+}
+
+#[test]
+fn regression_surface_fits() {
+    let (x1, x2, x3, y) = nested_f_data();
+
+    // nested_f_test_fit: anova(lm(y ~ x1), lm(y ~ x1 + x2 + x3)).
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("r1", &x1),
+        series_f64("f1", &x1),
+        series_f64("f2", &x2),
+        series_f64("f3", &x3),
+    ];
+    let out = nested_f_test_fit(
+        &inputs,
+        &NestedFTestKwargs {
+            n_reduced: 1,
+            with_intercept: true,
+        },
+    )
+    .expect("nested_f_test_fit");
+    let f = struct_f64_field(&out, "f_statistic");
+    assert!((f - 39.167501469777505).abs() < 1e-8 * f, "F = {f}");
+
+    // anova_table_fit: anova(lm(y ~ x1 + x2 + x3)), type I.
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+        series_f64("x3", &x3),
+    ];
+    let out = anova_table_fit(&inputs, &AnovaTableKwargs::default()).expect("anova_table_fit");
+    let st = out.struct_().unwrap();
+    let ss = st.field_by_name("sum_sq").unwrap();
+    let ss0 = ss.list().unwrap().get_as_series(0).unwrap();
+    let ss0 = ss0.f64().unwrap().get(0).unwrap();
+    assert!(
+        (ss0 - 419.985688995136).abs() < 1e-8 * ss0,
+        "SS(x1) = {ss0}"
+    );
+
+    // breusch_pagan_fit / white_test_fit: finite statistic and p-value in [0, 1].
+    for out in [
+        breusch_pagan_fit(&inputs, &BreuschPaganKwargs::default()).expect("breusch_pagan_fit"),
+        white_test_fit(&inputs, &WhiteTestKwargs::default()).expect("white_test_fit"),
+    ] {
+        let p = struct_f64_field(&out, "p_value");
+        assert!(struct_f64_field(&out, "statistic").is_finite());
+        assert!((0.0..=1.0).contains(&p), "p = {p}");
+    }
+
+    // detect_separation_fit: y = 1{x1 > 6} is completely separated by x1.
+    let yb: Vec<f64> = x1
+        .iter()
+        .map(|&v| if v > 6.0 { 1.0 } else { 0.0 })
+        .collect();
+    let out = detect_separation_fit(
+        &[series_f64("y", &yb), series_f64("x1", &x1)],
+        &DetectSeparationKwargs::default(),
+    )
+    .expect("detect_separation_fit");
+    let sep = out.struct_().unwrap().field_by_name("separated").unwrap();
+    assert_eq!(sep.bool().unwrap().get(0), Some(true));
+
+    // ols_predict_fit_se: the trailing `{prefix}_se` field is present and positive.
+    let inputs = vec![
+        series_f64("y", &y),
+        scalar_bool("with_intercept", true),
+        Series::new("solve_method".into(), &[None::<&str>]),
+        Series::new("interval".into(), &[None::<&str>]),
+        scalar_f64("level", 0.95),
+        scalar_str("null_policy", "drop"),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let out = ols_predict_fit_se(
+        &inputs,
+        LinearPredictSeKwargs {
+            prefix: "ols".into(),
+            alias_tolerance: 1e-7,
+            se: true,
+        },
+    )
+    .expect("ols_predict_fit_se");
+    let se = out.struct_().unwrap().field_by_name("ols_se").unwrap();
+    assert!(se.f64().unwrap().into_no_null_iter().all(|v| v > 0.0));
+
+    // quantile_fit_with / huber_fit_with: the new named options are accepted.
+    let q_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("tau", 0.5),
+        scalar_bool("with_intercept", true),
+        series_f64("x1", &x1),
+    ];
+    let out = quantile_fit_with(&q_inputs, &QuantileKwargs { alpha: 0.01 }).expect("quantile");
+    assert!(struct_f64_field(&out, "intercept").is_finite());
+    let h_inputs = vec![
+        series_f64("y", &y),
+        scalar_f64("epsilon", 1.35),
+        scalar_f64("alpha", 1e-4),
+        scalar_bool("with_intercept", true),
+        Series::new("max_iter".into(), &[100u32]),
+        scalar_f64("tol", 1e-8),
+        series_f64("x1", &x1),
+    ];
+    let out = huber_fit_with(
+        &h_inputs,
+        &HuberKwargs {
+            scale: "joint".into(),
+        },
+    )
+    .expect("huber joint");
+    assert!(struct_f64_field(&out, "intercept").is_finite());
+
+    // augment_fit: the four leave-one-out fields trail the original seven.
+    let a_inputs = vec![
+        series_f64("y", &y),
+        Series::new("w".into(), &[None::<f64>]),
+        series_f64("x1", &x1),
+    ];
+    let out = augment_fit(&a_inputs, &AugmentKwargs::default()).expect("augment_fit");
+    let names: Vec<String> = out
+        .struct_()
+        .unwrap()
+        .fields_as_series()
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect();
+    assert_eq!(
+        &names[7..],
+        [
+            "loo_residual",
+            "loo_fitted",
+            "approx_loo_fitted",
+            "approx_loo_residual"
+        ]
+    );
+}
+
+// =============================================================================
 // v0.10.0 statistics surface (anofox-statistics 0.10.1)
 // =============================================================================
 

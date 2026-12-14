@@ -176,8 +176,13 @@ ps.huber(
     max_iter: int = 100,
     tol: float = 1e-5,
     with_intercept: bool = True,
+    scale: str = "mad",          # "mad" (MASS::rlm) or "joint" (sklearn HuberRegressor)
 ) -> pl.Expr
 ```
+
+**`scale`:** `"mad"` (default) re-estimates σ by the residual MAD at every IRLS step;
+`"joint"` estimates coefficients and σ jointly (Owen's concomitant-scale objective),
+as scikit-learn's `HuberRegressor`. See [Huber](../classes/linear.md#huber).
 
 **Returns:** See [Linear Model Output](../outputs.md#linear-model-output)
 
@@ -222,8 +227,13 @@ ps.quantile(
     *x: Union[pl.Expr, str],
     tau: float = 0.5,            # Quantile to estimate (0.5 = median)
     with_intercept: bool = True,
+    alpha: float = 0.0,          # L1 penalty on the slopes (sklearn QuantileRegressor)
 ) -> pl.Expr
 ```
+
+**`alpha`:** L1 penalty on the slopes, scikit-learn's `QuantileRegressor(alpha=...)`
+objective, solved exactly as a linear program; `0` (default) is the unpenalized
+`quantreg::rq` fit.
 
 **Returns:** See [Quantile Regression Output](../outputs.md#quantile-regression-output)
 

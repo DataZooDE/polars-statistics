@@ -1,0 +1,115 @@
+"""Read reference constants from vendored anofox-regression Rust fixture files.
+
+The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
+copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
+plus ``tests/r_validation_pspline.rs``), pinned by the SHA-256 digests in
+:data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
+``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
+Python values, so the numbers are read from the upstream text rather than
+retyped.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from pathlib import Path
+
+UPSTREAM_TAG = "anofox-regression v0.12.2"
+DIR = Path(__file__).parent / "anofox_regression_v0_12_2"
+
+# Upstream path (relative to the anofox-regression repo at tag v0.12.2) -> sha256.
+SHA256 = {
+    "tests/fixtures/approx_loo_glm_validation.rs": (
+        "6c20c80bcda55d1328444aa99cd2219b7eb77d6d3f17fabf084ce64a7a1b824e"
+    ),
+    "tests/fixtures/bayesian_validation.rs": (
+        "63a9e5613e1db76c7d0a842768ac7db157746e41fbe6bae622d241ad90bee2f5"
+    ),
+    "tests/fixtures/cluster_validation.rs": (
+        "140f74c9b9e6ffdc0a47a5aa3c80e81a6f3c52a223909963b477c275549251c5"
+    ),
+    "tests/fixtures/covariance_012_validation.rs": (
+        "dc2f7570f1d5ae6b6833ca5d50b90eafe6c375f7f1f91e4f9a0ddf5e4a40f1af"
+    ),
+    "tests/fixtures/glm_weights_validation.rs": (
+        "07ebf70122b3030f121cb8e3321eecb6801f6af7d4b1a888e703fbfa1646b0da"
+    ),
+    "tests/fixtures/huber_joint_validation.rs": (
+        "da8ae9361c73da0e7e8047c776f7f65777d9d3f02e925aff6d0bd2764c47c5e0"
+    ),
+    "tests/fixtures/loo_press_validation.rs": (
+        "d2abddd3e502c1b3dde73b09a05a7cbb3320c650863973a0f4c5b2472ef3a50d"
+    ),
+    "tests/fixtures/predict_se_validation.rs": (
+        "2c31c2088ace2f750f5c9e25240acc591075d7d85fc8ae8f24366c0acd1d6f0f"
+    ),
+    "tests/fixtures/quantile_l1_validation.rs": (
+        "da48d611c3b82ea91b784bee1f4cee8966c7797c8f45362c7a33feec9fb4c3c8"
+    ),
+    "tests/r_validation_pspline.rs": (
+        "2bf1c066ec9d41536264b44adbd662df8be5c4dd16609b333a0d0f66b37223eb"
+    ),
+    "tests/fixtures/theil_sen_ci_validation.rs": (
+        "9ada420ec5e1ff766382d7939582a3efe318b09cee0d31f1f7c004bcc67baec2"
+    ),
+}
+
+_CONST = re.compile(
+    r"^\s*(?:pub\s+)?const\s+([A-Z0-9_]+)\s*:\s*([^=]+?)\s*=\s*(.*?);\s*$",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def path(name: str) -> Path:
+    """Local path of the vendored copy of upstream file ``name`` (basename)."""
+    return DIR / name
+
+
+def sha256(name: str) -> str:
+    return hashlib.sha256(path(name).read_bytes()).hexdigest()
+
+
+def _to_python(expr: str):
+    """Evaluate a Rust literal (number, bool, array, tuple, slice) as Python."""
+    text = expr.replace("&", "")
+    text = text.replace("f64::NAN", "nan")
+    text = text.replace("f64::NEG_INFINITY", "-inf").replace("f64::INFINITY", "inf")
+    text = re.sub(r"\btrue\b", "True", text)
+    text = re.sub(r"\bfalse\b", "False", text)
+    return eval(text, {"__builtins__": {}}, {"nan": math.nan, "inf": math.inf})  # noqa: S307
+
+
+def load(name: str) -> dict:
+    """Parse every top-level constant of the vendored upstream file ``name``.
+
+    Only lines that start a ``const`` item are read; statements are matched
+    up to their terminating ``;`` (array bodies may span lines).
+    """
+    src = path(name).read_text()
+    # Drop line comments, attributes and `#![...]` inner attributes.
+    lines = [
+        ln
+        for ln in src.splitlines()
+        if not ln.lstrip().startswith(("//", "#[", "#!["))
+    ]
+    text = "\n".join(lines)
+    out = {}
+    pos = 0
+    head = re.compile(r"^\s*(?:pub\s+)?const\s+([A-Z0-9_]+)\s*:", re.MULTILINE)
+    while True:
+        m = head.search(text, pos)
+        if not m:
+            break
+        end = text.index(";", m.end())
+        stmt = text[m.start() : end + 1]
+        cm = _CONST.match(stmt)
+        if cm is None:  # e.g. a `;` inside the type (`[f64; N]`): extend
+            end = text.index(";", end + 1)
+            stmt = text[m.start() : end + 1]
+            cm = _CONST.match(stmt)
+        assert cm is not None, stmt[:80]
+        out[cm.group(1)] = _to_python(cm.group(3))
+        pos = end + 1
+    return out

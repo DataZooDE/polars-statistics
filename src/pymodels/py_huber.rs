@@ -3,7 +3,9 @@
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
-use anofox_regression::solvers::{FittedHuber, FittedRegressor, HuberRegressor, Regressor};
+use anofox_regression::solvers::{
+    FittedHuber, FittedRegressor, HuberRegressor, HuberScale, Regressor,
+};
 
 use crate::utils::{IntoNumpy, ToFaer};
 
@@ -33,6 +35,12 @@ use crate::utils::{IntoNumpy, ToFaer};
 /// confidence_level : float, default 0.95
 ///     Confidence level for confidence intervals (used only when
 ///     ``compute_inference=True``).
+/// scale : str, default "mad"
+///     Scale estimator. ``"mad"`` (default): IRLS with σ re-estimated by the
+///     MAD of the residuals at every step, as ``MASS::rlm``. ``"joint"``:
+///     coefficients and σ jointly minimise Owen's concomitant-scale objective,
+///     as scikit-learn's ``HuberRegressor`` (``scale``/``outliers`` are then
+///     sklearn's ``scale_``/``outliers_``; ``alpha`` is sklearn's ``alpha``).
 #[pyclass(name = "Huber")]
 pub struct PyHuber {
     epsilon: f64,
@@ -42,13 +50,14 @@ pub struct PyHuber {
     tol: f64,
     compute_inference: bool,
     confidence_level: f64,
+    scale_method: HuberScale,
     fitted: Option<FittedHuber>,
 }
 
 #[pymethods]
 impl PyHuber {
     #[new]
-    #[pyo3(signature = (epsilon=1.35, alpha=0.0001, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-5, compute_inference=false, confidence_level=0.95))]
+    #[pyo3(signature = (epsilon=1.35, alpha=0.0001, add_intercept=None, with_intercept=None, max_iter=100, tol=1e-5, compute_inference=false, confidence_level=0.95, scale="mad"))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -60,7 +69,17 @@ impl PyHuber {
         tol: f64,
         compute_inference: bool,
         confidence_level: f64,
+        scale: &str,
     ) -> PyResult<Self> {
+        let scale_method = match scale.to_ascii_lowercase().as_str() {
+            "mad" => HuberScale::Mad,
+            "joint" => HuberScale::Joint,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "unknown scale '{other}' (expected 'mad' or 'joint')"
+                )))
+            }
+        };
         let with_intercept =
             crate::pymodels::errors::resolve_intercept(py, add_intercept, with_intercept, true)?;
         Ok(Self {
@@ -71,6 +90,7 @@ impl PyHuber {
             tol,
             compute_inference,
             confidence_level,
+            scale_method,
             fitted: None,
         })
     }
@@ -93,6 +113,7 @@ impl PyHuber {
             .tolerance(slf.tol)
             .compute_inference(slf.compute_inference)
             .confidence_level(slf.confidence_level)
+            .scale_method(slf.scale_method)
             .build();
 
         let fitted = model
