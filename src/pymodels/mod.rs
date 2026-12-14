@@ -57,7 +57,12 @@ mod py_wls;
 
 // Survival models
 mod py_aft;
+mod py_continuation_ratio;
 mod py_cox;
+mod py_gls;
+mod py_mediation;
+mod py_multinomial_logistic;
+mod py_ordinal;
 
 // Statistical test models
 mod py_brown_forsythe;
@@ -108,6 +113,13 @@ pub use py_wls::PyWLS;
 // Survival model exports
 pub use py_aft::PyAFT;
 pub use py_cox::PyCoxPH;
+
+// Ordinal / multi-class, GLS and mediation exports
+pub use py_continuation_ratio::PyContinuationRatio;
+pub use py_gls::PyGLS;
+pub use py_mediation::PyMediation;
+pub use py_multinomial_logistic::PyMultinomialLogistic;
+pub use py_ordinal::PyOrdinal;
 
 // Statistical test model exports
 pub use py_brown_forsythe::PyBrownForsythe;

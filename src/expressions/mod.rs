@@ -12,9 +12,12 @@ mod distributional;
 mod evaluation;
 mod forecast;
 mod glm_likelihood;
+mod gls;
 mod inputs;
+mod mediation;
 mod modern;
 mod nonparametric;
+mod ordinal;
 mod output_types;
 mod parametric;
 mod penalized_glm;
@@ -47,9 +50,15 @@ pub use forecast::*;
 #[allow(unused_imports)]
 pub use glm_likelihood::*;
 #[allow(unused_imports)]
+pub use gls::*;
+#[allow(unused_imports)]
+pub use mediation::*;
+#[allow(unused_imports)]
 pub use modern::*;
 #[allow(unused_imports)]
 pub use nonparametric::*;
+#[allow(unused_imports)]
+pub use ordinal::*;
 #[allow(unused_imports)]
 pub use output_types::*;
 #[allow(unused_imports)]

@@ -25,6 +25,9 @@ Complete API documentation for polars-statistics.
 | [GLM Models](regression/glm.md) | Logistic, Poisson, Negative Binomial, Tweedie, Gamma, Probit, Cloglog |
 | [Penalized GLM](regression/penalized-glm.md) | Family-generic penalized GLM with priors (Poisson, Binomial, Logistic, Negative Binomial, Gamma, Tweedie) |
 | [Survival Regression (AFT, Cox PH)](regression/survival.md) | Accelerated failure time survival regression (Weibull, log-normal, log-logistic, exponential) and Cox proportional hazards (`coxph`, `cox_zph`) |
+| [Ordinal & Multi-class](regression/ordinal.md) | Cumulative link models (`ordinal`, as `rms::orm` / `MASS::polr`), the continuation-ratio model (`continuation_ratio`) and multinomial logistic regression (`multinomial_logistic`) |
+| [GLS](regression/gls.md) | Generalized least squares for longitudinal data (`gls`, as `nlme::gls`: AR(1), CAR(1), compound symmetry, spatial, unstructured; varIdent / varPower / varExp) |
+| [Causal Mediation](regression/mediation.md) | `mediate` (ACME / ADE / total / proportion mediated, as `mediation::mediate`) |
 | [ALM](regression/alm.md) | Augmented Linear Model (24+ distributions) |
 | [Dynamic Models](regression/dynamic.md) | LmDynamic time-varying coefficients |
 | [Demand Classification](regression/aid.md) | AID demand patterns and anomaly detection |
@@ -37,6 +40,8 @@ Complete API documentation for polars-statistics.
 | [Linear Model Classes](classes/linear.md) | OLS, Ridge, ElasticNet, WLS, RLS, BLS, Quantile, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, MomentAccumulator — every class exposes `model_info`; `OLS`/`WLS` add `.augment()`, `predict_se`, `vcov`/`hc_vcov`/`cluster_vcov`, `partial_residuals`, `added_variable`, `press`; `Ridge.loo`; `BayesianRidge`/`ARD` `credible_intervals`, `predict_std` |
 | [GLM Model Classes](classes/glm.md) | Logistic, Poisson, NegativeBinomial, Tweedie, Probit, Cloglog, Gamma, PenalizedGLM, GLMM, PSpline — every class exposes `model_info`; GLMM adds negative-binomial/Gamma/Tweedie families, offsets, per-factor random slopes and Satterthwaite inference; `Logistic`/`Probit`/`Cloglog`/`Poisson`/`NegativeBinomial`/`Tweedie`/`Gamma` add `predict_se`; `Poisson(estimate_dispersion=True)`; `PSpline.lambda_` |
 | [Survival model classes](classes/survival.md) | AFT (accelerated failure time survival regression), CoxPH (Cox proportional hazards) |
+| [Ordinal & multi-class classes](classes/ordinal.md) | Ordinal, ContinuationRatio, MultinomialLogistic |
+| [GLS & mediation classes](classes/gls.md) | GLS, Mediation |
 | [ALM Class](classes/alm.md) | Augmented Linear Model class |
 | [LmDynamic Class](classes/dynamic.md) | Dynamic linear model class |
 | [Aid Class](classes/aid.md) | Demand classification class |

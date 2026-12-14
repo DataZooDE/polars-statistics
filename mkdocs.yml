@@ -84,6 +84,9 @@ nav:
       - GLM: api/regression/glm.md
       - Penalized GLM: api/regression/penalized-glm.md
       - Survival (AFT, Cox PH): api/regression/survival.md
+      - Ordinal & Multi-class: api/regression/ordinal.md
+      - GLS (Longitudinal): api/regression/gls.md
+      - Causal Mediation: api/regression/mediation.md
       - ALM: api/regression/alm.md
       - Formula Syntax: api/regression/formula.md
       - Summary & Prediction: api/regression/summary-predict.md
@@ -96,6 +99,8 @@ nav:
       - Linear: api/classes/linear.md
       - GLM: api/classes/glm.md
       - Survival (AFT, Cox PH): api/classes/survival.md
+      - Ordinal & Multi-class: api/classes/ordinal.md
+      - GLS & Mediation: api/classes/gls.md
       - ALM: api/classes/alm.md
       - AID: api/classes/aid.md
       - Test Classes: api/classes/tests.md

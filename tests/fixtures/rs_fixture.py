@@ -3,10 +3,9 @@
 The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
-``tests/r_validation_quantile_predict_interval.rs``, ``tests/issue205_na_exclude.rs``,
-``tests/r_scripts/generate_na_exclude_validation.R`` and
-``tests/r_scripts/generate_accuracy_validation.R``),
-pinned by the SHA-256 digests in
+``tests/r_validation_quantile_predict_interval.rs``, ``tests/r_validation_210_part10.rs``,
+``tests/issue205_na_exclude.rs``, ``tests/r_scripts/generate_na_exclude_validation.R``
+and ``tests/r_scripts/generate_accuracy_validation.R``), pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
 Python values, so the numbers are read from the upstream text rather than
@@ -87,6 +86,30 @@ SHA256 = {
     ),
     "tests/r_validation_pspline.rs": (
         "2bf1c066ec9d41536264b44adbd662df8be5c4dd16609b333a0d0f66b37223eb"
+    ),
+    "tests/fixtures/ordinal_validation.rs": (
+        "bbbb6487f07f2d954d89a2893b9ca858dfe689a62c1f06498d3bab4869c81a42"
+    ),
+    "tests/fixtures/quantile_orm_validation.rs": (
+        "10281ef372eec355f78c2d2e8e255766f6e611d9b3841d12b096b86b2ec043d3"
+    ),
+    "tests/fixtures/po_diagnostics_validation.rs": (
+        "49412ac7f2cbe16701cdc93fea5b397fc7a0d0de42ac156d418712f5d884365c"
+    ),
+    "tests/fixtures/continuation_ratio_validation.rs": (
+        "dc23340eb04dd87e6aa8b0f286e2fa640525829b165610e5389a05cfc1597365"
+    ),
+    "tests/fixtures/gls_validation.rs": (
+        "bff16327bb8a17212d104bfdf03ed110e19611454e5ecdd8cc094522bdf90f3f"
+    ),
+    "tests/fixtures/gls_validation_210.rs": (
+        "9ab7a6091ceb3c500809bd9098e966b6096ff9a284b362a754d66575c48b8197"
+    ),
+    "tests/fixtures/mediation_validation.rs": (
+        "7aa1b4d401c0e15a2dcf960616af4e2fecdd750b60c80667420981cd831dd3a7"
+    ),
+    "tests/r_validation_210_part10.rs": (
+        "9f8649995c2d13c5b8cb2057c0d7481e194ddb0e45cbb3b05ffe5cef42ff871f"
     ),
     "tests/fixtures/theil_sen_ci_validation.rs": (
         "9ada420ec5e1ff766382d7939582a3efe318b09cee0d31f1f7c004bcc67baec2"

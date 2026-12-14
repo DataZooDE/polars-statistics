@@ -4817,3 +4817,102 @@ fn glm_likelihood_fits() {
     let lower = lower.list().unwrap().get_as_series(0).unwrap();
     assert_eq!(lower.len(), 2);
 }
+
+/// v0.12.0 model families: ordinal / continuation-ratio / multinomial, GLS and
+/// mediation through their public `*_fit` functions (no Python).
+#[test]
+fn v012_model_family_fits() {
+    let n = 60;
+    let x1: Vec<f64> = (0..n).map(|i| ((i * 7) % 13) as f64 / 4.0).collect();
+    let x2: Vec<f64> = (0..n).map(|i| ((i * 5) % 11) as f64 / 3.0).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| (((x1[i] + 0.5 * x2[i] + (i % 3) as f64) / 2.0).floor()).min(3.0))
+        .collect();
+    let labels: Vec<String> = y.iter().map(|v| format!("{v}")).collect();
+    let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let ord_inputs = vec![
+        series_f64("y", &y),
+        series_str("y_label", &label_refs),
+        series_f64("x1", &x1),
+        series_f64("x2", &x2),
+    ];
+    let kw = OrdinalKwargs::default();
+    let fit = ordinal_fit(&ord_inputs, &kw).expect("ordinal_fit");
+    assert_n_obs_nonzero(&fit, "n_observations");
+    assert!(struct_f64_field(&fit, "log_likelihood").is_finite());
+    assert_eq!(ordinal_summary_fit(&ord_inputs, &kw).unwrap().len(), 1);
+    assert_eq!(ordinal_predict_fit(&ord_inputs, &kw).unwrap().len(), n);
+    assert_eq!(
+        ordinal_predict_proba_fit(&ord_inputs, &kw).unwrap().len(),
+        n
+    );
+    assert_eq!(ordinal_po_test_fit(&ord_inputs, &kw).unwrap().len(), 1);
+    assert!(ordinal_fit(
+        &ord_inputs,
+        &OrdinalKwargs {
+            link: "logit2".into(),
+            ..Default::default()
+        }
+    )
+    .is_err());
+
+    let cr_kw = ContinuationRatioKwargs::default();
+    let cr = continuation_ratio_fit(&ord_inputs, &cr_kw).expect("continuation_ratio_fit");
+    assert_n_obs_nonzero(&cr, "n_observations");
+    assert_eq!(
+        continuation_ratio_summary_fit(&ord_inputs, &cr_kw)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        continuation_ratio_predict_fit(&ord_inputs, &cr_kw)
+            .unwrap()
+            .len(),
+        n
+    );
+
+    let mn_kw = MultinomialKwargs::default();
+    let mn = multinomial_logistic_fit(&ord_inputs, &mn_kw).expect("multinomial_logistic_fit");
+    assert_n_obs_nonzero(&mn, "n_observations");
+    assert_eq!(
+        multinomial_logistic_predict_fit(&ord_inputs, &mn_kw)
+            .unwrap()
+            .len(),
+        n
+    );
+
+    let resp: Vec<f64> = (0..n)
+        .map(|i| 1.0 + 0.5 * x1[i] + ((i * 13) % 7) as f64 / 10.0)
+        .collect();
+    let group: Vec<f64> = (0..n).map(|i| (i / 6) as f64).collect();
+    let gls_inputs = vec![
+        series_f64("y", &resp),
+        series_f64("group", &group),
+        series_f64("x1", &x1),
+    ];
+    let gls_kw = GlsKwargs {
+        correlation: "ar1".into(),
+        ..Default::default()
+    };
+    let g = gls_fit(&gls_inputs, &gls_kw).expect("gls_fit");
+    assert_n_obs_nonzero(&g, "n_observations");
+    assert!(struct_f64_field(&g, "sigma").is_finite());
+    assert_eq!(gls_summary_fit(&gls_inputs, &gls_kw).unwrap().len(), 1);
+    assert_eq!(gls_predict_fit(&gls_inputs, &gls_kw).unwrap().len(), n);
+
+    let treat: Vec<f64> = (0..n).map(|i| (i % 2) as f64).collect();
+    let med: Vec<f64> = (0..n).map(|i| treat[i] + x2[i] / 5.0).collect();
+    let med_inputs = vec![
+        series_f64("y", &resp),
+        series_f64("m", &med),
+        series_f64("x", &treat),
+    ];
+    let mk = MediationKwargs {
+        method: "sobel".into(),
+        ..Default::default()
+    };
+    let r = mediate_fit(&med_inputs, &mk).expect("mediate_fit");
+    assert!(struct_f64_field(&r, "acme").is_finite());
+    assert_eq!(mediate_summary_fit(&med_inputs, &mk).unwrap().len(), 1);
+}

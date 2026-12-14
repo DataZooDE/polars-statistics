@@ -38,6 +38,8 @@ RUST_TO_PY = {
     "Vec<usize>": "list[int]",
     "Option<String>": "str | None",
     "Option<Vec<Option<usize>>>": "list[int | None] | None",
+    "Vec<String>": "list[str]",
+    "Option<Bound<'py, PyDict>>": "dict | None",
 }
 
 name_re = re.compile(r'#\[pyclass\s*\(\s*name\s*=\s*"([^"]+)"', re.S)

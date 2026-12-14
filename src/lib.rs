@@ -81,6 +81,11 @@ fn _polars_statistics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<pymodels::PyAFT>()?;
     m.add_function(wrap_pyfunction!(pymodels::glm_common::wald_test_fn, m)?)?;
     m.add_class::<pymodels::PyCoxPH>()?;
+    m.add_class::<pymodels::PyOrdinal>()?;
+    m.add_class::<pymodels::PyContinuationRatio>()?;
+    m.add_class::<pymodels::PyMultinomialLogistic>()?;
+    m.add_class::<pymodels::PyGLS>()?;
+    m.add_class::<pymodels::PyMediation>()?;
 
     // Augmented Linear Model
     m.add_class::<pymodels::PyALM>()?;

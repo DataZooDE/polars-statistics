@@ -67,6 +67,15 @@ from polars_statistics.exprs.forecast import (
     permutation_t_test,
     spa_test,
 )
+from polars_statistics.exprs.gls import (
+    gls,
+    gls_predict,
+    gls_summary,
+)
+from polars_statistics.exprs.mediation import (
+    mediate,
+    mediate_summary,
+)
 from polars_statistics.exprs.modern import (
     energy_distance,
     energy_distance_nd,
@@ -87,6 +96,18 @@ from polars_statistics.exprs.nonparametric import (
     rank_biserial,
     rank_biserial_from_u,
     wilcoxon_signed_rank,
+)
+from polars_statistics.exprs.ordinal import (
+    continuation_ratio,
+    continuation_ratio_predict,
+    continuation_ratio_summary,
+    multinomial_logistic,
+    multinomial_logistic_predict,
+    ordinal,
+    ordinal_po_test,
+    ordinal_predict,
+    ordinal_predict_proba,
+    ordinal_summary,
 )
 from polars_statistics.exprs.parametric import (
     brown_forsythe,
@@ -461,6 +482,24 @@ __all__ = [
     "coxph_summary",
     "coxph_predict",
     "cox_zph",
+    # Ordinal / multi-class expressions
+    "ordinal",
+    "ordinal_summary",
+    "ordinal_predict",
+    "ordinal_predict_proba",
+    "ordinal_po_test",
+    "continuation_ratio",
+    "continuation_ratio_summary",
+    "continuation_ratio_predict",
+    "multinomial_logistic",
+    "multinomial_logistic_predict",
+    # GLS expressions
+    "gls",
+    "gls_summary",
+    "gls_predict",
+    # Mediation expressions
+    "mediate",
+    "mediate_summary",
     # Summary expressions
     "ols_summary",
     "ridge_summary",
