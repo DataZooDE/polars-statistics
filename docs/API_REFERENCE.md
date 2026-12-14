@@ -1256,11 +1256,13 @@ ps.condition_number(
 
 **Returns:** `Struct{condition_number, condition_number_xtx, singular_values, condition_indices, severity, warning}`
 
-**Interpretation:**
-- κ < 30: Well-conditioned, numerically stable
-- 30 ≤ κ < 100: Moderate collinearity
-- 100 ≤ κ < 1000: High collinearity
-- κ ≥ 1000: Severe collinearity
+**Interpretation:** `severity` classifies the largest Belsley–Kuh–Welsch condition
+index of the column-scaled design (the last entry of `condition_indices`), not the raw
+`condition_number` (`kappa(X, exact = TRUE)`); this changed in 0.10.0.
+- index < 30: Well-conditioned, numerically stable
+- 30 ≤ index < 100: Moderate collinearity
+- 100 ≤ index < 1000: High collinearity
+- index ≥ 1000: Severe collinearity
 
 ---
 
