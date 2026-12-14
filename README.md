@@ -75,10 +75,22 @@ Statistical tests are powered by [anofox-statistics](https://github.com/sipemu/a
 # Parametric tests
 ps.ttest_ind("treatment", "control", alternative="two-sided")
 ps.ttest_paired("before", "after")
+ps.ttest_1samp("x", mu=0.0)            # One-sample t-test (R t.test)
 
 # Non-parametric tests
 ps.mann_whitney_u("x", "y")
 ps.kruskal_wallis("group1", "group2", "group3")
+
+# Two-sample / k-sample distribution tests
+ps.ks_test_2sample("x", "y")           # Kolmogorov-Smirnov (exact or asymptotic)
+ps.ad_test_ksamp("x", "y", "z")        # Anderson-Darling k-sample
+ps.cvm_test_2sample("x", "y")          # Cramér-von Mises
+ps.epps_singleton_test("x", "y")       # Epps-Singleton
+
+# Time-series diagnostics
+ps.acf("y", max_lag=12)                # Autocorrelation function (also ps.pacf)
+ps.ljung_box("resid", lag=10)          # Portmanteau test (also ps.box_pierce)
+ps.durbin_watson_test("resid", "x1")   # Durbin-Watson on OLS residuals, exact p-value
 
 # Normality tests
 ps.shapiro_wilk("x")
@@ -111,6 +123,7 @@ ps.jarque_bera("x")                       # Jarque-Bera normality test
 
 # Bootstrap confidence intervals
 ps.bootstrap_mean_ci("x", seed=42)        # Percentile bootstrap CI for the mean
+ps.bootstrap_mean_ci("x", method="moving_block", block_length=5, seed=42)  # block bootstrap
 ```
 
 All tests return a struct with `statistic` and `p_value` fields.
@@ -207,6 +220,12 @@ ps.generalized_vif("x1", "x2", "x3", group_sizes=[1, 2])  # GVIF for grouped pre
 ps.high_vif_predictors("x1", "x2", threshold=10.0)        # Boolean mask
 ps.check_binary_separation("y", "x1")        # Quasi-separation detection
 ps.check_count_sparsity("y", "x1")           # Sparse-count check
+ps.detect_separation("y", "x1", "x2")        # Exact LP separation check (detectseparation)
+
+# Model comparison and heteroskedasticity
+ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2"])  # R anova(lm, lm)
+ps.anova_table("y", "x1", "x2", anova_type="II")          # anova(lm) / car::Anova(type = 2)
+ps.breusch_pagan("y", "x1", "x2")            # lmtest::bptest (also ps.white_test)
 
 # Per-row OLS residual battery
 ps.standardized_residuals("y", "x1", "x2")
@@ -291,6 +310,9 @@ df.with_columns(
     ps.ols_predict("y", "x1", "x2", interval="prediction", level=0.95)
         .over("group").alias("pred")
 ).unnest("pred")  # Columns: prediction, lower, upper
+
+# se=True appends the standard error of the fit as a trailing field (`ols_se`)
+ps.ols_predict("y", "x1", "x2", se=True)
 ```
 
 ### Tidy Coefficient Summary
@@ -322,6 +344,9 @@ from polars_statistics import OLS, Ridge, Logistic, LogisticRegression, Huber, P
 # Fit OLS with inference
 model = OLS(compute_inference=True).fit(X, y)
 print(model.coefficients, model.r_squared, model.p_values)
+model.predict_se(X, interval="prediction")   # dict: fit, se_fit, lower, upper, df, residual_scale
+model.hc_vcov(X, "hc3")                       # sandwich::vcovHC (also vcov(), cluster_vcov())
+model.press(X, y)                             # PRESS / leave-one-out R²
 
 # Sklearn-style logistic with L2 penalty
 lr = LogisticRegression(penalty="l2", C=1.0).fit(X, y)
@@ -476,6 +501,14 @@ Every Polars expression has a `*_fit` Rust entry point in `polars_statistics::ex
   - `eb_shrink_fit`
 - **Per-observation diagnostics** (`AugmentKwargs`):
   - `augment_fit`
+- **New in 0.10.0 — statistics** (`p_adjust_fit`, `pairwise_t_test_fit`, `mmd_test_fit`, `bootstrap_mean_ci_fit` and `bootstrap_ci_fit` accept the new options as optional trailing inputs):
+  - `ttest_1samp_fit`, `model_confidence_set_with_method_fit`
+  - `ks_test_2sample_fit`, `ad_test_ksamp_fit`, `cvm_test_2sample_fit`, `epps_singleton_test_fit`
+  - `acf_fit`, `pacf_fit`, `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`
+- **New in 0.10.0 — regression** (existing `*_fit` signatures unchanged):
+  - `breusch_pagan_fit`, `white_test_fit`, `detect_separation_fit`, `nested_f_test_fit`, `anova_table_fit`
+  - `ols_predict_fit_se`, `wls_predict_fit_se`, `{logistic,poisson,tweedie,probit,cloglog}_predict_fit_se`
+  - `quantile_fit_with`, `huber_fit_with` and their kwargs structs
 - **OLS/WLS alias tolerance** (named kwargs structs, old `*_fit` signatures unchanged — `LinearAliasKwargs` / `LinearAliasPredictKwargs`): `ols_fit_with`/`wls_fit_with`/`ols_summary_fit_with`/`wls_summary_fit_with`/`ols_predict_fit_with`/`wls_predict_fit_with`
 
 The input slice layout (which input is `y`, which are scalars, which are `x` columns) is documented above each function — same contract that the Polars plugin uses.
@@ -531,7 +564,7 @@ shape — so you can see exactly what columns and data types each method require
 
 - **[Model Selection](docs/model-selection.md)** - decision matrix for choosing among comparable models
 - **[sklearn Migration](docs/sklearn-migration.md)** - map scikit-learn workflows to polars-statistics
-- **[Migration Guide](docs/migration.md)** - `icc` matrix contract and `with_intercept` → `add_intercept`
+- **[Migration Guide](docs/migration.md)** - upgrading from 0.9 to 0.10 (changed outputs and defaults), `icc` matrix contract and `with_intercept` → `add_intercept`
 
 For the legacy monolithic reference, see [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
 

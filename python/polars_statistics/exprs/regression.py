@@ -803,19 +803,26 @@ def condition_number(
     -------
     pl.Expr
         Struct containing:
-        - condition_number: κ(X), ratio of max to min singular values
+        - condition_number: κ(X) of the unscaled design, R ``kappa(X, exact = TRUE)``.
+          It depends on the units of the columns.
         - condition_number_xtx: κ(X'X) = κ(X)², useful for some diagnostics
-        - singular_values: List of singular values (descending)
-        - condition_indices: List of max(σ)/σ_j for each singular value
+        - singular_values: Singular values (descending) of the design with each
+          column (including the intercept) scaled to unit length
+        - condition_indices: max(σ)/σ_j of those scaled singular values, the
+          Belsley–Kuh–Welsch condition indices (``olsrr::ols_eigen_cindex``)
         - severity: Classification ("WellConditioned", "Moderate", "High", "Severe")
-        - warning: Warning message if condition number is problematic
+          of the largest scaled condition index
+        - warning: Warning message if the largest scaled condition index is problematic
 
     Interpretation
     --------------
-    - κ < 30: Well-conditioned, numerically stable
-    - 30 ≤ κ < 100: Moderate collinearity, some instability possible
-    - 100 ≤ κ < 1000: High collinearity, numerical instability likely
-    - κ ≥ 1000: Severe collinearity, coefficients may be unreliable
+    ``severity`` uses Belsley's cut-offs on the largest scaled condition index
+    (the last entry of ``condition_indices``), not on ``condition_number``:
+
+    - < 30: Well-conditioned, numerically stable
+    - 30 to < 100: Moderate collinearity, some instability possible
+    - 100 to < 1000: High collinearity, numerical instability likely
+    - ≥ 1000: Severe collinearity, coefficients may be unreliable
 
     Examples
     --------
@@ -3881,7 +3888,8 @@ def ols_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Default names: ols_prediction, ols_lower, ols_upper.
         In `.over()` context, gives per-row predictions.
         In `group_by` context, returns list of structs per group.
@@ -4179,7 +4187,8 @@ def wls_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -4424,7 +4433,8 @@ def logistic_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):
@@ -4495,7 +4505,8 @@ def poisson_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are expected counts.
     """
     if isinstance(y, str):
@@ -4640,7 +4651,8 @@ def tweedie_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
     """
     if isinstance(y, str):
         y = pl.col(y)
@@ -4711,7 +4723,8 @@ def probit_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):
@@ -4782,7 +4795,8 @@ def cloglog_predict(
     Returns
     -------
     pl.Expr
-        Struct containing {name}_prediction, {name}_lower, {name}_upper per row.
+        Struct containing {name}_prediction, {name}_lower, {name}_upper per row,
+        plus a trailing {name}_se (standard error of the fitted mean) when ``se=True``.
         Predictions are probabilities in [0, 1].
     """
     if isinstance(y, str):

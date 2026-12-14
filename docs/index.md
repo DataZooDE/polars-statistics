@@ -7,11 +7,20 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 ## Features
 
 - **Native Polars Expressions** — Full support for `group_by`, `over`, and lazy evaluation
-- **Statistical Tests** — Parametric, non-parametric, distributional, correlation, categorical, and TOST equivalence tests
+- **Statistical Tests** — Parametric, non-parametric, distributional, correlation, categorical, time-series (ACF/PACF, Ljung-Box, Durbin-Watson), forecast comparison, and TOST equivalence tests
 - **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions)
 - **Formula Syntax** — R-style formulas with polynomial and interaction effects
-- **Diagnostics** — Condition number, quasi-separation detection, count sparsity checks
+- **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
 - **High Performance** — Rust-powered with zero-copy data transfer and automatic parallelization
+
+## What's New in 0.10.0
+
+New tests (`ttest_1samp`, two-/k-sample distribution tests, time-series diagnostics),
+block bootstraps, prediction standard errors, robust covariance, model comparison and
+heteroskedasticity tests, plus new model options. Some outputs and defaults changed —
+see [Upgrading from 0.9 to 0.10](migration.md#upgrading-from-09-to-010) and the
+[New in 0.10.0](API_REFERENCE.md#new-in-0100)
+index.
 
 ## Installation
 

@@ -38,8 +38,8 @@ print(f"Placebo: W={placebo_sw['statistic']:.4f}, p={placebo_sw['p_value']:.4f}"
 Expected output:
 
 ```
-Drug:    W=0.9536, p=0.4243
-Placebo: W=0.9609, p=0.5619
+Drug:    W=0.9530, p=0.4147
+Placebo: W=0.9604, p=0.5511
 ```
 
 ![Distribution of drug vs placebo groups](../assets/images/hyp_distributions.png)
@@ -83,8 +83,8 @@ print(f"Placebo: K²={p['statistic']:.4f}, p={p['p_value']:.4f}")
 Expected output:
 
 ```
-Drug:    K²=1.0525, p=0.5908
-Placebo: K²=1.0783, p=0.5833
+Drug:    K²=3.2737, p=0.1946
+Placebo: K²=2.5290, p=0.2824
 ```
 
 !!! tip

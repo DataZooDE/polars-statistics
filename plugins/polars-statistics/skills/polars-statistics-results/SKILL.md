@@ -183,14 +183,48 @@ exposes `model_info -> dict` — `{"model_type": str, "family": str | None, "lin
 `family` is `None` for non-likelihood estimators (`OLS`, `Ridge`, `Quantile`, ...). Since
 0.8.0, `.to_dict()` also includes `model_info` as one of its keys.
 
-**`.augment(x, y, residual_type=None)` (0.8.0):** `OLS`, `WLS` (`weights=None` additionally),
-`Logistic`, `Probit`, `Cloglog`, `LogisticRegression`, `Poisson`, `NegativeBinomial`,
-`Tweedie`, and `Gamma` expose per-observation diagnostics as a `dict` of numpy arrays —
-`{"fitted", "residual", "std_residual", "stud_residual", "leverage", "cooks_d", "dffits",
-"resid_type"}` — the same seven fields as the `ps.augment` expression's Struct, plus a
-trailing `resid_type` key reporting the resolved residual type. It always describes exactly
+**`.augment(x, y, residual_type=None)` (0.8.0, LOO keys 0.10.0):** `OLS`, `WLS`
+(`weights=None` additionally), `Logistic`, `Probit`, `Cloglog`, `LogisticRegression`,
+`Poisson`, `NegativeBinomial`, `Tweedie`, and `Gamma` expose per-observation diagnostics as a
+`dict` of numpy arrays. The keys, in the order they are returned, are `fitted`, `residual`,
+`resid_type` (the resolved residual type, a `str`), `std_residual`, `stud_residual`,
+`leverage`, `cooks_d`, `dffits`, `loo_residual`, `loo_fitted`, `approx_loo_fitted`,
+`approx_loo_residual`. These are the eleven fields of the `ps.augment` expression's Struct
+plus `resid_type`. The exact `loo_*` pair is filled for OLS/WLS and NaN for GLMs. The one-step
+`approx_loo_*` pair is filled for GLMs and NaN for OLS/WLS. The dict always describes exactly
 what that instance was fit with. See `polars-statistics-regression` for the full
 model-by-model semantics.
+
+**`.predict_se(x, level=0.95, interval="confidence", scale="response")` (0.10.0):** `OLS`,
+`WLS`, `Ridge`, `Logistic`, `Probit`, `Cloglog`, `Poisson`, `NegativeBinomial`, `Tweedie`,
+and `Gamma` return a `dict` (R `predict.lm` / `predict.glm(se.fit = TRUE)`):
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `fit` | `numpy.ndarray` | Predicted mean (on `scale`) |
+| `se_fit` | `numpy.ndarray` | Standard error of the fitted mean |
+| `lower`, `upper` | `numpy.ndarray` | Interval bounds at `level` (`interval="prediction"` adds σ² for linear models) |
+| `df` | `float` | t degrees of freedom; `inf` for GLMs (normal quantile) |
+| `residual_scale` | `float \| None` | σ for linear models; `None` for GLMs |
+| `level`, `interval`, `scale` | `float`, `str`, `str` | Echo of the arguments used |
+
+```python
+from polars_statistics import OLS, Logistic
+import numpy as np
+
+rng = np.random.default_rng(0)
+X = rng.standard_normal((60, 2))
+y = 1.0 + 2.0 * X[:, 0] - X[:, 1] + rng.standard_normal(60)
+out = OLS().fit(X, y).predict_se(X[:3], level=0.9, interval="prediction")
+assert set(out) == {"fit", "se_fit", "lower", "upper", "df", "residual_scale",
+                    "level", "interval", "scale"}
+assert out["df"] == 57.0 and out["se_fit"].shape == (3,)
+
+yb = (X[:, 0] > 0).astype(float)
+yb[:5] = 1 - yb[:5]   # avoid perfect separation
+g = Logistic().fit(X[:, :1], yb).predict_se(X[:3, :1])
+assert g["df"] == float("inf") and g["residual_scale"] is None
+```
 
 **Guarding fitted-property access:**
 
@@ -224,6 +258,7 @@ if m.is_fitted():                 # safe guard
 | Expression | Key output fields |
 |------------|-------------------|
 | `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_1samp` (0.10.0) | `statistic`, `df`, `p_value`, `estimate` (sample mean), `ci_lower`, `ci_upper` (infinite bound for one-sided), `cohens_d` |
 | `brown_forsythe`, `yuen_test` | `statistic`, `p_value` |
 | `mann_whitney_u`, `wilcoxon_signed_rank` | `statistic`, `p_value`, `estimate`, `ci_lower`, `ci_upper` (`estimate`/`ci_lower`/`ci_upper` are `NaN` unless `conf_level` is given) |
 | `kruskal_wallis`, `brunner_munzel` | `statistic`, `p_value` |
@@ -238,13 +273,27 @@ if m.is_fitted():                 # safe guard
 | `cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u` | `estimate` |
 | `jarque_bera` | `statistic`, `p_value`, `skewness`, `kurtosis`, `n` |
 | `bootstrap_mean_ci`, `bootstrap_ci` | `estimate`, `se`, `ci_lower`, `ci_upper`, `conf_level`, `n_bootstrap` |
-| `mmd_test`, `energy_distance` | `statistic`, `p_value` |
+| `energy_distance` | `statistic`, `p_value` |
+| `mmd_test` | `statistic`, `p_value`, `bandwidth` (trailing since 0.10.0: the Gaussian bandwidth actually used) |
+| `ks_test_2sample`, `cvm_test_2sample` (0.10.0) | `statistic`, `p_value`, `exact` (`Boolean`: which p-value was computed) |
+| `ad_test_ksamp` (0.10.0) | `ad` (Anderson-Darling criterion, kSamples `AD`), `statistic` (standardized `T.AD`), `p_value` |
+| `epps_singleton_test` (0.10.0) | `statistic` (`W`), `p_value`, `df` (`UInt32`, rank of the covariance) |
+| `acf`, `pacf` (0.10.0) | `lags` (`List[UInt32]`), `values` (`List[Float64]`), `conf_bound` (`qnorm(0.975)/sqrt(n)`), `n` — `acf` lags start at 0 (`values[0] == 1`), `pacf` lags start at 1 |
+| `ljung_box`, `box_pierce` (0.10.0) | `statistic`, `df`, `p_value` |
+| `durbin_watson_test` (0.10.0) | `statistic`, `p_value` |
+| `breusch_pagan`, `white_test` (0.10.0) | `statistic`, `df`, `p_value` |
+| `nested_f_test` (0.10.0) | `f_statistic`, `df1`, `df2`, `p_value`, `rss_reduced`, `rss_full`, `adj_r_squared_reduced`, `adj_r_squared_full`, `n_observations` |
+| `anova_table` (0.10.0) | per-term lists `term`, `df`, `sum_sq`, `mean_sq`, `f_statistic`, `p_value`, then scalars `residual_df`, `residual_sum_sq`, `residual_mean_sq`, `n_observations` — one row; use `.explode("term", "df", ...)` on the unnested frame for a tidy table |
+| `detect_separation` (0.10.0) | `separated` (`Boolean`), `infinite` (`List[Float64]`, intercept first; `±inf` for diverging coefficients, else 0), `direction` (`List[Float64]`, separating direction; all 0 without separation) |
+| `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx`, `p_value_lower` (trailing since 0.10.0, Hansen's SPA_l) |
+| `model_confidence_set` | `included_models` (`List[UInt32]`), `mcs_p_value`, `mcs_p_values` (`List[Float64]`, per model), `elimination_order` (`List[UInt32]`, worst first) — the last two trailing since 0.10.0 |
 | TOST functions | `estimate`, `ci_lower`, `ci_upper`, `bound_lower`, `bound_upper`, `tost_p_value`, `equivalent`, `alpha`, `n` |
 | `one_way_anova` | `statistic`, `df_between`, `df_within`, `p_value`, `ss_between`, `ss_within`, `ms_between`, `ms_within`, `eta_squared`, `n_groups` |
 | `two_way_anova` | `a_ss`, `a_df`, `a_ms`, `a_f`, `a_p_value`, `b_ss`, `b_df`, `b_ms`, `b_f`, `b_p_value`, `ab_ss`, `ab_df`, `ab_ms`, `ab_f`, `ab_p_value`, `residual_ss`, `residual_df`, `residual_ms`, `grand_mean`, `n` |
 | `repeated_measures_anova` | `ws_f`, `ws_df`, `ws_ss`, `ws_ms`, `ws_p_value`, `error_df`, `error_ss`, `error_ms`, `mauchly_w`, `mauchly_p_value`, `gg_epsilon`, `gg_p_value`, `hf_epsilon`, `hf_p_value`, `grand_mean` |
 | `ols` | `intercept`, `coefficients`, `r_squared`, `adj_r_squared`, `mse`, `rmse`, `f_statistic`, `f_pvalue`, `aic`, `bic`, `n_observations` |
-| `ols_predict` | `ols_prediction`, `ols_lower`, `ols_upper` (prefix customizable with `name=`) |
+| `ols_predict` | `ols_prediction`, `ols_lower`, `ols_upper` (prefix customizable with `name=`); with `se=True` (0.10.0) a trailing `ols_se` |
+| `wls_predict`, `logistic_predict`, `poisson_predict`, `tweedie_predict`, `probit_predict`, `cloglog_predict` | `{name}_prediction`, `{name}_lower`, `{name}_upper`; with `se=True` (0.10.0) a trailing `{name}_se` (standard error of the fitted mean; delta method on the response scale for GLMs) |
 | `ols_summary` | `List[Struct{term, estimate, std_error, statistic, p_value}]` — use `.explode().unnest()` |
 | `penalized_glm` | `intercept`, `coefficients`, `deviance`, `null_deviance`, `pseudo_r_squared`, `log_likelihood`, `aic`, `bic`, `dispersion`, `theta`, `accuracy`, `has_separation`, `iterations`, `converged`, `n_observations` (15 fields) |
 | `penalized_glm_summary`, `aft_summary` | `List[Struct{term, estimate, std_error, statistic, p_value, ci_lower, ci_upper}]` (widened 7-field tidy summary; `aft_summary` rows are `intercept`/`x1..xp`/`log_scale`, the last omitted for `distribution="exponential"`) — use `.explode().unnest()` |
@@ -253,12 +302,40 @@ if m.is_fitted():                 # safe guard
 | `aft_predict_quantile`, `aft_predict_median`, `aft_predict_survival`, `aft_predict_cdf` | `{name}_prediction`, `{name}_lower`, `{name}_upper` (default `name` is the function name, e.g. `aft_predict_survival_prediction`; `lower`/`upper` always `NaN`) |
 | `tukey_hsd`, `pairwise_t_test`, `dunn_test` | `List[Struct{group1, group2, n1, n2, estimate, statistic, df, p_value, p_adj, ci_lower, ci_upper}]` — one row per group pair; use `.explode().unnest()`; `dunn_test`'s `df`/`ci_lower`/`ci_upper` are `NaN`; `pairwise_t_test`'s `ci_lower`/`ci_upper` are real intervals since 0.10.0 (infinite bound for one-sided) |
 | `p_adjust`, `ptukey`, `qtukey` | Bare `Float64` (no Struct wrapper, `returns_scalar=False`) — same length as the input column |
-| `augment` | `Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits}` — one row per input row (`returns_scalar=False`, like the `*_predict` expressions) |
+| `augment` | `Struct{fitted, residual, std_residual, stud_residual, leverage, cooks_d, dffits, loo_residual, loo_fitted, approx_loo_fitted, approx_loo_residual}` — one row per input row (`returns_scalar=False`, like the `*_predict` expressions). The four `loo` fields are trailing since 0.10.0: `loo_residual`/`loo_fitted` are exact for `ols`/`wls` and NaN for GLMs; `approx_loo_*` are one-step GLM approximations and NaN for `ols`/`wls` |
 | `eb_shrink` | `Struct{shrunken, shrunken_se, weight, mu, mu_se, tau_squared, i_squared, q, n_groups}` — one row per input row; `mu`/`mu_se`/`tau_squared`/`i_squared`/`q`/`n_groups` are whole-sample scalars repeated on every row |
 
 **Note on `ols_predict` naming:** the prefix of the three prediction fields matches the
 `name=` kwarg you pass: `ps.ols_predict("y", "x", name="fitted")` produces
-`fitted_prediction`, `fitted_lower`, `fitted_upper`.
+`fitted_prediction`, `fitted_lower`, `fitted_upper` (plus `fitted_se` with `se=True`).
+
+**List-valued fields (`anova_table`, `acf`, `pacf`, `detect_separation`,
+`model_confidence_set`):** these return one Struct row whose fields are lists. Unnest, then
+explode the parallel list columns together:
+
+```python
+import polars as pl
+import polars_statistics as ps
+import numpy as np
+
+rng = np.random.default_rng(0)
+x1, x2 = rng.standard_normal(60), rng.standard_normal(60)
+df = pl.DataFrame({"y": 1 + 2 * x1 - x2 + rng.standard_normal(60), "x1": x1, "x2": x2})
+
+tab = (
+    df.select(ps.anova_table("y", "x1", "x2").alias("a"))
+    .unnest("a")
+    .explode("term", "df", "sum_sq", "mean_sq", "f_statistic", "p_value")
+)
+assert tab["term"].to_list() == ["x1", "x2"]
+assert tab["residual_df"].to_list() == [57, 57]   # scalars are repeated per term
+
+acf = df.select(ps.acf("y", max_lag=3).alias("r")).unnest("r").explode("lags", "values")
+assert acf["lags"].to_list() == [0, 1, 2, 3] and acf["values"][0] == 1.0
+
+pred = df.select(ps.ols_predict("y", "x1", "x2", se=True, name="p").alias("p")).unnest("p")
+assert pred.columns == ["p_prediction", "p_lower", "p_upper", "p_se"]
+```
 
 ---
 
@@ -395,9 +472,10 @@ print(m.summary())
 
 # Machine-readable dict
 d = m.to_dict()
-print(list(d.keys()))
-# ['coefficients', 'intercept', 'r_squared', 'adj_r_squared', 'mse', 'rmse',
-#  'f_statistic', 'f_pvalue', 'aic', 'bic', 'n_observations', ...]
+# Key order is not stable — look keys up by name
+assert {"coefficients", "intercept", "r_squared", "adj_r_squared", "mse", "rmse",
+        "f_statistic", "f_pvalue", "aic", "bic", "n_observations", "std_errors",
+        "p_values", "model_info"} <= set(d)
 
 # Unfitted guard
 m2 = OLS()
@@ -461,6 +539,16 @@ The `ols_summary` and other `*_summary` expressions return a list of coefficient
 (one element per term). Access them with `.explode(col).unnest(col)`, not with a plain
 `.unnest(col)`. Using plain `.unnest()` will raise a type error because the column is
 `List[Struct]`, not `Struct`.
+
+**Output structs gain trailing fields — access fields by name, never by position**
+Releases append new fields at the end of existing Structs. In 0.10.0: `p_value_lower` on
+`spa_test`/`mspe_adjusted`, `mcs_p_values` and `elimination_order` on
+`model_confidence_set`, `bandwidth` on `mmd_test`, four `loo` fields on `augment` (and the
+`.augment()` dict), and `{name}_se` on `*_predict(se=True)`. Code that reads
+`struct.field("p_value")`, `unnest` + column name, or a dict key keeps working. Code that
+indexes by position (`row[3]`, `rows()` tuple unpacking, `zip(columns, ...)` with a
+hard-coded list, or `assert df.width == 7`) breaks or silently picks the wrong value. The
+same applies to PyModel dicts: `.augment()` puts `resid_type` third, not last.
 
 **`with_intercept=` is deprecated — use `add_intercept=`**
 The `with_intercept` parameter still works but emits a `FutureWarning`. All new code should

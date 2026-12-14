@@ -291,8 +291,8 @@ Expected output:
 ┌────────┬──────────┬──────────────┐
 │ demand ┆ stockout ┆ high_outlier │
 ╞════════╪══════════╪══════════════╡
-│ 0.0    ┆ true     ┆ false        │
-│ 0.0    ┆ true     ┆ false        │
+│ 0.0    ┆ false    ┆ false        │
+│ 0.0    ┆ false    ┆ false        │
 │ 5.0    ┆ false    ┆ false        │
 │ 0.0    ┆ true     ┆ false        │
 │ 0.0    ┆ true     ┆ false        │
@@ -390,9 +390,9 @@ Expected output:
 
 ```
 R²:           0.9999
-RMSE:         0.18
-Intercept:    4.618
-Coefficients: [0.139, 2.793]
+RMSE:         0.13
+Intercept:    4.637
+Coefficients: [0.006, 2.948]
 ```
 
 The high R-squared with a regime change in the data (notice x2 jumps at observation 20) demonstrates the dynamic model's ability to adapt to structural breaks.

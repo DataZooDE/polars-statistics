@@ -290,10 +290,18 @@ model = ElasticNet(
     lambda_: float = 1.0,
     alpha: float = 0.5,  # L1 ratio (0 = Ridge, 1 = Lasso)
     with_intercept: bool = True,
-    compute_inference: bool = True,
+    max_iter: int = 1000,  # coordinate-descent iterations
+    tol: float = 1e-4,
 )
 model.fit(X, y)
+
+model.coefficients, model.intercept, model.r_squared
+model.lambda_value, model.alpha_value   # the penalty settings used
 ```
+
+Since 0.10.0 (anofox-regression 0.12) the fit is the elastic-net solution by coordinate
+descent; earlier releases returned a soft-thresholded ridge fit, so coefficients differ
+for every fit with `alpha > 0` and `lambda_ > 0`. `ElasticNet` has no inference getters.
 
 ---
 
@@ -344,7 +352,7 @@ Recursive Least Squares (online learning).
 from polars_statistics import RLS
 
 model = RLS(
-    forgetting_factor: float = 0.99,
+    forgetting_factor: float = 1.0,   # 1.0 = no forgetting
     with_intercept: bool = True,
     initial_p_diagonal: float = 1e6,
 )
@@ -694,7 +702,7 @@ from polars_statistics import RANSAC
 
 model = RANSAC(residual_threshold=2.0, random_state=42, compute_inference=True)
 model.fit(X, y)
-print(f"Inliers: {model.n_inliers}/{model.n_observations}")
+print(f"Inliers: {model.n_inliers}/{len(y)}")   # n_observations == n_inliers
 print(model.std_errors, model.p_values)
 
 inlier_ols = model.inlier_fit()
@@ -712,24 +720,25 @@ Provides posterior mean coefficients and per-prediction uncertainty.
 from polars_statistics import BayesianRidge
 
 model = BayesianRidge(
+    fit_intercept: bool = True,
     max_iter: int = 300,
     tol: float = 1e-3,
     alpha_1: float = 1e-6,   # Prior on noise precision (Gamma shape)
     alpha_2: float = 1e-6,   # Prior on noise precision (Gamma rate)
     lambda_1: float = 1e-6,  # Prior on weight precision (Gamma shape)
     lambda_2: float = 1e-6,  # Prior on weight precision (Gamma rate)
-    with_intercept: bool = True,
-    compute_score: bool = False,
+    alpha_init: float | None = None,   # Starting noise precision
+    lambda_init: float | None = None,  # Starting weight precision
 )
 model.fit(X, y)
 
 # Properties
 model.coefficients        # np.ndarray (posterior mean)
-model.intercept           # float or None
-model.alpha               # float — estimated noise precision
+model.intercept           # float
+model.alpha_              # float — estimated noise precision
 model.lambda_             # float — estimated weight precision
-model.sigma               # np.ndarray — posterior covariance of weights
-model.scores              # list[float] — evidence lower bound history (if compute_score=True)
+model.sigma_diag          # np.ndarray — posterior variance of each weight
+model.residuals           # np.ndarray
 model.r_squared           # float
 model.n_observations      # int
 
@@ -756,6 +765,7 @@ precision to infinity.
 from polars_statistics import ARD
 
 model = ARD(
+    fit_intercept: bool = True,
     max_iter: int = 300,
     tol: float = 1e-3,
     alpha_1: float = 1e-6,
@@ -763,17 +773,17 @@ model = ARD(
     lambda_1: float = 1e-6,
     lambda_2: float = 1e-6,
     threshold_lambda: float = 1e4,   # Features pruned when precision > threshold
-    with_intercept: bool = True,
 )
 model.fit(X, y)
 
 # Properties
 model.coefficients         # np.ndarray (posterior mean; pruned features are 0)
-model.intercept            # float or None
-model.lambda_              # np.ndarray — per-feature precision
-model.active_features      # np.ndarray[int] — indices of retained features
+model.intercept            # float
+model.alpha_               # float — estimated noise precision
+model.lambdas              # np.ndarray — per-feature precision
 model.r_squared            # float
 model.n_observations       # int
+model.predict_std(X_new), model.credible_intervals(level=0.95)   # as BayesianRidge
 ```
 
 ---
@@ -787,16 +797,18 @@ path from null model to OLS.
 from polars_statistics import LARS
 
 model = LARS(
+    method: str = "lar",                 # "lar" or "lasso" (LassoLars path)
+    fit_intercept: bool = True,
     n_nonzero_coefs: int | None = None,  # Stop when this many features enter; None = full path
-    with_intercept: bool = True,
+    alpha: float = 0.0,                  # LassoLars regularisation strength
+    standardize: bool = False,
 )
 model.fit(X, y)
 
 # Properties
 model.coefficients         # np.ndarray (at stopping point)
-model.intercept            # float or None
-model.coef_path            # list[np.ndarray] — coefficients at each knot
-model.alphas               # list[float] — regularization values at each knot
+model.intercept            # float
+model.alphas               # np.ndarray — regularization values along the path
 model.r_squared            # float
 model.adj_r_squared        # float (0.8.0) — R convention, df = active coefficients + intercept
 model.mse                  # float (0.8.0)
@@ -837,16 +849,17 @@ exceeds `epsilon` (PA) or combines hinge loss with L2 regularization (PA-I / PA-
 from polars_statistics import PassiveAggressive
 
 model = PassiveAggressive(
-    C: float = 1.0,                  # Regularization parameter (smaller = more regularization)
+    c: float = 1.0,                  # Aggressiveness (smaller = more regularization)
     epsilon: float = 0.1,            # Insensitive zone width
-    variant: str = "pa",             # "pa", "pa1", "pa2"
+    with_intercept: bool = True,
     max_iter: int = 1000,
     tol: float = 1e-3,
     shuffle: bool = True,
-    seed: int | None = None,
-    with_intercept: bool = True,
+    loss: str = "epsilon_insensitive",  # or "squared_epsilon_insensitive"
+    random_state: int = 0,
 )
 model.fit(X, y)
+model.partial_fit(x_row, y_value)   # online single-sample update
 
 # Properties
 model.coefficients         # np.ndarray
@@ -861,7 +874,7 @@ model.n_observations       # int
 from polars_statistics import PassiveAggressive
 
 # Online-style update for large datasets
-model = PassiveAggressive(C=0.1, epsilon=0.05, variant="pa2")
+model = PassiveAggressive(c=0.1, epsilon=0.05, loss="squared_epsilon_insensitive")
 model.fit(X_train, y_train)
 ```
 
@@ -872,22 +885,22 @@ model.fit(X_train, y_train)
 | Class | Parameters |
 |-------|------------|
 | `OLS` | `with_intercept`, `compute_inference`, `alias_tolerance` |
-| `Ridge` | `lambda_`, `with_intercept`, `compute_inference` |
-| `ElasticNet` | `lambda_`, `alpha`, `with_intercept`, `compute_inference` |
+| `Ridge` | `lambda_`, `with_intercept`, `compute_inference`, `confidence_level`, `conditioning_aware` |
+| `ElasticNet` | `lambda_`, `alpha`, `with_intercept`, `max_iter`, `tol` |
 | `WLS` | `with_intercept`, `compute_inference`, `alias_tolerance` |
 | `RLS` | `forgetting_factor`, `with_intercept`, `initial_p_diagonal` |
 | `BLS` | `lower_bound`, `upper_bound`, `with_intercept` |
-| `Huber` | `epsilon`, `alpha`, `with_intercept`, `max_iter`, `tol`, `compute_inference`, `confidence_level` |
+| `Huber` | `epsilon`, `alpha`, `with_intercept`, `max_iter`, `tol`, `compute_inference`, `confidence_level`, `scale` |
 | `PLS` | `n_components`, `with_intercept`, `tol`, `scale` |
-| `Quantile` | `tau`, `with_intercept` |
+| `Quantile` | `tau`, `with_intercept`, `max_iterations`, `tolerance`, `alpha` |
 | `Isotonic` | `increasing` |
 | `MomentAccumulator` | `n_features`, `with_intercept` |
-| `TheilSen` | `with_intercept`, `max_iter`, `tol`, `univariate_pairwise` |
+| `TheilSen` | `with_intercept`, `max_subpopulation`, `n_subsamples`, `max_iter`, `tol`, `random_state`, `univariate_pairwise`, `compute_inference`, `confidence_level`, `ci_method`, `n_bootstrap` |
 | `RANSAC` | `min_samples`, `residual_threshold`, `max_trials`, `stop_probability`, `stop_n_inliers`, `random_state`, `with_intercept`, `compute_inference`, `confidence_level` |
-| `BayesianRidge` | `max_iter`, `tol`, `alpha_1`, `alpha_2`, `lambda_1`, `lambda_2`, `with_intercept`, `compute_score` |
-| `ARD` | `max_iter`, `tol`, `alpha_1`, `alpha_2`, `lambda_1`, `lambda_2`, `threshold_lambda`, `with_intercept` |
-| `LARS` | `n_nonzero_coefs`, `with_intercept` |
-| `PassiveAggressive` | `C`, `epsilon`, `variant`, `max_iter`, `tol`, `shuffle`, `seed`, `with_intercept` |
+| `BayesianRidge` | `fit_intercept`, `max_iter`, `tol`, `alpha_1`, `alpha_2`, `lambda_1`, `lambda_2`, `alpha_init`, `lambda_init` |
+| `ARD` | `fit_intercept`, `max_iter`, `tol`, `alpha_1`, `alpha_2`, `lambda_1`, `lambda_2`, `threshold_lambda` |
+| `LARS` | `method`, `fit_intercept`, `n_nonzero_coefs`, `alpha`, `standardize` |
+| `PassiveAggressive` | `c`, `epsilon`, `with_intercept`, `max_iter`, `tol`, `shuffle`, `loss`, `random_state` |
 
 ---
 

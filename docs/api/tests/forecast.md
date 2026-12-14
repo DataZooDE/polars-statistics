@@ -109,8 +109,8 @@ Tests whether any model in a set significantly outperforms a benchmark, controll
 
 ```python
 ps.spa_test(
-    benchmark_loss: Union[pl.Expr, str],
-    *model_losses: Union[pl.Expr, str],
+    benchmark: Union[pl.Expr, str],     # benchmark losses
+    *models: Union[pl.Expr, str],       # one loss column per model
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,
@@ -157,7 +157,7 @@ Returns a set of models that contains the best model(s) with a given confidence 
 
 ```python
 ps.model_confidence_set(
-    *model_losses: Union[pl.Expr, str],
+    *models: Union[pl.Expr, str],       # one loss column per model
     alpha: float = 0.1,
     statistic: str = "range",  # "range" (T_R) or "max" (T_max)
     n_bootstrap: int = 999,
@@ -223,8 +223,8 @@ Combines the Clark-West adjustment for nested models with the SPA framework for 
 
 ```python
 ps.mspe_adjusted(
-    benchmark_errors: Union[pl.Expr, str],
-    *model_errors: Union[pl.Expr, str],
+    benchmark: Union[pl.Expr, str],     # benchmark forecast errors
+    *models: Union[pl.Expr, str],       # errors of the competing models
     n_bootstrap: int = 999,
     block_length: float = 5.0,
     seed: int | None = None,

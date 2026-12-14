@@ -48,7 +48,8 @@ pip install polars-statistics
 **Requirements:**
 - Python 3.9+ (CPython; all platforms)
 - Wheels available for: Linux x86\_64/aarch64, macOS x86\_64/ARM64, Windows x86\_64
-- `polars` is a required dependency (installed automatically)
+- `polars>=1.10,<3` is a required dependency (installed automatically; since 0.10.0 —
+  older 1.x releases lack `Expr.struct.unnest()`)
 
 **Idiomatic imports:**
 
@@ -62,6 +63,31 @@ import polars as pl
 ```python
 print(ps.__version__)  # "0.9.0"
 ```
+
+### Version notes (0.10.0)
+
+- **Python:** supported `polars` is `>=1.10,<3` (was `>=1.0.0`, never tested below 1.10).
+- **Build stack:** compiled against Rust polars 0.55, pyo3-polars 0.28, pyo3 0.29, numpy 0.29.
+  Rust users of the rlib need `polars = "0.55"` and a toolchain of at least
+  `rust-version = "1.87"`.
+- **Engines:** `anofox-statistics` 0.10.1 and `anofox-regression` 0.12.2. Several outputs
+  changed to match R more closely (`spa_test`/`mspe_adjusted` statistic and swapped
+  p-values, `model_confidence_set`, `pairwise_t_test` intervals, `icc` ICC(2,·) CIs,
+  repeated-measures Huynh-Feldt, `ElasticNet` coefficients, Poisson SEs, GLM tolerance
+  `1e-8`, `PSpline`, `ALM`, and more). See CHANGELOG.md, section "Behaviour changes", and the
+  `polars-statistics-regression` / `polars-statistics-hypothesis-tests` skills before
+  comparing numbers with an older release.
+- **New surface:** `ps.ttest_1samp`, two-sample distribution tests (`ks_test_2sample`,
+  `cvm_test_2sample`, `ad_test_ksamp`, `epps_singleton_test`), time-series diagnostics
+  (`acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test`), model comparison
+  (`nested_f_test`, `anova_table`), heteroskedasticity tests (`breusch_pagan`,
+  `white_test`), `detect_separation`, `predict_se` on PyModels, and `se=True` on the
+  `*_predict` expressions. Existing output structs gained trailing fields; see
+  `polars-statistics-results`.
+- **NaN rows:** a PyModel `fit` now drops rows whose `X` or `y` contain NaN (R `na.omit`):
+  `n_observations`, `residuals`, and `fitted_values` cover complete cases only, and `predict`
+  returns NaN for NaN rows. Infinite values still raise. Expressions are unchanged and follow
+  `null_policy`.
 
 ---
 
@@ -199,6 +225,13 @@ Every PyModel class shares this interface:
 | Adjust many p-values for multiple testing | `ps.p_adjust("p", method="BH")` | — | whole-column op, use `.over()` for independent families; see polars-statistics-anova |
 | Shrink noisy per-group/per-store estimates toward the mean | `ps.eb_shrink("estimate","std_error")` | — | empirical Bayes (DerSimonian-Laird); see polars-statistics-regression |
 | Overdispersed counts / positive data with random effects and an exposure offset | — | `GLMM.negative_binomial(...)` / `.gamma(...)` / `.tweedie(power=...)` | `offset=` on `fit`/`fit_crossed`; see polars-statistics-regression |
+| One-sample mean vs. a reference value | `ps.ttest_1samp("x", mu=0.0)` | — | returns `estimate`, CI, and `cohens_d`; see polars-statistics-hypothesis-tests |
+| Do two samples come from the same distribution? | `ps.ks_test_2sample("x","y")` / `ps.cvm_test_2sample("x","y")` | — | k samples: `ps.ad_test_ksamp("a","b","c")` |
+| Are the residuals autocorrelated? | `ps.ljung_box("resid", lag=10)` / `ps.durbin_watson_test("resid","x1")` | — | `ps.acf` / `ps.pacf` for the correlogram; `fitdf=` for ARMA residuals |
+| Is the error variance constant (heteroskedasticity)? | `ps.breusch_pagan("y","x1","x2")` / `ps.white_test("y","x1","x2")` | — | `lmtest::bptest`; robust SEs via `OLS.hc_vcov` |
+| Does adding predictors improve the model? | `ps.nested_f_test("y", reduced=["x1"], full=["x1","x2"])` / `ps.anova_table("y","x1","x2")` | — | R `anova(lm, lm)`; `anova_type="II"` for `car::Anova` |
+| Prediction / confidence intervals with standard errors | `ps.ols_predict("y","x", se=True)` | `.predict_se(X, interval="prediction")` | OLS, WLS, Ridge and the GLMs; see polars-statistics-results |
+| Will a logistic fit diverge (separation)? | `ps.detect_separation("y","x1","x2")` | — | exact LP check before `ps.logistic` |
 | Per-observation residuals/leverage/influence for a GLM in one call | `ps.augment("y","x", model="poisson")` | `.augment(x, y)` on the fitted PyModel | `broom::augment`-style; see polars-statistics-regression |
 
 ---
@@ -344,6 +377,34 @@ print(m.intercept)      # was m_sk.intercept_
 print(m.r_squared)      # replaces m_sk.score(X, y)
 ```
 
+### Example 6: Residual diagnostics and prediction SEs (0.10.0)
+
+```python
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import OLS
+import numpy as np
+
+rng = np.random.default_rng(3)
+x1, x2 = rng.standard_normal(80), rng.standard_normal(80)
+y = 1.0 + 2.0 * x1 - x2 + rng.standard_normal(80)
+df = pl.DataFrame({"y": y, "x1": x1, "x2": x2})
+
+m = OLS(add_intercept=True).fit(df.select("x1", "x2").to_numpy(), y)
+df = df.with_columns(pl.Series("resid", m.residuals))
+
+checks = df.select(
+    ps.ljung_box("resid", lag=5).alias("lb"),
+    ps.durbin_watson_test("resid", "x1", "x2").alias("dw"),
+    ps.breusch_pagan("y", "x1", "x2").alias("bp"),
+    ps.nested_f_test("y", reduced=["x1"], full=["x1", "x2"]).alias("f"),
+)
+print(checks.select(pl.col(c).struct.field("p_value").alias(c) for c in checks.columns))
+
+ci = m.predict_se(df.select("x1", "x2").to_numpy()[:3], interval="prediction")
+print(ci["fit"], ci["lower"], ci["upper"])
+```
+
 ---
 
 ## Gotchas / Notes
@@ -383,10 +444,17 @@ Calling `.coefficients`, `.r_squared`, etc. on an unfitted model raises
 `PyRuntimeError("Model not fitted")`. Always call `.is_fitted()` first, or wrap in
 `try/except PyRuntimeError`.
 
+**PyModels drop NaN rows; expressions follow `null_policy`**
+Since 0.10.0, `OLS().fit(X, y)` with NaN in `X` or `y` silently drops those rows (R
+`na.omit`) instead of raising. Check `n_observations` if you expected every row to be used.
+The expression API is unaffected and keeps following `null_policy`.
+
 **Version string vs. frontmatter version**
 `ps.__version__` and this skill's frontmatter `version` both read `"0.9.0"`. If an
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
+Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,
+`predict_se`, ...) need a 0.10.0 install.
 
 ---
 

@@ -1,17 +1,18 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, or bootstrap confidence intervals as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD, energy distance, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, or Diebold-Mariano / SPA / Model Confidence Set forecast comparison as Polars expressions.
 version: "0.9.0"
 user-invocable: false
 ---
 
 ## Overview
 
-polars-statistics exposes 52 hypothesis-test expression functions across eight families plus
-10 PyModel imperative classes (count: every public function in `exprs/parametric.py`,
-`nonparametric.py`, `distributional.py`, `correlation.py`, `categorical.py`, `modern.py`,
-`tost.py`, and `resampling.py`, excluding the three ANOVA builders documented under
-polars-statistics-anova and the private `_to_expr` helper). Expression functions integrate
+polars-statistics exposes 68 hypothesis-test expression functions across ten families plus
+10 PyModel test classes and the `MovingBlockBootstrap` resampler (count: every public
+function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `correlation.py`,
+`categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, and
+`forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
+and private `_`-prefixed helpers). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
 
@@ -28,11 +29,14 @@ polars-statistics-results for full result-extraction patterns.
 
 Route here when the user asks to:
 
-- Run a t-test, Welch's test, or paired t-test (`ttest_ind`, `ttest_paired`)
+- Run a t-test, Welch's test, paired t-test, or one-sample t-test (`ttest_ind`, `ttest_paired`, `ttest_1samp`)
 - Check variance equality (`brown_forsythe`, `yuen_test`)
 - Compare two non-parametric samples (`mann_whitney_u`, `wilcoxon_signed_rank`, `brunner_munzel`)
 - Compare three or more groups non-parametrically (`kruskal_wallis`)
 - Test for normality or distributional fit (`shapiro_wilk`, `dagostino`)
+- Test whether two or more samples share a distribution (`ks_test_2sample`, `ad_test_ksamp`, `cvm_test_2sample`, `epps_singleton_test`)
+- Check a series or regression residuals for autocorrelation (`acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test`)
+- Compare forecast accuracy (`diebold_mariano`, `clark_west`, `spa_test`, `mspe_adjusted`, `model_confidence_set`, `permutation_t_test`)
 - Compute correlation with significance (Pearson, Spearman, Kendall, distance, partial, semi-partial, ICC)
 - Test proportions or contingency tables (`binom_test`, `chisq_test`, `fisher_exact`, `mcnemar_test`, etc.)
 - Measure agreement (`cohen_kappa`, `cramers_v`, `phi_coefficient`)
@@ -40,14 +44,14 @@ Route here when the user asks to:
 - Run equivalence or TOST tests (`tost_t_test_one_sample`, `tost_bootstrap`, etc.)
 - Compute an effect size (`cohens_d`, `cohens_d_one_sample`, `rank_biserial`, `matched_pairs_rank_biserial`, `rank_biserial_from_u`)
 - Test for normality via Jarque-Bera (`jarque_bera`)
-- Build a bootstrap confidence interval for a mean, median, or standard deviation (`bootstrap_mean_ci`, `bootstrap_ci`)
+- Build a bootstrap confidence interval for a mean, median, or standard deviation, IID or block bootstrap for dependent data (`bootstrap_mean_ci`, `bootstrap_ci`, `MovingBlockBootstrap`)
 - Get a conditional (R `fisher.test`-style) odds ratio (`fisher_exact_conditional`)
-- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval
+- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, block bootstrap, forecast comparison, Model Confidence Set
 
 **Do NOT route here for:**
 - ANOVA (one-way, two-way, repeated-measures) -> polars-statistics-anova
 - Regression models -> polars-statistics-regression
-- Forecast comparison tests (Diebold-Mariano, Clark-West, SPA, MCS) -> out of scope for this milestone
+- Fitting the regression whose residuals you test (OLS etc.) -> polars-statistics-regression
 
 ---
 
@@ -61,6 +65,7 @@ All Group A functions return `struct{statistic: f64, p_value: f64}` unless noted
 # verify: skip -- function signature reference (not runnable Python; type annotations in call context)
 ps.ttest_ind(x, y, alternative="two-sided", equal_var=False, mu=0.0, conf_level=0.95)
 ps.ttest_paired(x, y, alternative="two-sided", mu=0.0, conf_level=0.95)
+ps.ttest_1samp(x, mu=0.0, alternative="two-sided", conf_level=0.95)
 ps.brown_forsythe(x, y)
 ps.yuen_test(x, y, trim=0.2, alternative="two-sided", conf_level=0.95)
 ```
@@ -82,7 +87,18 @@ ps.yuen_test(x, y, trim=0.2, alternative="two-sided", conf_level=0.95)
 - ANOVA functions (`one_way_anova`, `two_way_anova`, `repeated_measures_anova`) live in
   `exprs/parametric.py` but are documented under polars-statistics-anova.
 
-**Output struct fields** (ttest_ind and ttest_paired): `statistic`, `p_value`
+**Output struct fields:**
+
+| Function | Fields |
+|----------|--------|
+| `ttest_ind`, `ttest_paired` | `statistic`, `p_value` |
+| `ttest_1samp` | `statistic`, `df`, `p_value`, `estimate`, `ci_lower`, `ci_upper`, `cohens_d` |
+
+`ttest_1samp` (new in 0.10.0) matches R `t.test(x, mu = mu, alternative =, conf.level =)`:
+`estimate` is the sample mean, `ci_lower`/`ci_upper` the interval for the mean (one-sided
+alternatives give an infinite bound), and `cohens_d = (mean(x) - mu) / sd(x)` (same as
+`cohens_d_one_sample`). Non-finite values are dropped; fewer than 2 finite observations
+give an all-NaN struct. `conf_level` outside `(0, 1)` raises `ValueError` at build time.
 
 ---
 
@@ -155,6 +171,36 @@ ps.jarque_bera(x)
   `struct{statistic: f64, p_value: f64, skewness: f64, kurtosis: f64, n: u32}`. Requires
   at least 3 finite, non-constant values; fewer values, non-finite input, or constant
   data degrade to an all-NaN struct with `n == 0` (never an exception).
+
+#### Two-sample and k-sample distribution tests (`exprs/nonparametric.py`, new in 0.10.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.ks_test_2sample(x, y, alternative="two-sided", exact=None)
+ps.cvm_test_2sample(x, y, method="auto")
+ps.ad_test_ksamp(*samples, midrank=True)
+ps.epps_singleton_test(x, y, t=None)
+```
+
+| Function | R / scipy reference | Options | Output fields |
+|----------|---------------------|---------|---------------|
+| `ks_test_2sample` | R `ks.test(x, y)` | `alternative`: `"two-sided"`, `"less"`, `"greater"`; `exact`: `None` = exact when `n_x * n_y < 10000` (as R), `True`/`False` to force | `statistic`, `p_value`, `exact` (bool: which p-value was computed) |
+| `cvm_test_2sample` | `scipy.stats.cramervonmises_2samp` statistic | `method`: `"auto"` (exact when `max(n_x, n_y) <= 20`), `"exact"`, `"asymptotic"` | `statistic`, `p_value`, `exact` |
+| `ad_test_ksamp` | R `kSamples::ad.test(method = "asymptotic")` | `midrank=True` = version 2 (`A2akN`, for ties; scipy default), `False` = version 1 | `ad` (criterion), `statistic` (standardized `T.AD`), `p_value` |
+| `epps_singleton_test` | `scipy.stats.epps_singleton_2samp` | `t`: positive evaluation points, default `[0.4, 0.8]` | `statistic`, `p_value`, `df` (u32) |
+
+Notes:
+- `alternative="greater"` in `ks_test_2sample` uses `D+ = max(F_x - F_y)` (the CDF of `x`
+  lies above that of `y`), as R.
+- `ad_test_ksamp` takes each sample as its own column (wide, like `kruskal_wallis`) and
+  raises `ValueError` with fewer than two. Its p-value is not capped to `[0.001, 0.25]` as
+  scipy's is.
+- `cvm_test_2sample` exact p-values with ties are the conditional ones, which differ from
+  scipy's no-ties distribution.
+- `epps_singleton_test` needs at least 5 observations per sample; it also suits discrete
+  data, where KS is conservative.
+- Null/NaN values are dropped; `+-Inf` ranks as an extreme value (KS, CvM). Degenerate
+  input gives NaN, never an exception.
 
 ---
 
@@ -319,7 +365,7 @@ Pass an explicit `expected` column for non-uniform expected frequencies.
 # verify: skip -- function signature reference (not runnable Python; x_cols: list, y_cols: list use type annotation syntax)
 ps.energy_distance(x, y, n_permutations=999, seed=None)
 ps.energy_distance_nd(x_cols: list, y_cols: list, n_permutations=999, seed=None)
-ps.mmd_test(x, y, n_permutations=999, seed=None)
+ps.mmd_test(x, y, n_permutations=999, seed=None, bandwidth="median")
 ```
 
 **Parameters:**
@@ -328,6 +374,7 @@ ps.mmd_test(x, y, n_permutations=999, seed=None)
 |-----------|------|-------|---------|
 | `n_permutations` | int | permutation iterations for p-value | `999` |
 | `seed` | int or None | RNG seed for reproducibility | `None` |
+| `bandwidth` (`mmd_test`) | `"median"` or float | Gaussian kernel bandwidth `h`; `"median"` = median heuristic `max(median(dist(c(x, y))), 0.01)` (the pre-0.10 behaviour), a positive float fixes it | `"median"` |
 | `x_cols` | list | column names for sample X (multivariate) | — |
 | `y_cols` | list | column names for sample Y (multivariate) | — |
 
@@ -337,8 +384,11 @@ ps.mmd_test(x, y, n_permutations=999, seed=None)
 - `energy_distance_nd`: multivariate extension. `x_cols` and `y_cols` must have equal length
   (the dimension `d`). Raises `ValueError` if lengths differ or either list is empty.
 - `mmd_test`: Maximum Mean Discrepancy test using a Gaussian kernel. More sensitive than
-  energy distance for high-dimensional or scale-matched distributions.
-- All three return `struct{statistic: f64, p_value: f64}`.
+  energy distance for high-dimensional or scale-matched distributions. A `bandwidth` that is
+  neither `"median"` nor a positive finite number raises `ValueError`.
+- `energy_distance` and `energy_distance_nd` return `struct{statistic: f64, p_value: f64}`;
+  `mmd_test` returns `struct{statistic: f64, p_value: f64, bandwidth: f64}` (since 0.10.0;
+  `bandwidth` is the value actually used, so you can read off the median heuristic).
 
 ---
 
@@ -395,8 +445,8 @@ ps.cohens_d_one_sample(x, mu=0.0)
 ps.rank_biserial(x, y, mu=None)
 ps.matched_pairs_rank_biserial(x, y, mu=None)
 ps.rank_biserial_from_u(u1, n1, n2)
-ps.bootstrap_mean_ci(x, n_bootstrap=1000, conf_level=0.95, block_length=0, seed=None)
-ps.bootstrap_ci(x, statistic="mean", n_bootstrap=1000, conf_level=0.95, seed=None)
+ps.bootstrap_mean_ci(x, n_bootstrap=1000, conf_level=0.95, block_length=0, seed=None, method=None)
+ps.bootstrap_ci(x, statistic="mean", n_bootstrap=1000, conf_level=0.95, seed=None, method="iid", block_length=None)
 ```
 
 **Parameters:**
@@ -405,7 +455,8 @@ ps.bootstrap_ci(x, statistic="mean", n_bootstrap=1000, conf_level=0.95, seed=Non
 |-----------|------|---------------|---------|
 | `kind` (`cohens_d`) | str | `"student"` (pooled-SD), `"welch"` (unequal-variance), `"paired"` (`d_z` on `x - y`, jointly filtered) | `"student"` |
 | `mu` | float or None | null value of the mean / location-shift difference | `0.0` (Cohen's d) / `None` (rank-biserial) |
-| `block_length` (`bootstrap_mean_ci`) | int | `0` = IID bootstrap, `1` = stationary bootstrap, `>1` = circular block bootstrap (dependent/time-series data) | `0` |
+| `method` (0.10.0) | str | `"iid"`, `"stationary"` (geometric blocks, R `boot::tsboot(sim = "geom")`), `"circular"` (fixed blocks wrapping around, `tsboot(sim = "fixed")`), `"moving_block"` (fixed blocks, no wrap-around, Kuensch 1989) — exact strings, anything else raises `ValueError` | `None` (`bootstrap_mean_ci`) / `"iid"` (`bootstrap_ci`) |
+| `block_length` | float | With `method`: expected block length `>= 1` for `"stationary"` (may be fractional), integer `>= 1` for `"circular"`/`"moving_block"`, ignored for `"iid"`; required for the block schemes on `bootstrap_ci`. Legacy `bootstrap_mean_ci` without `method`: `0` = IID, `1` = stationary, `>1` = circular block | `0` / `None` |
 | `statistic` (`bootstrap_ci`) | str | `"mean"`, `"median"`, `"std"` (sample SD, `n - 1` denominator) — fixed dispatch only, no Python callables | `"mean"` |
 | `n_bootstrap` | int | number of bootstrap resamples | `1000` |
 | `conf_level` | float | confidence level for the percentile interval | `0.95` |
@@ -434,6 +485,109 @@ ps.bootstrap_ci(x, statistic="mean", n_bootstrap=1000, conf_level=0.95, seed=Non
   `bootstrap_mean_ci(block_length=0)` for the same seed (same Rust mean closure).
   Invalid parameters (`n_bootstrap < 2`, `conf_level` outside `(0, 1)`, fewer than 2
   finite observations) degrade to an all-NaN struct, never an exception.
+- `method` is new in 0.10.0 and the defaults reproduce earlier releases bit-for-bit: the
+  legacy `bootstrap_mean_ci(block_length=0/1/k)` equals `method="iid"` / `"stationary"`
+  (length 1) / `"circular"` (length `k`) for the same seed, and
+  `bootstrap_ci(statistic="mean", method=m, block_length=l)` equals
+  `bootstrap_mean_ci(method=m, block_length=l)`.
+- An invalid `method`/`block_length` combination (e.g. `method="circular"` without
+  `block_length`, or a fractional length for a fixed-block scheme) raises `ValueError` when
+  the expression is built.
+
+#### `MovingBlockBootstrap` resampler class (new in 0.10.0)
+
+A moving (non-circular) block bootstrap next to `StationaryBootstrap` and
+`CircularBlockBootstrap` (those two are documented in polars-statistics-regression,
+"Bootstrap"; all three share the same interface). Blocks of fixed length start uniformly at
+one of the `n - block_length + 1` positions that keep the block inside the series — the
+scheme of R `MCS::MCSprocedure(k = block_length)`. `block_length=1` is the IID bootstrap;
+values below 1 are treated as 1.
+
+```python
+# verify: skip -- PyModel class reference (indented method chaining is illustrative syntax, not valid Python)
+MovingBlockBootstrap(block_length: int, seed: int | None = None)
+  .sample(data, length=None) -> np.ndarray               # one resampled series
+  .samples(data, n_samples, length=None) -> np.ndarray   # shape (n_samples, length)
+```
+
+---
+
+### Group J — Time-series Diagnostics (`exprs/timeseries.py`, new in 0.10.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.acf(x, max_lag=None)
+ps.pacf(x, max_lag=None)
+ps.ljung_box(x, lag=1, fitdf=0)
+ps.box_pierce(x, lag=1, fitdf=0)
+ps.durbin_watson_test(residuals, *x, alternative="greater", exact=None, with_intercept=True)
+```
+
+| Function | R reference | Output fields |
+|----------|-------------|---------------|
+| `acf` | `acf(x, lag.max = max_lag, plot = FALSE)` | `lags` (list[u32], `0..=max_lag`), `values` (list[f64], `values[0] == 1`), `conf_bound` (`qnorm(0.975) / sqrt(n)`, the band of `plot.acf`), `n` |
+| `pacf` | `pacf(x, lag.max = max_lag, plot = FALSE)` | same fields, lags `1..=max_lag` (no lag 0, as R) |
+| `ljung_box` | `Box.test(type = "Ljung-Box", lag, fitdf)` | `statistic`, `df`, `p_value` |
+| `box_pierce` | `Box.test(type = "Box-Pierce", lag, fitdf)` | `statistic`, `df`, `p_value` |
+| `durbin_watson_test` | `lmtest::dwtest` | `statistic`, `p_value` |
+
+Notes:
+- The series is taken in row order — sort by time first. Inside `group_by(...).agg(...)` each
+  group is one series.
+- `max_lag=None` uses R's default `floor(10 * log10(n))`, capped at `n - 1`.
+- `fitdf` is subtracted from the degrees of freedom (`df = lag - fitdf`), e.g. `p + q` when
+  testing ARMA(p, q) residuals. `lag < 1` or not `0 <= fitdf < lag` raises `ValueError`;
+  `lag >= n` gives NaN.
+- `durbin_watson_test` takes the OLS residuals first, then the regressor columns of the
+  model that produced them (without the intercept column when `with_intercept=True`): the
+  exact p-value depends on the design. `alternative="greater"` (dwtest's default) tests for
+  positive autocorrelation. `exact=None` is exact (Imhof's method) when `n < 100`, as dwtest.
+- Non-finite values are dropped first, which closes gaps in the series.
+
+---
+
+### Group K — Forecast Comparison (`exprs/forecast.py`)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.diebold_mariano(e1, e2, loss="squared", horizon=1, alternative="two-sided", varestimator="acf")
+ps.clark_west(e1, e2, horizon=1)
+ps.permutation_t_test(x, y, alternative="two-sided", n_permutations=999, seed=None)
+ps.spa_test(benchmark, *models, n_bootstrap=999, block_length=5.0, seed=None)
+ps.mspe_adjusted(benchmark, *models, n_bootstrap=999, block_length=5.0, seed=None)
+ps.model_confidence_set(*models, alpha=0.1, statistic="range", n_bootstrap=999,
+                        block_length=5.0, seed=None, bootstrap_method="stationary")
+```
+
+`diebold_mariano` and `clark_west` take forecast **errors**; `spa_test` and
+`model_confidence_set` take per-period **losses** (e.g. squared errors), one column per model.
+`clark_west`'s `e1` is the restricted (smaller, nested) model.
+
+**Output struct fields:**
+
+| Function | Fields |
+|----------|--------|
+| `diebold_mariano`, `clark_west`, `permutation_t_test` | `statistic`, `p_value` |
+| `spa_test`, `mspe_adjusted` | `statistic`, `p_value_consistent`, `p_value_upper`, `best_model_idx` (u32, 0-based index into `*models`), `p_value_lower` |
+| `model_confidence_set` | `included_models` (list[u32]), `mcs_p_value`, `mcs_p_values` (list[f64]), `elimination_order` (list[u32]) |
+
+Notes:
+- **SPA** (Hansen 2005): `statistic` is the studentized `max(sqrt(n) * mean(d_k) / omega_k, 0)`;
+  `p_value_lower`, `p_value_consistent`, `p_value_upper` are SPA_l, SPA_c, SPA_u, so
+  `p_value_lower <= p_value_consistent <= p_value_upper`. Report `p_value_consistent`.
+  `p_value_lower` is new in 0.10.0 (last field). `n_bootstrap=0`, fewer than 2 observations
+  or `block_length <= 0` give NaN.
+- **MCS** (Hansen, Lunde & Nason 2011, as R `MCS::MCSprocedure`): model indices are positions
+  in `*models` (0-based). `mcs_p_values[i]` is model `i`'s MCS p-value (R's `MCS p-Value`
+  column; the best model has 1) and model `i` is in the set iff `mcs_p_values[i] >= alpha`.
+  `elimination_order` lists models worst first, best last (R's `elimination.order`).
+  `mcs_p_values` and `elimination_order` are new in 0.10.0 (last two fields).
+- `statistic="range"` is R's `T_R`, `"max"` is `T_max`.
+- `bootstrap_method` (0.10.0): `"stationary"` (default, expected block length
+  `block_length`; reproduces earlier releases), `"moving_block"`, `"circular"`, `"iid"`.
+  `"moving_block"` with an integer `block_length=k` reproduces R
+  `MCS::MCSprocedure(k = k)`. An unknown method, or a non-integer `block_length` for
+  `"moving_block"`/`"circular"`, raises `ValueError`.
 
 ---
 
@@ -699,8 +853,12 @@ df = pl.DataFrame({
 result = df.select(
     ps.mmd_test("sample_a", "sample_b", n_permutations=999, seed=42).alias("mmd")
 )
-print(result.unnest("mmd"))  # statistic, p_value
+print(result.unnest("mmd"))  # statistic, p_value, bandwidth (median heuristic)
 # Low p_value -> distributions differ
+
+# Fixed kernel bandwidth instead of the median heuristic (0.10.0)
+fixed = df.select(ps.mmd_test("sample_a", "sample_b", seed=42, bandwidth=0.5).alias("mmd"))
+assert fixed["mmd"].struct.field("bandwidth")[0] == 0.5
 ```
 
 ### Example 7: TOST equivalence test
@@ -778,6 +936,149 @@ print(bc.unnest("bc"))  # estimate, se, ci_lower, ci_upper, conf_level, n_bootst
 # Conditional (R fisher.test) odds ratio for a 2x2 table
 fe = pl.select(ps.fisher_exact_conditional(18, 7, 9, 16).alias("fe"))
 print(fe.unnest("fe"))  # statistic, p_value, ci_lower, ci_upper
+```
+
+### Example 10: One-sample t-test and distribution tests (0.10.0)
+
+```python
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "x": [0.3, 1.1, 0.8, 1.9, 1.2, 2.4, 1.8, 2.9, 2.2, 3.1, 2.6, 3.4],
+    "y": [1.0, 1.8, 2.1, 1.6, 2.4, 2.9, 3.3, 2.7, 3.8, 3.5, 4.1, 3.9],
+    "z": [0.5, 0.7, 0.2, -0.3, -0.6, -0.4, 0.1, -0.2, 0.3, 0.6, -0.1, 0.0],
+})
+
+# One-sample t-test of H0: mean(x) == 1 (R t.test(x, mu = 1))
+t1 = df.select(ps.ttest_1samp("x", mu=1.0).alias("t")).unnest("t")
+print(t1)  # statistic, df, p_value, estimate, ci_lower, ci_upper, cohens_d
+row = t1.row(0, named=True)
+assert round(row["statistic"], 4) == 3.4798 and row["df"] == 11.0
+assert round(row["p_value"], 4) == 0.0051
+
+# One-sided: the interval gets an infinite upper bound
+t1g = df.select(ps.ttest_1samp("x", mu=1.0, alternative="greater").alias("t")).unnest("t")
+assert t1g["ci_upper"][0] == float("inf")
+
+# Same distribution? Two-sample KS (exact for small n, as R ks.test)
+ks = df.select(ps.ks_test_2sample("x", "y").alias("ks")).unnest("ks")
+print(ks)  # statistic=0.3333, p_value=0.4947, exact=True
+
+# Cramer-von Mises and Epps-Singleton
+print(df.select(ps.cvm_test_2sample("x", "y").alias("cvm")).unnest("cvm"))      # statistic, p_value, exact
+print(df.select(ps.epps_singleton_test("x", "y").alias("es")).unnest("es"))     # statistic, p_value, df
+
+# k-sample Anderson-Darling: each sample in its own column
+ad = df.select(ps.ad_test_ksamp("x", "y", "z").alias("ad")).unnest("ad")
+print(ad)  # ad, statistic, p_value
+assert ad["p_value"][0] < 0.001
+```
+
+### Example 11: Autocorrelation diagnostics for regression residuals (0.10.0)
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({
+    "t": [float(i) for i in range(1, 13)],
+    "e": [0.5, 0.7, 0.2, -0.3, -0.6, -0.4, 0.1, -0.2, 0.3, 0.6, -0.1, 0.0],  # residuals, time order
+})
+
+# ACF / PACF with R's white-noise band
+acf = df.select(ps.acf("e", max_lag=3).alias("acf")).unnest("acf")
+print(acf)  # lags=[0, 1, 2, 3], values (values[0] == 1), conf_bound, n
+
+# Portmanteau tests (R Box.test); fitdf = number of fitted ARMA parameters
+lb = df.select(ps.ljung_box("e", lag=3).alias("lb")).unnest("lb")
+bp = df.select(ps.box_pierce("e", lag=3, fitdf=1).alias("bp")).unnest("bp")
+assert lb["df"][0] == 3.0 and bp["df"][0] == 2.0
+
+# Durbin-Watson needs the regressors that produced the residuals ("t" here):
+dw = df.select(ps.durbin_watson_test("e", "t").alias("dw")).unnest("dw")
+print(dw)  # statistic=0.9737, p_value=0.0073 -> positive autocorrelation
+assert round(dw["statistic"][0], 4) == 0.9737
+
+# Per-series diagnostics: one series per group, rows in time order
+panel = pl.DataFrame({
+    "id": ["a"] * 12 + ["b"] * 12,
+    "e": df["e"].to_list() + np.random.default_rng(0).normal(size=12).tolist(),
+})
+print(panel.group_by("id", maintain_order=True).agg(ps.ljung_box("e", lag=2).alias("lb")))
+```
+
+### Example 12: Block bootstrap CIs for dependent data (0.10.0)
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+df = pl.DataFrame({"x": [0.3, 1.1, 0.8, 1.9, 1.2, 2.4, 1.8, 2.9, 2.2, 3.1, 2.6, 3.4]})
+
+# Moving-block bootstrap CI for the mean, block length 3
+mb = df.select(
+    ps.bootstrap_mean_ci("x", method="moving_block", block_length=3, seed=1).alias("bc")
+).unnest("bc")
+print(mb)  # estimate, se, ci_lower, ci_upper, conf_level, n_bootstrap
+
+# Median with a circular block bootstrap (block_length is required for block schemes)
+md = df.select(
+    ps.bootstrap_ci("x", statistic="median", method="circular", block_length=3, seed=1).alias("bc")
+).unnest("bc")
+print(md)
+
+# Legacy block_length-only call == explicit method for the same seed
+legacy = df.select(ps.bootstrap_mean_ci("x", block_length=3, seed=1)).item()
+explicit = df.select(ps.bootstrap_mean_ci("x", method="circular", block_length=3, seed=1)).item()
+assert legacy == explicit
+
+# Raw resamples for a custom statistic
+mbb = ps.MovingBlockBootstrap(3, seed=7)
+draws = mbb.samples(df["x"].to_numpy(), n_samples=500)   # shape (500, 12)
+boot_iqr = np.subtract(*np.percentile(draws, [75, 25], axis=1))
+print(np.percentile(boot_iqr, [2.5, 97.5]))
+```
+
+### Example 13: Forecast comparison — SPA and Model Confidence Set
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(3)
+n = 100
+# Per-period losses (squared errors), one column per model
+losses = pl.DataFrame({
+    "bench": rng.normal(1.0, 0.5, n) ** 2,
+    "m1": rng.normal(0.95, 0.5, n) ** 2,
+    "m2": rng.normal(1.1, 0.5, n) ** 2,
+})
+
+# SPA: does any of m1, m2 beat the benchmark?
+spa = losses.select(ps.spa_test("bench", "m1", "m2", n_bootstrap=499, seed=42).alias("spa")).unnest("spa")
+print(spa)  # statistic, p_value_consistent, p_value_upper, best_model_idx, p_value_lower
+r = spa.row(0, named=True)
+assert r["p_value_lower"] <= r["p_value_consistent"] <= r["p_value_upper"]
+
+# MCS with R MCS::MCSprocedure(k = 2) resampling
+mcs = losses.select(
+    ps.model_confidence_set(
+        "bench", "m1", "m2", alpha=0.1, n_bootstrap=499, seed=42,
+        bootstrap_method="moving_block", block_length=2,
+    ).alias("mcs")
+).unnest("mcs")
+print(mcs)
+# included_models=[0, 1], mcs_p_values=[1.0, 0.593186, 0.07014], elimination_order=[2, 1, 0]
+row = mcs.row(0, named=True)
+assert row["included_models"] == [i for i, p in enumerate(row["mcs_p_values"]) if p >= 0.1]
+
+# Diebold-Mariano on forecast errors (not losses)
+errs = pl.DataFrame({"e1": rng.normal(0, 1.0, n), "e2": rng.normal(0, 1.2, n)})
+print(errs.select(ps.diebold_mariano("e1", "e2").alias("dm")).unnest("dm"))  # statistic, p_value
 ```
 
 ---
@@ -902,6 +1203,64 @@ unless `conf_level` is passed (matching R's `wilcox.test`, which only reports
 `wilcox.test(conf.int = TRUE)` on the same 126-case reference fixture, including infinite
 one-sided bounds. The PyModel classes additionally expose `null_value` (the hypothesized
 location shift under H0, i.e. `mu`). No layer is limited to `{statistic, p_value}` anymore.
+
+### SPA: `p_value_consistent` / `p_value_upper` were swapped before 0.10.0 (changed in 0.10.0)
+
+In releases before 0.10.0, `ps.spa_test` and `ps.mspe_adjusted` returned the two p-values in
+each other's fields. They are now correct: `p_value_lower <= p_value_consistent <=
+p_value_upper` (Hansen's SPA_l, SPA_c, SPA_u). `statistic` is now Hansen's (2005) studentized
+statistic, about `sqrt(n)` smaller than before. Re-check any thresholds or stored results
+that used `statistic`, `p_value_consistent` or `p_value_upper` from an older release.
+
+### MCS follows Hansen-Lunde-Nason / R `MCS::MCSprocedure` (changed in 0.10.0)
+
+`ps.model_confidence_set` now shares one set of bootstrap indices across all elimination
+steps, reports MCS p-values as running maxima, and drops the `(c + 1) / (B + 1)` correction.
+The result no longer depends on hash-map order. `mcs_p_value` and `included_models` can
+therefore differ from earlier releases for the same data and seed. To match R exactly, use
+`bootstrap_method="moving_block"` with `block_length=k` (R's `k`).
+
+### `TTestInd` / `TTestPaired` one-sided `conf_int` has an infinite bound (changed in 0.10.0)
+
+For `alternative="less"` / `"greater"`, the PyModel `conf_int` is now the one-sided
+interval, as R `t.test`: `(-inf, upper)` for `"less"`, `(lower, inf)` for `"greater"`.
+Earlier releases returned the two-sided interval. `ps.ttest_1samp` behaves the same way.
+
+```python
+import numpy as np
+from polars_statistics import TTestInd
+
+rng = np.random.default_rng(42)
+m = TTestInd(alternative="greater").fit(rng.normal(0.5, 1, 30), rng.normal(0, 1, 30))
+lower, upper = m.conf_int
+assert np.isinf(upper)
+```
+
+### `semi_partial_cor` with several covariates residualizes jointly (changed in 0.10.0)
+
+With two or more covariates, `ps.semi_partial_cor` now residualizes `y` on all covariates
+together, as R `ppcor::spcor.test`. Earlier releases used one covariate at a time, so
+multi-covariate estimates change. Single-covariate results are unchanged.
+
+### Exact one-sided Wilcoxon / Mann-Whitney no longer round small tails to 0 (changed in 0.10.0)
+
+`ps.wilcoxon_signed_rank` / `ps.mann_whitney_u` (and the PyModel classes) with `exact=True`
+and `alternative="greater"` returned exactly `0` for small upper tails from about `n = 60`.
+They now return the tiny but non-zero p-value of R `wilcox.test(exact = TRUE)`.
+
+### Distribution tests: pick by data type and sample count
+
+`ks_test_2sample` is designed for continuous data (with ties, the exact p-value is the exact
+conditional one, as R >= 4.2); `epps_singleton_test` also works for discrete data but needs at
+least 5 observations per sample; `ad_test_ksamp` is the only one for three or more samples
+and, like `kruskal_wallis`, wants one column per sample (wide format).
+
+### Time-series diagnostics read rows in order
+
+`acf`, `pacf`, `ljung_box`, `box_pierce` and `durbin_watson_test` treat the rows as the time
+order. Sort by time before calling (`df.sort("date")`); inside `group_by(...).agg(...)` each
+group's rows keep their frame order. Non-finite values are dropped, which closes gaps rather
+than leaving them.
 
 ### Scalar-argument categorical functions (`binom_test`, `fisher_exact`, etc.)
 

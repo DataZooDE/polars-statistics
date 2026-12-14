@@ -169,11 +169,11 @@ Expected output:
 Group A:
   Paired t-test: t=-39.753, p=0.000000
   Wilcoxon:      W=-0.000, p=0.000051
-  Normality:     W=0.9677, p=0.7065
+  Normality:     W=0.9673, p=0.6981
 Group B:
   Paired t-test: t=-42.136, p=0.000000
   Wilcoxon:      W=-0.000, p=0.000019
-  Normality:     W=0.9743, p=0.8423
+  Normality:     W=0.9739, p=0.8347
 ```
 
 ![Paired before/after scores](../assets/images/grp_paired_before_after.png)
@@ -365,11 +365,11 @@ Expected output:
 ┌────────┬───────┬─────────────┬──────────────┐
 │ region ┆ sales ┆ normality_p ┆ distribution │
 ╞════════╪═══════╪═════════════╪══════════════╡
-│ North  ┆ 120.0 ┆ 0.8831      ┆ normal       │
-│ North  ┆ 135.0 ┆ 0.8831      ┆ normal       │
-│ North  ┆ 142.0 ┆ 0.8831      ┆ normal       │
-│ North  ┆ 128.0 ┆ 0.8831      ┆ normal       │
-│ North  ┆ 155.0 ┆ 0.8831      ┆ normal       │
+│ North  ┆ 120.0 ┆ 0.8764      ┆ normal       │
+│ North  ┆ 135.0 ┆ 0.8764      ┆ normal       │
+│ North  ┆ 142.0 ┆ 0.8764      ┆ normal       │
+│ North  ┆ 128.0 ┆ 0.8764      ┆ normal       │
+│ North  ┆ 155.0 ┆ 0.8764      ┆ normal       │
 └────────┴───────┴─────────────┴──────────────┘
 ```
 
@@ -449,9 +449,9 @@ Expected output:
 ┌────────┬─────────────┬──────────────┬────────────────┬─────────────────┐
 │ region ┆ r2_additive ┆ aic_additive ┆ r2_interaction ┆ aic_interaction │
 ╞════════╪═════════════╪══════════════╪════════════════╪═════════════════╡
-│ North  ┆ 0.9656      ┆ 130.18       ┆ 0.0            ┆ 409.99          │
-│ South  ┆ 0.9641      ┆ 136.16       ┆ 0.0            ┆ 422.10          │
-│ West   ┆ 0.9757      ┆ 121.92       ┆ 0.0            ┆ 399.32          │
+│ North  ┆ 0.9656      ┆ 129.01       ┆ 0.9695         ┆ 127.47          │
+│ South  ┆ 0.9641      ┆ 135.00       ┆ 0.9643         ┆ 136.86          │
+│ West   ┆ 0.9757      ┆ 120.76       ┆ 0.9763         ┆ 122.05          │
 └────────┴─────────────┴──────────────┴────────────────┴─────────────────┘
 ```
 

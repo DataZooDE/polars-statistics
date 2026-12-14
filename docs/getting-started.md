@@ -6,7 +6,7 @@
 pip install polars-statistics
 ```
 
-Requires Python 3.9+.
+Requires Python 3.9+ and polars `>=1.10,<3` (installed automatically).
 
 ## Statistical Tests
 

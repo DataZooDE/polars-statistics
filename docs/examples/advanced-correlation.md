@@ -167,7 +167,7 @@ print(f"Normal data:  K²={dag['statistic']:.4f}, p={dag['p_value']:.4f}")
 Expected output:
 
 ```
-Normal data:  K²=1.2673, p=0.5308
+Normal data:  K²=0.4731, p=0.7893
 ```
 
 The high p-value means we cannot reject normality — the data is consistent with a normal distribution.
@@ -186,7 +186,7 @@ print(f"Skewed data:  K²={dag['statistic']:.4f}, p={dag['p_value']:.6f}")
 Expected output:
 
 ```
-Skewed data:  K²=33.7584, p=0.000000
+Skewed data:  K²=49.1796, p=0.000000
 ```
 
 The exponential data strongly violates normality (significant skewness and kurtosis). This confirms what we would expect from a right-skewed distribution.

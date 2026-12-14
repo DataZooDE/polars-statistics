@@ -134,7 +134,7 @@ Expected output:
 ```
 Estimate:     0.098
 CI: [0.096, 0.099]
-TOST p-value: 0.0e+00
+TOST p-value: 1.4e-31
 Equivalent:   True
 ```
 

@@ -106,6 +106,7 @@ ps.ols_predict(
     level: float = 0.95,
     null_policy: str = "drop",    # "drop", "drop_y_zero_x"
     alias_tolerance: float = 1e-7,
+    se: bool = False,             # append the standard error of the fit ({name}_se)
 ) -> pl.Expr
 ```
 
