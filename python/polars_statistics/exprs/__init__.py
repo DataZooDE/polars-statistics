@@ -42,6 +42,9 @@ from polars_statistics.exprs.modern import (
     energy_distance,
     energy_distance_nd,
     mmd_test,
+    mmd_test_nd,
+    wasserstein_distance,
+    wasserstein_test,
 )
 from polars_statistics.exprs.nonparametric import (
     ad_test_ksamp,
@@ -302,6 +305,9 @@ __all__ = [
     "energy_distance",
     "energy_distance_nd",
     "mmd_test",
+    "mmd_test_nd",
+    "wasserstein_distance",
+    "wasserstein_test",
     # TOST equivalence tests
     "tost_t_test_one_sample",
     "tost_t_test_two_sample",

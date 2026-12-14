@@ -2195,6 +2195,70 @@ fn modern_fits() {
         ];
         let _ = mmd_test_fit(&inputs).expect("mmd_test_fit failed");
     }
+
+    // mmd_test_fit with the 0.11.0 trailing kernel inputs: bandwidth, kernel,
+    // degree, scale, offset. The 4-input call above stays the median-heuristic Gaussian.
+    for kernel in ["gaussian", "laplacian", "linear", "polynomial"] {
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 42),
+            scalar_f64_null("bandwidth"),
+            scalar_str("kernel", kernel),
+            scalar_u32("degree", 3),
+            scalar_f64("scale", 0.5),
+            scalar_f64("offset", 2.0),
+        ];
+        let out = mmd_test_fit(&inputs).expect("mmd_test_fit (kernel) failed");
+        let stat = out.struct_().unwrap().field_by_name("statistic").unwrap();
+        assert!(stat.f64().unwrap().get(0).unwrap().is_finite(), "{kernel}");
+    }
+
+    // mmd_test_nd_fit: d, n_perm, seed, bandwidth, kernel, degree, scale, offset,
+    // then d X columns and d Y columns.
+    {
+        let inputs = vec![
+            scalar_u32("d", 2),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 1),
+            scalar_f64_null("bandwidth"),
+            scalar_str("kernel", "gaussian"),
+            scalar_u32("degree", 2),
+            scalar_f64("scale", 1.0),
+            scalar_f64("offset", 1.0),
+            series_f64("x1", &a),
+            series_f64("x2", &b),
+            series_f64("y1", &b),
+            series_f64("y2", &a),
+        ];
+        let out = mmd_test_nd_fit(&inputs).expect("mmd_test_nd_fit failed");
+        let bw = out.struct_().unwrap().field_by_name("bandwidth").unwrap();
+        assert!(bw.f64().unwrap().get(0).unwrap() > 0.0);
+    }
+
+    // wasserstein_distance_fit: x, y, p; wasserstein_test_fit: x, y, p, n_perm, seed.
+    {
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_f64("p", 1.0),
+        ];
+        let out = wasserstein_distance_fit(&inputs).expect("wasserstein_distance_fit failed");
+        let d = out.struct_().unwrap().field_by_name("distance").unwrap();
+        assert!(d.f64().unwrap().get(0).unwrap() >= 0.0);
+
+        let inputs = vec![
+            series_f64("x", &a),
+            series_f64("y", &b),
+            scalar_f64("p", 2.0),
+            scalar_u32("n_perm", 19),
+            scalar_u64("seed", 7),
+        ];
+        let out = wasserstein_test_fit(&inputs).expect("wasserstein_test_fit failed");
+        let p = out.struct_().unwrap().field_by_name("p_value").unwrap();
+        assert!(p.f64().unwrap().get(0).unwrap() > 0.0);
+    }
 }
 
 // =============================================================================

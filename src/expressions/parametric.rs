@@ -9,7 +9,10 @@ use anofox_statistics::{
     t_test_one_sample, two_way_anova, yuen_test, Alternative, AnovaKind, TTestKind,
 };
 
-use crate::expressions::output_types::{effect_size_output, f64_struct_output, struct_output};
+use crate::expressions::output_types::{
+    effect_size_output, f64_struct_output, list_f64_field, list_list_f64_field, list_u32_field,
+    struct_output,
+};
 #[cfg(feature = "python")]
 use crate::expressions::output_types::{
     effect_size_output_dtype, one_way_anova_output_dtype, repeated_measures_anova_output_dtype,
@@ -422,31 +425,6 @@ fn parse_anova_kind(s: &str) -> AnovaKind {
         "welch" => AnovaKind::Welch,
         _ => AnovaKind::Fisher,
     }
-}
-
-/// One-row `List(Float64)` field Series holding `v` (empty list for an empty `v`).
-fn list_f64_field(name: &str, v: &[f64]) -> Series {
-    Series::new(name.into(), [Series::new("".into(), v)])
-}
-
-/// One-row `List(UInt32)` field Series holding `v` (empty list for an empty `v`).
-fn list_u32_field(name: &str, v: &[u32]) -> Series {
-    Series::new(name.into(), [Series::new("".into(), v)])
-}
-
-/// One-row `List(List(Float64))` field Series holding the rows of `m` (outer index =
-/// row). An empty `m` gives an empty outer list.
-fn list_list_f64_field(name: &str, m: &[Vec<f64>]) -> Series {
-    let outer = if m.is_empty() {
-        Series::new_empty("".into(), &DataType::List(Box::new(DataType::Float64)))
-    } else {
-        let rows: Vec<Series> = m
-            .iter()
-            .map(|r| Series::new("".into(), r.as_slice()))
-            .collect();
-        Series::new("".into(), rows)
-    };
-    Series::new(name.into(), [outer])
 }
 
 /// Build the one_way_anova output struct. `None` (error) gives NaN scalars,
