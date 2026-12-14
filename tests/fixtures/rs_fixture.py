@@ -2,7 +2,9 @@
 
 The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
-plus ``tests/r_validation_pspline.rs`` and ``tests/r_validation_210_part15.rs``),
+plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
+``tests/r_validation_quantile_predict_interval.rs``, ``tests/issue205_na_exclude.rs`` and
+``tests/r_scripts/generate_na_exclude_validation.R``),
 pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
@@ -51,6 +53,18 @@ SHA256 = {
     ),
     "tests/fixtures/predict_se_validation.rs": (
         "2c31c2088ace2f750f5c9e25240acc591075d7d85fc8ae8f24366c0acd1d6f0f"
+    ),
+    "tests/fixtures/quantile_inference_validation.rs": (
+        "3a5ffbfac2f97b268ad37af8e5bca83bbac6dd76cae729d616ea4e71c5344a5d"
+    ),
+    "tests/r_validation_quantile_predict_interval.rs": (
+        "2bef0ec4eb14c4f9fb136ada794ef2bf4ae6e7b3f3ab7ccde19871ea654f73b8"
+    ),
+    "tests/issue205_na_exclude.rs": (
+        "068df84a2aefeff0755d734f688c529006c4e8d42ac11b533f7cf2f2eb9b445c"
+    ),
+    "tests/r_scripts/generate_na_exclude_validation.R": (
+        "3186c69cf365899dad0b6e9c174e75390b5c196017701eb2e02f67698c642fa6"
     ),
     "tests/fixtures/quantile_l1_validation.rs": (
         "da48d611c3b82ea91b784bee1f4cee8966c7797c8f45362c7a33feec9fb4c3c8"
