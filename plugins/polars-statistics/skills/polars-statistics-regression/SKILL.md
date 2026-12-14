@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics.
 version: "0.10.1"
 user-invocable: false
 ---
@@ -19,14 +19,14 @@ All expression families have fit, tidy-summary, per-row predict, and R-formula v
 Route here when the task involves:
 
 - Fitting or predicting with any regression model (linear, regularized, robust, GLM, mixed, demand, survival)
-- Calling any PyModel class: OLS, Ridge, ElasticNet, WLS, RLS, BLS, Logistic, Poisson, NegativeBinomial, Tweedie, Probit, Cloglog, Gamma, PenalizedGLM, AFT, ALM, GLMM, Quantile, Huber, PLS, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, LmDynamic, Aid, MomentAccumulator, StationaryBootstrap, CircularBlockBootstrap, MovingBlockBootstrap, PSpline
-- Using any regression expression: ols, ridge, elastic_net, lasso, wls, rls, expanding_ols, bls, nnls, quantile, pls, huber, isotonic, logistic, logistic_regression, poisson, negative_binomial, tweedie, probit, cloglog, penalized_glm, alm, aft, lm_dynamic, aid, aid_anomalies, nested_f_test, anova_table, breusch_pagan, white_test, detect_separation
+- Calling any PyModel class: OLS, Ridge, ElasticNet, WLS, RLS, BLS, Logistic, Poisson, NegativeBinomial, Tweedie, Probit, Cloglog, Gamma, PenalizedGLM, AFT, CoxPH, ALM, GLMM, Quantile, Huber, PLS, Isotonic, TheilSen, RANSAC, BayesianRidge, ARD, LARS, PassiveAggressive, LmDynamic, Aid, MomentAccumulator, StationaryBootstrap, CircularBlockBootstrap, MovingBlockBootstrap, PSpline
+- Using any regression expression: ols, ridge, elastic_net, lasso, wls, rls, expanding_ols, bls, nnls, quantile, pls, huber, isotonic, logistic, logistic_regression, poisson, negative_binomial, tweedie, probit, cloglog, penalized_glm, alm, aft, coxph, coxph_summary, coxph_predict, cox_zph, lm_dynamic, aid, aid_anomalies, nested_f_test, anova_table, breusch_pagan, white_test, detect_separation
 - R-style formula strings: `"y ~ x1 + x2"`, `"y ~ x1 * x2"`, `"y ~ poly(x, 2)"`
 - Diagnostics: VIF, condition_number, leverage, Cook's distance, dffits, residual outliers, GLM residuals
 - Summary (tidy coefficient tables): `*_summary` expressions
 - Predictions with confidence/prediction intervals: `*_predict` expressions
 - sklearn-to-polars migration for any regression class
-- Survival / time-to-event data with right censoring (AFT: Weibull, log-normal, log-logistic, exponential)
+- Survival / time-to-event data with right censoring (AFT: Weibull, log-normal, log-logistic, exponential; Cox PH with ties, strata, weights, offsets, counting-process data)
 - Count data with an exposure offset, or a Bayesian-style (Gaussian/Laplace) prior on a GLM coefficient (penalized GLM)
 - Per-observation diagnostics for any fitted model — residuals, leverage, Cook's distance, DFFITS in one call (`ps.augment` / `.augment()`)
 - What model/family/link a fitted PyModel actually used (`model_info`)
@@ -771,7 +771,7 @@ MovingBlockBootstrap(                     # (0.10.0) moving (non-circular) block
 
 ---
 
-### Group 9 — Survival (AFT)
+### Group 9 — Survival (AFT, Cox PH)
 
 ```python
 # verify: skip -- PyModel class reference (constructor type annotations and indented method chaining are illustrative, not valid Python)
@@ -799,6 +799,24 @@ AFT(
   .intercept_std_error, .intercept_z_value, .intercept_p_value, .intercept_conf_interval
   .log_scale_std_error                   # SE of log(scale); None for exponential (scale fixed at 1)
   .vcov, .information                    # scaled so sqrt(diag(vcov)) == std_errors
+  .survival_curve(x, times) -> (n, len(times))   # S(t|x) at several times
+  .quantiles(x, probs) -> (n, len(probs))        # survival-time quantiles
+  .standardized_residuals(x, time), .cox_snell_residuals(x, time)
+  .score_contributions(x, time, event) -> (n, k) # vcov order: intercept, coefs, log(scale)
+  .cluster_vcov(x, time, event, clusters, cluster_type="robcov", cadjust=True)  # survreg(cluster=)
+
+CoxPH(ties="efron", ridge=0.0, max_iter=20, tol=1e-9, confidence_level=0.95, timefix=True)
+  .fit(x, time, event, entry=None, weights=None, offset=None, strata=None) -> CoxPH  # no intercept
+  .coefficients, .std_errors, .z_values, .p_values, .hazard_ratios, .vcov
+  .conf_interval_lower, .conf_interval_upper                # log-hazard scale
+  .log_likelihood, .null_log_likelihood, .lr_test, .wald_test, .score_test (+ *_p_value), .df
+  .concordance, .dxy, .r_squared                            # Harrell's C, rms::cph Dxy / R²
+  .linear_predictors, .n_observations, .n_events, .iterations, .converged
+  .predict_linear(x, offset=None), .predict_risk(x)         # uncentred x'β, exp(x'β)
+  .predict_survival(x0, stratum=None) -> dict               # survfit: time, n_risk, cumhaz, surv, std_err, lower, upper
+  .residuals(type="martingale")   # "deviance", "score", "schoenfeld", "scaledsch", "dfbeta", "dfbetas"
+  .robust_vcov(clusters)          # coxph(cluster = id); np.arange(n) for robust = TRUE
+  .cox_zph(transform="km", terms=None) -> dict  # chisq, df, p_value, global_*, x, time, y
 ```
 
 ---
@@ -837,6 +855,8 @@ ps.alm(y, *x, distribution="normal", link=None, loss="likelihood", role_trim=Non
 
 # Survival
 ps.aft(time, event, *x, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9)
+ps.coxph(time, event, *x, entry=None, weights=None, offset=None, strata=None, cluster=None, ties="efron", ridge=0.0, max_iter=20, tol=1e-9, timefix=True)
+ps.cox_zph(time, event, *x, transform="km", entry=None, weights=None, offset=None, strata=None, ties="efron", ridge=0.0, max_iter=20, tol=1e-9, timefix=True)
 
 # Dynamic / Demand
 ps.lm_dynamic(y, *x, ic="aicc", distribution="normal", lowess_span=0.3, max_models=4096, add_intercept=None, with_intercept=None)
@@ -889,7 +909,8 @@ ps.cloglog_summary(y, *x, lambda_=0.0, add_intercept=None, with_intercept=None)
 ps.alm_summary(y, *x, distribution="normal", add_intercept=None, with_intercept=None)
 
 ps.penalized_glm_summary(y, *x, family="poisson", link=None, theta=None, power=None, threshold=0.5, lambda_=0.0, estimate_dispersion=False, priors=None, vcov_type="laplace", conf_level=0.95, offset=None, add_intercept=True, max_iter=100, tol=1e-8)
-ps.aft_summary(time, event, *x, distribution="weibull", priors=None, vcov_type="laplace", conf_level=0.95, add_intercept=True, max_iter=100, tol=1e-9)
+ps.aft_summary(time, event, *x, distribution="weibull", priors=None, vcov_type="laplace", conf_level=0.95, add_intercept=True, max_iter=100, tol=1e-9, cluster=None)
+ps.coxph_summary(time, event, *x, entry=None, weights=None, offset=None, strata=None, cluster=None, ties="efron", ridge=0.0, conf_level=0.95, max_iter=20, tol=1e-9, timefix=True)
 ```
 
 **`ps.penalized_glm_summary` / `ps.aft_summary` return a widened 7-field schema** —
@@ -958,6 +979,11 @@ ps.aft_predict_quantile(time, event, *x, p=0.5, distribution="weibull", priors=N
 ps.aft_predict_median(time, event, *x, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)
 ps.aft_predict_survival(time, event, *x, t, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)
 ps.aft_predict_cdf(time, event, *x, t, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)
+ps.aft_predict_survival_curve(time, event, *x, times, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)  # List[f64] per row
+ps.aft_predict_quantiles(time, event, *x, probs, distribution="weibull", priors=None, add_intercept=True, max_iter=100, tol=1e-9, null_policy="drop", name=None)    # List[f64] per row
+ps.coxph_predict(time, event, *x, type="lp", t=None, entry=None, weights=None, offset=None, strata=None, ties="efron", ridge=0.0, conf_level=0.95, max_iter=20, tol=1e-9, timefix=True, name=None)
+# coxph_predict: type "lp" (uncentred x'β + offset), "risk" (exp(lp)) or "survival" (S(t|x), t required,
+# with log-scale CIs); rows with null time/event are still predicted. Default prefix "coxph_predict".
 # Note: t= is keyword-only and required for aft_predict_survival/_cdf (must be finite and > 0).
 # lower/upper are always NaN (no interval-prediction method upstream). Default output prefix is
 # the function name (e.g. "aft_predict_quantile"), not "aft".
@@ -1779,6 +1805,54 @@ print(gm.vcov.shape, gm.random_effects_se.shape)      # (3, 3), one SE per group
 xs = np.sort(rng.uniform(0, 10, 80))
 sp = PSpline(n_basis=12).fit(xs[:, None], np.sin(xs) + rng.normal(scale=0.2, size=80))
 print("lambda:", sp.lambda_)
+```
+
+### Example 19: Cox proportional hazards — fit, PH test, survival curves; AFT curves
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import AFT, CoxPH
+
+rng = np.random.default_rng(28)
+n = 200
+age = rng.normal(60, 8, n)
+sex = rng.integers(0, 2, n).astype(float)
+hazard = 0.01 * np.exp(0.03 * (age - 60) - 0.5 * sex)
+t_event = rng.exponential(1 / hazard)
+t_cens = rng.uniform(20, 200, n)
+time = np.minimum(t_event, t_cens)
+event = (t_event <= t_cens).astype(float)
+X = np.column_stack([age, sex])
+
+cox = CoxPH(ties="efron").fit(X, time, event)
+print(cox.hazard_ratios, cox.p_values, cox.concordance)
+zph = cox.cox_zph()                                   # cox.zph: per-term and global PH tests
+print(zph["chisq"], zph["global_p_value"])
+curve = cox.predict_survival([60.0, 1.0])             # survfit(fit, newdata): dict of arrays
+assert np.all(np.diff(curve["surv"]) <= 0)
+mart = cox.residuals("martingale")                    # also deviance, score, schoenfeld, dfbeta(s)
+assert mart.shape == (n,)
+
+df = pl.DataFrame({"time": time, "event": event, "age": age, "sex": sex,
+                   "clinic": rng.integers(0, 4, n)})
+fit = df.select(ps.coxph("time", "event", "age", "sex", strata="clinic").alias("cox"))
+print(fit["cox"][0]["coefficients"], fit["cox"][0]["concordance"])
+summ = df.select(ps.coxph_summary("time", "event", "age", "sex", cluster="clinic").alias("s"))
+print(summ.explode("s").unnest("s"))                  # cluster-robust std_error
+print(df.select(ps.cox_zph("time", "event", "age", "sex").alias("z"))["z"][0]["global_p_value"])
+surv100 = df.with_columns(
+    ps.coxph_predict("time", "event", "age", "sex", type="survival", t=100.0).alias("p")
+).unnest("p")
+print(surv100.select("coxph_predict_prediction", "coxph_predict_lower", "coxph_predict_upper").head(3))
+
+# AFT: whole survival curves / several quantiles per row, and survreg(cluster=) SEs
+aft = AFT(distribution="weibull").fit(X, time, event)
+print(aft.survival_curve(X[:2], [50.0, 100.0]))       # (2, 2)
+print(aft.quantiles(X[:2], [0.25, 0.5]))
+print(aft.cluster_vcov(X, time, event, df["clinic"].to_numpy()).shape)
+print(df.select(ps.aft_predict_quantiles("time", "event", "age", "sex", probs=[0.25, 0.5]).alias("q"))["q"][0])
 ```
 
 ## Gotchas / Notes
