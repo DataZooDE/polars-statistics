@@ -18,8 +18,15 @@ Sources:
   hand-written RM ANOVA, ``kruskal.test``, ``lawstat::brunner.munzel.test``,
   ``moments::agostino.test`` / ``anscombe.test``); not shipped on crates.io, so copied
   from the git tag.
-* ``icc_ttest_boot_reference.csv`` (``R/generate_icc_ttest_boot_refs.R``, ``t.test``) —
-  already used by ``test_upstream_statistics_v010_parity.py``.
+* ``icc_ttest_boot_reference.csv`` (``R/generate_icc_ttest_boot_refs.R``, ``t.test`` and
+  ``boot::tsboot``) — already used by ``test_upstream_statistics_v010_parity.py``.
+* ``spa_mcs_reference.csv`` (``R/generate_spa_mcs_refs.R``, ``MCS::MCSprocedure``: per-step
+  p-values ``step_p`` by elimination step) — already used by ``test_stats_surface_v010.py``.
+* ``anofox_statistics_v0_10_1/clark_west.csv`` with ``dm_e1.csv`` / ``dm_e2.csv``
+  (``R/generate_refs.R``, Clark-West by hand with ``pnorm``).
+* The bootstrap index samplers use upstream's ChaCha8 RNG, which R cannot reproduce: their
+  references are the exact block-bootstrap SE of the mean (``boot_idx_*`` cases of the local
+  R script, cross-checked there against ``boot::tsboot``) and the upstream ``tsboot`` SEs.
 
 Layout for later slices: add the fixture's sha256 to ``_SHA256``, add cases to the R script
 (regenerate + re-pin its CSV), and append a ``# ===`` section per function group.
@@ -42,11 +49,19 @@ UPSTREAM = "anofox_statistics_v0_10_1"
 
 _SHA256 = {
     "stats_gaps_v011_reference.csv": (
-        "371e062d34b01aea2c84d59534c0c167319fa2bfaa723f48435c0faa4e3ab5a6"
+        "01565ced72f493b5ec1ea6dfbfb494ff58258b1ee547ed1ef1a33811be050ebc"
     ),
     "icc_ttest_boot_reference.csv": (
         "4237c52a41200343e05a71a123f2ccd19336fbe6d6e7997818c0912cf48a08f6"
     ),
+    "spa_mcs_reference.csv": (
+        "e2bd3706bcecbea66f6b42a5b8a5b93619b47221d1b26d7e09eabb16ca0df63a"
+    ),
+    f"{UPSTREAM}/clark_west.csv": (
+        "54e6f95d294f9cd510a87c232e83b8bb394c7a39077113633d01c72d4c972874"
+    ),
+    f"{UPSTREAM}/dm_e1.csv": "3671d41e2a616c9bd18c116fedf2a6d9773b5eb615ee4c8c9acd2dd07f2ec69e",
+    f"{UPSTREAM}/dm_e2.csv": "bcb9cbbd6a7754a4e463698e73f77821550528963492416fdd7a3978a33fd965",
     f"{UPSTREAM}/anova_fisher_3g.csv": (
         "6179848c72e54215581ac1e870c0bc62b14069e0052234450a96dcb3a15af45f"
     ),
@@ -814,3 +829,291 @@ def test_tost_schema_is_appended_and_error_gives_nan():
     got = _row(df, expr)  # n < 2 -> error
     assert got["equivalent"] is False and got["n"] == 0
     assert all(math.isnan(got[f]) for f in _TOST_NEW)
+
+
+# =============================================================================
+# forecast: clark_west  (p_value_two_sided)
+# =============================================================================
+
+_CW_FIELDS = ["statistic", "p_value", "p_value_two_sided"]
+
+
+@pytest.mark.parametrize("h", [1, 3])
+def test_clark_west_two_sided_p_matches_upstream_fixture(h):
+    """Upstream ``clark_west.csv`` (``R/generate_refs.R``: HAC t-ratio by hand,
+    ``2 * (1 - pnorm(abs(stat)))``) on ``dm_e1.csv`` / ``dm_e2.csv``."""
+    ref = _load_row(f"{UPSTREAM}/clark_west.csv")
+    df = pl.DataFrame(
+        {"e1": _load_vec(f"{UPSTREAM}/dm_e1.csv"), "e2": _load_vec(f"{UPSTREAM}/dm_e2.csv")}
+    )
+    got = _row(df, ps.clark_west("e1", "e2", horizon=h))
+    assert list(got) == _CW_FIELDS
+    _assert_close(got["statistic"], ref[f"statistic_h{h}"], 1e-10, "statistic")
+    _assert_close(got["p_value"], ref[f"p_value_one_h{h}"], 1e-10, "p_value")
+    _assert_close(got["p_value_two_sided"], ref[f"p_value_two_h{h}"], 1e-10, "two-sided")
+
+
+def test_clark_west_schema_is_appended_and_error_gives_nan():
+    df = pl.DataFrame({"e1": [0.1, 0.2], "e2": [0.3, 0.1]})
+    expr = ps.clark_west("e1", "e2")
+    schema = df.lazy().select(expr.alias("r")).collect_schema()["r"]
+    assert [f.name for f in schema.fields] == _CW_FIELDS
+    assert all(f.dtype == pl.Float64 for f in schema.fields)
+    got = _row(df, expr)  # n < 3 -> error
+    assert all(math.isnan(got[f]) for f in _CW_FIELDS)
+
+
+def test_clark_west_two_sided_group_by():
+    rng = np.random.default_rng(5)
+    df = pl.DataFrame(
+        {
+            "g": np.repeat(["a", "b"], 40),
+            "e1": rng.normal(size=80),
+            "e2": rng.normal(size=80) * 0.8,
+        }
+    )
+    out = df.group_by("g", maintain_order=True).agg(ps.clark_west("e1", "e2").alias("r"))
+    for r in out["r"].to_list():
+        # Two-sided normal p-value: 2 * min(P(Z > t), P(Z < t)).
+        assert r["p_value_two_sided"] == pytest.approx(
+            2 * min(r["p_value"], 1 - r["p_value"]), abs=1e-12
+        )
+
+
+# =============================================================================
+# forecast: model_confidence_set  (eliminated_models, step_p_values)
+# =============================================================================
+
+_MCS_FIELDS = [
+    "included_models", "mcs_p_value", "mcs_p_values", "elimination_order",
+    "eliminated_models", "step_p_values",
+]  # fmt: skip
+
+
+def _load_spa_mcs() -> dict[tuple[str, str], list[float]]:
+    """Upstream ``spa_mcs_reference.csv`` (``R/generate_spa_mcs_refs.R``,
+    ``MCS::MCSprocedure``): ``case,key,values`` with space-separated values."""
+    limit = csv.field_size_limit()
+    csv.field_size_limit(2**31 - 1)  # the bootstrap-index rows are long
+    try:
+        with open(FIXTURES / "spa_mcs_reference.csv", newline="") as fh:
+            return {
+                (r["case"], r["key"]): [_num(v) for v in r["values"].split()]
+                for r in csv.DictReader(fh)
+            }
+    finally:
+        csv.field_size_limit(limit)
+
+
+_SPA_MCS = _load_spa_mcs()
+
+
+def _mcs_losses() -> pl.DataFrame:
+    losses = []
+    while ("mcs", f"in_model{len(losses)}") in _SPA_MCS:
+        losses.append(_SPA_MCS[("mcs", f"in_model{len(losses)}")])
+    return pl.DataFrame({f"m{i}": v for i, v in enumerate(losses)})
+
+
+@pytest.mark.parametrize("alpha", [0.1, 0.9])
+@pytest.mark.parametrize("stat,name", [("max", "Tmax"), ("range", "TR")])
+@pytest.mark.parametrize("k", [1, 3])
+def test_mcs_step_p_values_match_r_mcsprocedure(stat, name, k, alpha):
+    """``step_p`` of ``MCS::MCSprocedure`` (B = 20000, moving-block ``k``; column 2 of
+    the elimination table, by step). Both sides are Monte-Carlo with different RNGs, so
+    the tolerance is the one of the existing ``mcs_p_values`` test (0.025). With
+    alpha = 0.9 every one of the m - 1 steps is tested."""
+    df = _mcs_losses()
+    m = df.width
+    got = _row(
+        df,
+        ps.model_confidence_set(
+            *df.columns, alpha=alpha, statistic=stat, n_bootstrap=20000, block_length=k,
+            seed=3, bootstrap_method="moving_block",
+        ),
+    )  # fmt: skip
+    assert list(got) == _MCS_FIELDS
+    case = f"mc_mcs_{name}_k{k}"
+    order = [int(v) for v in _SPA_MCS[(case, "order")]]
+    want_step = _SPA_MCS[(case, "step_p")]
+    want_mcs = _SPA_MCS[(case, "mcs_p")]
+    assert got["elimination_order"] == order
+    steps = got["step_p_values"]
+    assert 1 <= len(steps) <= m - 1
+    for g, w in zip(steps, want_step):
+        assert abs(g - w) < 0.025, (steps, want_step)
+    # eliminated_models: the prefix of the elimination order whose running-max p < alpha
+    want_elim = [order[s] for s in range(m - 1) if max(want_mcs[o] for o in order[: s + 1]) < alpha]
+    assert got["eliminated_models"] == want_elim
+    if alpha == 0.9:
+        assert len(steps) == m - 1
+
+
+@pytest.mark.parametrize("method", ["stationary", "iid", "circular", "moving_block"])
+@pytest.mark.parametrize("stat", ["max", "range"])
+def test_mcs_step_p_values_consistent_with_mcs_p_values(stat, method):
+    """Hansen, Lunde & Nason (2011, eq. 5) and upstream mcs/mod.rs: the MCS p-value of
+    the model eliminated at step k is the running maximum of the step p-values."""
+    df = _mcs_losses()
+    for alpha in (0.05, 0.1, 0.5, 0.95):
+        got = _row(
+            df,
+            ps.model_confidence_set(
+                *df.columns, alpha=alpha, statistic=stat, n_bootstrap=500, block_length=3,
+                seed=7, bootstrap_method=method,
+            ),
+        )  # fmt: skip
+        order, steps = got["elimination_order"], got["step_p_values"]
+        elim = got["eliminated_models"]
+        assert elim == order[: len(elim)]
+        assert len(steps) == min(len(elim) + 1, df.width - 1)
+        run = 0.0
+        for s, p in enumerate(steps):
+            run = max(run, p)
+            assert 0.0 <= p <= 1.0
+            assert got["mcs_p_values"][order[s]] == run
+            assert (run < alpha) == (order[s] in elim)
+        assert got["included_models"] == sorted(set(range(df.width)) - set(elim))
+
+
+def test_mcs_schema_is_appended_and_edge_cases():
+    df = pl.DataFrame({"a": [1.0, 2.0, 1.5, 1.2], "b": [1.1, 2.2, 1.4, 1.3]})
+    expr = ps.model_confidence_set("a", "b", n_bootstrap=50, seed=1)
+    schema = df.lazy().select(expr.alias("r")).collect_schema()["r"]
+    assert [f.name for f in schema.fields] == _MCS_FIELDS
+    assert schema.fields[4].dtype == pl.List(pl.UInt32)
+    assert schema.fields[5].dtype == pl.List(pl.Float64)
+    # A single model: nothing tested, nothing eliminated.
+    one = _row(df, ps.model_confidence_set("a", n_bootstrap=50, seed=1))
+    assert one["eliminated_models"] == [] and one["step_p_values"] == []
+    # Invalid input (alpha outside (0, 1)): empty lists, NaN p-value.
+    bad = _row(df, ps.model_confidence_set("a", "b", alpha=1.5, n_bootstrap=50, seed=1))
+    assert bad["eliminated_models"] == [] and bad["step_p_values"] == []
+    assert math.isnan(bad["mcs_p_value"])
+
+
+# =============================================================================
+# bootstrap classes: sample_indices  (Stationary, CircularBlock, MovingBlock)
+# =============================================================================
+
+_BOOT_CLASSES = {
+    "stationary": lambda seed: ps.StationaryBootstrap(4.0, seed=seed),
+    "circular": lambda seed: ps.CircularBlockBootstrap(4, seed=seed),
+    "moving": lambda seed: ps.MovingBlockBootstrap(4, seed=seed),
+}
+
+
+def _runs(idx: np.ndarray, n: int, wrap: bool) -> list[np.ndarray]:
+    """Split indices into maximal runs of consecutive (optionally modulo n) values."""
+    step = (np.diff(idx) % n) if wrap else np.diff(idx)
+    cuts = np.flatnonzero(step != 1) + 1
+    return np.split(idx, cuts)
+
+
+@pytest.mark.parametrize("kind", sorted(_BOOT_CLASSES))
+def test_sample_indices_shape_range_and_determinism(kind):
+    make = _BOOT_CLASSES[kind]
+    a, b = make(42), make(42)
+    i1 = a.sample_indices(25)
+    assert isinstance(i1, np.ndarray) and i1.dtype == np.int64 and i1.shape == (25,)
+    assert i1.min() >= 0 and i1.max() < 25
+    assert np.array_equal(i1, b.sample_indices(25))  # same seed -> same indices
+    i2 = a.sample_indices(25, length=60)  # the stream advances, as for sample()
+    assert i2.shape == (60,) and i2.min() >= 0 and i2.max() < 25
+    assert not np.array_equal(i2[:25], i1)
+    assert not np.array_equal(make(43).sample_indices(25), i1)
+    assert a.sample_indices(0).shape == (0,)
+    assert a.sample_indices(10, length=0).shape == (0,)
+
+
+@pytest.mark.parametrize("kind", sorted(_BOOT_CLASSES))
+def test_sample_indices_consistent_with_sample(kind):
+    """``sample`` is ``data[sample_indices(len(data), length)]`` on the same stream
+    (upstream bootstrap.rs: ``sample`` maps ``sample_indices``); ``samples`` likewise."""
+    make = _BOOT_CLASSES[kind]
+    data = np.linspace(-3.0, 5.0, 23) ** 2
+    a, b = make(9), make(9)
+    for length in (None, 40, 7):
+        n = len(data) if length is None else length
+        idx = a.sample_indices(len(data), length=length)
+        assert np.array_equal(b.sample(data, length=length), data[idx])
+        assert idx.shape == (n,)
+    many_a, many_b = make(3), make(3)
+    m = many_a.samples(data, n_samples=4, length=11)
+    for row in m:
+        assert np.array_equal(row, data[many_b.sample_indices(len(data), length=11)])
+
+
+def test_moving_block_sample_indices_block_structure():
+    n, k = 20, 6
+    for seed in range(5):
+        idx = ps.MovingBlockBootstrap(k, seed=seed).sample_indices(n, length=50)
+        blocks = [idx[s : s + k] for s in range(0, 50, k)]
+        for blk in blocks:  # consecutive, never wrapping; the last one truncated to 2
+            assert np.array_equal(np.diff(blk), np.ones(len(blk) - 1))
+            assert blk[0] <= n - k
+        assert len(blocks[-1]) == 50 % k
+    # block_length > n is capped at n: every block is the whole series.
+    idx = ps.MovingBlockBootstrap(50, seed=1).sample_indices(8, length=20)
+    assert np.array_equal(idx, np.tile(np.arange(8), 3)[:20])
+
+
+def test_circular_block_sample_indices_block_structure():
+    n, k = 20, 6
+    seen_wrap = False
+    for seed in range(20):
+        idx = ps.CircularBlockBootstrap(k, seed=seed).sample_indices(n, length=50)
+        for s in range(0, 50, k):
+            blk = idx[s : s + k]
+            assert np.array_equal(np.diff(blk) % n, np.ones(len(blk) - 1))
+            seen_wrap |= bool((np.diff(blk) < 0).any())
+    assert seen_wrap  # blocks starting near the end wrap to index 0
+
+
+def test_stationary_sample_indices_runs():
+    n = 30
+    idx = ps.StationaryBootstrap(5.0, seed=4).sample_indices(n, length=5000)
+    runs = _runs(idx, n, wrap=True)
+    assert sum(len(r) for r in runs) == 5000
+    # Every step either continues the block (+1 mod n) or jumps; the jump probability is
+    # 1 / expected_block_length, so the mean run length is about 5 (a jump can land on
+    # the next index by chance, which merges runs: mean ~ 1 / (q (1 - 1/n))).
+    assert 4.5 < 5000 / len(runs) < 5.8
+    one = ps.StationaryBootstrap(1.0, seed=4).sample_indices(n, length=2000)
+    # expected_block_length 1 -> every index is a fresh uniform draw (IID bootstrap).
+    assert abs(np.mean(np.diff(one) % n == 1) - 1 / n) < 0.02
+
+
+_BOOT_SE_CASES = {
+    "boot_idx_moving_k3": lambda s: ps.MovingBlockBootstrap(3, seed=s),
+    "boot_idx_moving_k5": lambda s: ps.MovingBlockBootstrap(5, seed=s),
+    "boot_idx_circular_k3": lambda s: ps.CircularBlockBootstrap(3, seed=s),
+    "boot_idx_circular_k5": lambda s: ps.CircularBlockBootstrap(5, seed=s),
+}
+
+
+def _mean_se_from_indices(boot, x: np.ndarray, n_boot: int) -> float:
+    means = [x[boot.sample_indices(len(x))].mean() for _ in range(n_boot)]
+    return float(np.std(means, ddof=1))
+
+
+@pytest.mark.parametrize("case", sorted(_BOOT_SE_CASES))
+def test_block_sample_indices_mean_se_matches_exact_r(case):
+    """Exact block-bootstrap SE of the mean (R, stats_gaps_v011_reference.R; checked there
+    against ``boot::tsboot(sim = "fixed", endcorr = FALSE / TRUE)``). B = 20000 draws give
+    a relative Monte-Carlo error of about 0.5 %; tolerance 3 % as the tsboot tests."""
+    x = np.asarray(_ref("boot_idx", "in_x"))
+    se = _mean_se_from_indices(_BOOT_SE_CASES[case](2024), x, 20000)
+    assert abs(se / _ref(case, "se")[0] - 1.0) < 0.03
+
+
+@pytest.mark.parametrize("case,ebl", [("geom_l5", 5.0), ("geom_l10", 10.0)])
+def test_stationary_sample_indices_mean_se_matches_tsboot(case, ebl):
+    """Upstream ``icc_ttest_boot_reference.csv``: ``boot::tsboot(sim = "geom", l = ebl)``
+    SE of the mean (B = 20000); tolerance 3 % as upstream."""
+    with open(FIXTURES / "icc_ttest_boot_reference.csv", newline="") as fh:
+        rows = {r["key"]: r["values"] for r in csv.DictReader(fh) if r["case"] == "boot"}
+    x = np.asarray([float(v) for v in rows["in_x"].split()])
+    want_se = float(rows[case].split()[0])
+    se = _mean_se_from_indices(ps.StationaryBootstrap(ebl, seed=2024), x, 20000)
+    assert abs(se / want_se - 1.0) < 0.03

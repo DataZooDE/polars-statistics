@@ -363,3 +363,39 @@ yuen_tost_ref <- function(case, x, y, tr, lo, up) {
             list(statistic = tu, p.value = pt(tu, df)), df)
 }
 yuen_tost_ref("tost_yuen", yx, yy, 0.2, -1.5, 1.5)
+
+# ===========================================================================
+# bootstrap classes: sample_indices  (exact block-bootstrap variance of the mean)
+# The bootstrap indices themselves come from upstream's ChaCha8 RNG, which R
+# cannot reproduce, so the reference is the exact bootstrap variance of the
+# resampled mean, which the test estimates from many sample_indices draws.
+# With n a multiple of the block length k, a resample of length n is b = n / k
+# independent blocks whose starts are uniform over the admissible positions,
+# so Var*(mean) = (mean(m_s^2) - mean(m_s)^2) / b, m_s = mean of the block
+# starting at s. Moving block (Kuensch 1989; boot::tsboot(sim = "fixed",
+# endcorr = FALSE)): s in 1..n-k+1, no wrap. Circular block (Politis & Romano
+# 1992; tsboot(sim = "fixed") with its default endcorr = TRUE): s in 1..n,
+# indices wrap. The tsboot Monte-Carlo SEs (B = 20000, seed 11) are emitted as
+# a cross-check of the formula (field mc_se, within about 1 % of se).
+# ===========================================================================
+suppressPackageStartupMessages(library(boot))
+bz <- c(0.42, 0.95, 1.31, 0.88, 0.17, -0.36, -0.81, -0.52, 0.04, 0.63,
+        1.12, 1.47, 1.05, 0.39, -0.22, -0.74, -1.08, -0.66, -0.13, 0.51,
+        0.97, 1.36, 0.82, 0.26, -0.31, -0.69, -0.95, -0.41, 0.12, 0.58)
+emit("boot_idx", "in_x", bz)
+block_means <- function(x, k, circular) {
+  n <- length(x)
+  starts <- if (circular) seq_len(n) else seq_len(n - k + 1)
+  vapply(starts, function(s) mean(x[((s - 1 + 0:(k - 1)) %% n) + 1]), 0)
+}
+for (k in c(3, 5)) {
+  for (circ in c(FALSE, TRUE)) {
+    m <- block_means(bz, k, circ)
+    v <- (mean(m^2) - mean(m)^2) / (length(bz) / k)
+    set.seed(11)
+    mc <- sd(tsboot(bz, mean, R = 20000, l = k, sim = "fixed", endcorr = circ)$t)
+    case <- sprintf("boot_idx_%s_k%d", if (circ) "circular" else "moving", k)
+    emit(case, "se", sqrt(v))
+    emit(case, "mc_se", mc)
+  }
+}

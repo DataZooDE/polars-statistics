@@ -2109,7 +2109,20 @@ fn forecast_fits() {
             series_f64("e2", &e2),
             scalar_u32("h", 1),
         ];
-        let _ = clark_west_fit(&inputs).expect("clark_west_fit failed");
+        let out = clark_west_fit(&inputs).expect("clark_west_fit failed");
+        let field = |name: &str| {
+            out.struct_()
+                .unwrap()
+                .field_by_name(name)
+                .unwrap()
+                .f64()
+                .unwrap()
+                .get(0)
+                .unwrap()
+        };
+        let (t, p2) = (field("statistic"), field("p_value_two_sided"));
+        assert!((p2 - 2.0 * field("p_value").min(1.0 - field("p_value"))).abs() < 1e-12);
+        assert!(t.is_finite());
     }
 
     // spa_test_fit: benchmark, n_bootstrap, block_length, seed, then model losses.
@@ -4294,5 +4307,10 @@ fn stats_surface_v010_fits() {
         ])
         .expect("model_confidence_set_with_method_fit failed");
         assert_eq!(list_f64(&out, "mcs_p_values").len(), 2);
+        // 0.11.0: one tested step for two models; its MCS p-value is the step p-value.
+        let steps = list_f64(&out, "step_p_values");
+        assert_eq!(steps.len(), 1);
+        assert!((0.0..=1.0).contains(&steps[0]));
+        assert_eq!(out.struct_().unwrap().fields_as_series().len(), 6);
     }
 }
