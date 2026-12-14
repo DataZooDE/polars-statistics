@@ -25,6 +25,12 @@ from polars_statistics.exprs.correlation import (
     semi_partial_cor,
     spearman,
 )
+from polars_statistics.exprs.cox import (
+    cox_zph,
+    coxph,
+    coxph_predict,
+    coxph_summary,
+)
 from polars_statistics.exprs.distributional import (
     dagostino,
     jarque_bera,
@@ -88,7 +94,9 @@ from polars_statistics.exprs.regression import (
     aft_predict_cdf,
     aft_predict_median,
     aft_predict_quantile,
+    aft_predict_quantiles,
     aft_predict_survival,
+    aft_predict_survival_curve,
     aft_summary,
     # AID and Dynamic Linear Model
     aid,
@@ -400,6 +408,13 @@ __all__ = [
     "penalized_glm",
     # Survival (AFT) expressions
     "aft",
+    "aft_predict_survival_curve",
+    "aft_predict_quantiles",
+    # Survival (Cox PH) expressions
+    "coxph",
+    "coxph_summary",
+    "coxph_predict",
+    "cox_zph",
     # Summary expressions
     "ols_summary",
     "ridge_summary",

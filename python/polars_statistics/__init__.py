@@ -30,6 +30,7 @@ from polars_statistics._polars_statistics import (
     BrunnerMunzel,
     CircularBlockBootstrap,
     Cloglog,
+    CoxPH,
     DAgostino,
     ElasticNet,
     # GLM models
@@ -85,7 +86,9 @@ from polars_statistics.exprs import (
     aft_predict_cdf,
     aft_predict_median,
     aft_predict_quantile,
+    aft_predict_quantiles,
     aft_predict_survival,
+    aft_predict_survival_curve,
     aft_summary,
     # AID and Dynamic Linear Model expressions
     aid,
@@ -127,6 +130,10 @@ from polars_statistics.exprs import (
     condition_number,
     contingency_coef,
     cooks_distance,
+    cox_zph,
+    coxph,
+    coxph_predict,
+    coxph_summary,
     cramers_v,
     cvm_test_2sample,
     dagostino,
@@ -359,6 +366,7 @@ __all__ = [
     "PenalizedGLM",
     # Survival
     "AFT",
+    "CoxPH",
     # Augmented Linear Model
     "ALM",
     # Dynamic Linear Model
@@ -538,6 +546,13 @@ __all__ = [
     "penalized_glm",
     # Survival (AFT) expressions
     "aft",
+    "aft_predict_survival_curve",
+    "aft_predict_quantiles",
+    # Survival (Cox PH) expressions
+    "coxph",
+    "coxph_summary",
+    "coxph_predict",
+    "cox_zph",
     # Summary expressions
     "ols_summary",
     "ridge_summary",
