@@ -5030,3 +5030,122 @@ fn drift_fits() {
     let out = empirical_mmd_bandwidth_fit(&[series_f64("r", &r)]).unwrap();
     assert!(field_f64(&out, "bandwidth") > 0.0);
 }
+
+// =============================================================================
+// Model monitoring and embedding drift (fitted state in kwargs)
+// =============================================================================
+
+#[test]
+fn monitoring_fits() {
+    // Calibrators: one value per row, nulls stay null.
+    let scores = Series::new("s".into(), [Some(0.25), None, Some(2.0)]);
+    let iso = CalibratorKwargs {
+        kind: "isotonic".into(),
+        x: vec![0.0, 1.0],
+        y: vec![0.2, 0.8],
+        ..Default::default()
+    };
+    let out = calibrate_fit(std::slice::from_ref(&scores), &iso).unwrap();
+    let v = out.f64().unwrap();
+    assert!((v.get(0).unwrap() - 0.35).abs() < 1e-12);
+    assert!(v.get(1).is_none());
+    assert_eq!(v.get(2), Some(0.8));
+    let platt = CalibratorKwargs {
+        kind: "platt".into(),
+        a: -2.0,
+        b: 1.0,
+        ..Default::default()
+    };
+    assert_eq!(
+        calibrate_fit(std::slice::from_ref(&scores), &platt)
+            .unwrap()
+            .len(),
+        3
+    );
+    let bad = CalibratorKwargs {
+        kind: "isotonic".into(),
+        x: vec![1.0, 0.0],
+        y: vec![0.2, 0.8],
+        ..Default::default()
+    };
+    assert!(calibrate_fit(&[scores], &bad).is_err());
+
+    // PCA with an identity rotation: scores are the centred rows.
+    let pca = PcaKwargs {
+        center: vec![1.0, 2.0],
+        scale: None,
+        sdev: vec![1.0, 1.0],
+        rotation: vec![vec![1.0, 0.0], vec![0.0, 1.0]],
+        explained_variance_ratio: vec![0.5, 0.5],
+        n_components: Some(1),
+        impute_nan: true,
+    };
+    let cols = [
+        series_f64("a", &[2.0, 3.0, 1.0]),
+        series_f64("b", &[2.0, 5.0, 2.0]),
+    ];
+    assert_eq!(pca_transform_fit(&cols, &pca).unwrap().len(), 3);
+    let e = pca_reconstruction_error_fit(&cols, &pca).unwrap();
+    assert!((e.f64().unwrap().get(1).unwrap() - 3.0).abs() < 1e-12);
+    assert_eq!(pca_reconstruct_fit(&cols, &pca).unwrap().len(), 3);
+    let chunk = reconstruction_error_fit(&cols, &pca).unwrap();
+    assert!((field_f64(&chunk, "value") - 1.0).abs() < 1e-12);
+    assert_eq!(reconstruction_row_errors_fit(&cols, &pca).unwrap().len(), 3);
+    let wrong = PcaKwargs {
+        rotation: vec![vec![1.0]],
+        ..pca.clone()
+    };
+    assert!(pca_transform_fit(&cols, &wrong).is_err());
+
+    // Threshold band: mean -/+ 3 population sd.
+    let tk = ThresholdKwargs {
+        method: "std".into(),
+        lower: Some(3.0),
+        upper: Some(3.0),
+        ..Default::default()
+    };
+    let band = threshold_band_fit(&[series_f64("v", &[1.0, 3.0])], &tk).unwrap();
+    assert!((field_f64(&band, "lower") + 1.0).abs() < 1e-12);
+    assert!((field_f64(&band, "upper") - 5.0).abs() < 1e-12);
+
+    // CBPE with the identity calibration and realized performance.
+    let ck = CbpeKwargs {
+        calibration: "none".into(),
+        threshold: 0.5,
+        sampling: CbpeSamplingKwargs {
+            accuracy_std: 0.5,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let s = series_f64("s", &[0.9, 0.8, 0.2, 0.1]);
+    let est = cbpe_estimate_fit(std::slice::from_ref(&s), &ck).unwrap();
+    assert!((field_f64(&est, "accuracy_value") - 0.85).abs() < 1e-12);
+    let real = realized_performance_fit(&[
+        s,
+        series_bool("p", &[true, true, false, false]),
+        series_bool("y", &[true, false, false, false]),
+    ])
+    .unwrap();
+    assert!((field_f64(&real, "accuracy") - 0.75).abs() < 1e-12);
+
+    // Embedding drift: one List column per sample.
+    let list = |rows: &[[f64; 2]]| {
+        let v: Vec<Series> = rows
+            .iter()
+            .map(|r| Series::new("".into(), r.as_slice()))
+            .collect();
+        Series::new("e".into(), v)
+    };
+    let r = list(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]);
+    let c = list(&[[3.0, 3.0], [4.0, 3.0], [3.0, 4.0]]);
+    let ek = EmbeddingKwargs::default();
+    let pair = [r, c];
+    let d = embedding_distance_drift_fit(&pair, &ek).unwrap();
+    let want = 2.0f64.sqrt() * (3.0 + 1.0 / 3.0 - 0.5);
+    assert!((field_f64(&d, "score") - want).abs() < 1e-12);
+    assert!(embedding_mmd_drift_fit(&pair, &ek).is_ok());
+    assert!(embedding_ratio_drift_fit(&pair, &ek).is_ok());
+    let b = embedding_mmd_bandwidth_fit(&pair, &ek).unwrap();
+    assert!(field_f64(&b, "bandwidth") > 0.0);
+}
