@@ -76,6 +76,7 @@ nav:
       - Time-Series Diagnostics: api/tests/timeseries.md
       - Survival Analysis: api/tests/survival.md
       - Model Evaluation: api/tests/evaluation.md
+      - Data Drift: api/tests/drift.md
       - Categorical Tests: api/tests/categorical.md
       - TOST Equivalence: api/tests/tost.md
       - Effect Sizes & Bootstrap CIs: api/tests/effect-sizes.md

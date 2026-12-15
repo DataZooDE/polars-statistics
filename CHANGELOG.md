@@ -32,6 +32,32 @@ New page: [Model Evaluation](docs/api/tests/evaluation.md).
   (C, Dxy, gamma, tau-a, pair counts; weights), `rcorr_cens`, `lrm_stats`, `val_prob`,
   `gini_md`, `effective_sample_size`, `r2_measures` and `nagelkerke_r2`.
 
+#### Drift
+
+New page: [Data Drift](docs/api/tests/drift.md).
+
+- **Binned divergences** between a reference and a current sample: `psi`,
+  `kl_divergence`, `jensen_shannon` (distance plus divergence) and `hellinger`.
+  - Numeric samples (evidently's `auto` bins, Sturges, reference-quantile or per-value
+    bins), label columns, or pre-binned proportions (`proportions=True`).
+  - Evidently's or a constant zero fill, and a log base; `binned_proportions` returns
+    the common bins.
+- **Category drift tests:** `tvd_test` (permutation p-value), `drift_z_test`
+  (`prop.test`), `chisq_drift` and `g_drift` (goodness of fit against the reference
+  proportions, with expected counts and residuals).
+- **Per-column and dataset decisions:** `column_drift`, evidently's per-column decision
+  with all 18 tests (`ks`, `anderson`, `cramer_von_mises`, `es`, `mannw`, `t_test`, `ed`,
+  `empirical_mmd`, `wasserstein`, `psi`, `kl_div`, `jensenshannon`, `hellinger`,
+  `chisquare`, `g_test`, `z`, `fisher_exact`, `TVD`), its default thresholds and its
+  automatic test choice; `dataset_drift` (share of drifted columns) and the Python helper
+  `drift_report`, which compares two frames column by column.
+- `energy_distance_1d` (scipy's energy distance) and `empirical_mmd_bandwidth`.
+- **Input layout:** every function takes two null-padded columns or one long-form column
+  with an `is_reference=` mask, so `group_by(feature)` after an unpivot checks all
+  features at once.
+- Validated against the upstream `drift_reference.csv` fixture (philentropy, transport,
+  `prop.test`, `chisq.test`, scipy).
+
 #### Models
 
 - **Ordinal (cumulative link) models**, as `rms::orm` / `lrm` / `MASS::polr`: the

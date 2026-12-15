@@ -36,6 +36,22 @@ from polars_statistics.exprs.distributional import (
     jarque_bera,
     shapiro_wilk,
 )
+from polars_statistics.exprs.drift import (
+    binned_proportions,
+    chisq_drift,
+    column_drift,
+    dataset_drift,
+    drift_report,
+    drift_z_test,
+    empirical_mmd_bandwidth,
+    energy_distance_1d,
+    g_drift,
+    hellinger,
+    jensen_shannon,
+    kl_divergence,
+    psi,
+    tvd_test,
+)
 from polars_statistics.exprs.evaluation import (
     auc,
     auc_null_p_value,
@@ -625,4 +641,19 @@ __all__ = [
     "r2_measures",
     "kaplan_meier",
     "log_rank",
+    # Univariate data drift
+    "binned_proportions",
+    "chisq_drift",
+    "column_drift",
+    "dataset_drift",
+    "drift_report",
+    "drift_z_test",
+    "empirical_mmd_bandwidth",
+    "energy_distance_1d",
+    "g_drift",
+    "hellinger",
+    "jensen_shannon",
+    "kl_divergence",
+    "psi",
+    "tvd_test",
 ]

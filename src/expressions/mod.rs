@@ -9,6 +9,7 @@ mod categorical;
 mod correlation;
 mod cox;
 mod distributional;
+mod drift;
 mod evaluation;
 mod forecast;
 mod glm_likelihood;
@@ -43,6 +44,8 @@ pub use correlation::*;
 pub use cox::*;
 #[allow(unused_imports)]
 pub use distributional::*;
+#[allow(unused_imports)]
+pub use drift::*;
 #[allow(unused_imports)]
 pub use evaluation::*;
 #[allow(unused_imports)]
