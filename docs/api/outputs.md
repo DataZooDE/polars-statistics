@@ -916,6 +916,46 @@ and `drifted`. Invalid data gives NaN statistics, empty lists and a null `drifte
 
 ---
 
+## Monitoring Outputs
+
+Returned by the functions on [Model Monitoring](tests/monitoring.md).
+
+```
+# calibrate / pca_reconstruction_error / reconstruction_row_errors: Float64 per row
+# pca_transform / pca_reconstruct: List[Float64] per row
+
+# reconstruction_error (one chunk)
+Struct { n: UInt32, value, std, sampling_error, lower_confidence,
+         upper_confidence: Float64 }
+
+# threshold_band
+Struct { lower: Float64, upper: Float64 }   # null: no bound on that side
+
+# threshold_alert: Boolean "alert"
+
+# cbpe_estimate (one chunk; flat, 41 fields)
+Struct { n: UInt32,
+         <metric>_value, <metric>_sampling_error, <metric>_lower_confidence,
+         <metric>_upper_confidence: Float64  for each <metric> in
+         roc_auc, f1, precision, recall, specificity, accuracy,
+         true_positive, false_positive, false_negative, true_negative }
+
+# realized_performance (one chunk)
+Struct { n: UInt32, roc_auc, f1, precision, recall, specificity, accuracy,
+         true_positive, false_positive, false_negative, true_negative: Float64 }
+
+# embedding_distance_drift / embedding_ratio_drift / embedding_mmd_drift
+Struct { method: String, score: Float64, threshold: Float64, drifted: Boolean }
+
+# embedding_mmd_bandwidth
+Struct { bandwidth: Float64 }
+```
+
+An empty chunk gives NaN and a null `n`; invalid embedding data gives a NaN score and a
+null `drifted`.
+
+---
+
 ## Log-Rank Output
 
 Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).
