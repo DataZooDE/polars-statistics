@@ -89,6 +89,8 @@ nav:
       - Causal Mediation: api/regression/mediation.md
       - ALM: api/regression/alm.md
       - Formula Syntax: api/regression/formula.md
+      - Regression Splines & Terms: api/regression/splines.md
+      - Response Transformations: api/regression/transform.md
       - Summary & Prediction: api/regression/summary-predict.md
       - Diagnostics: api/regression/diagnostics.md
       - Model Comparison & Heteroskedasticity: api/regression/inference.md

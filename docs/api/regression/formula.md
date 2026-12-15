@@ -1,6 +1,6 @@
 # Formula Syntax
 
-Formula-based regression using R-style syntax. Supports polynomial and interaction effects that are computed per-group with `group_by`/`over`.
+Formula-based regression using R-style syntax. Supports polynomial, spline and interaction effects that are computed per-group with `group_by`/`over`.
 
 > **Note:** Unlike R, the intercept is controlled via the `with_intercept` parameter, not in the formula. R's `y ~ x - 1` or `y ~ 0 + x` syntax for removing the intercept is not supported. Use `with_intercept=False` instead.
 
@@ -14,6 +14,12 @@ Formula-based regression using R-style syntax. Supports polynomial and interacti
 | Polynomial (centered) | `y ~ poly(x, 2)` | Centered x, x^2 |
 | Polynomial (raw) | `y ~ poly(x, 2, raw=True)` | x, x^2 |
 | Explicit transform | `y ~ I(x^2)` | x squared |
+| Restricted cubic spline | `y ~ rcs(x, 4)` / `y ~ rcs(x, c(1, 2, 3))` | x, x', x'' (rms::rcs; knots per group) |
+| Linear spline | `y ~ lsp(x, c(1, 2))` | x, (x-1)+, (x-2)+ (rms::lsp) |
+| B-spline | `y ~ bs(x, 5)` / `y ~ bs(x, 5, 2)` | sklearn SplineTransformer basis, bias column dropped |
+
+Spline terms, their options and the `ps.Terms` term structure (term to column groups for
+term-level tests) are documented in [Regression Splines & Model Terms](splines.md).
 
 ---
 

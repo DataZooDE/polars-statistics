@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- rms: restricted cubic spline bases as `rms::rcs` / `Hmisc::rcspline.eval` — `ps.rcs`
+  (struct of `x, x', x'', ...`; default knots at the RMS Table 2.3 quantiles, placed per
+  group, or explicit `knots=`; `norm` 0/1/2), `ps.rcs_knots` (the knots
+  `rcspline.eval(knots.only=TRUE)` places) and `ps.rcs_restate` (`rcspline.restate`).
+  Validated against the upstream `Hmisc` / `rms` fixtures.
+- rms: linear spline basis `ps.lsp` (`rms::lsp`) and B-spline basis `ps.bspline` /
+  `ps.bspline_knots` (scikit-learn `SplineTransformer`: uniform / quantile / explicit knots,
+  five extrapolation modes, `include_bias`), validated against `rms` and scikit-learn.
+- rms: spline formula terms `rcs(x, 4)`, `rcs(x, c(...))`, `lsp(x, c(...))` and
+  `bs(x, n_knots, degree, ...)` in every `*_formula` builder; knots are placed per group
+  inside `group_by` / `over`.
+- rms: `ps.Terms` / `ps.terms(formula)` term structure — term names to design-column
+  positions, nonlinear sub-columns, interaction parents, the design expressions,
+  `anova_kwargs()` for per-term `ps.anova_table`, and a plain-data `to_dicts()` wire format
+  for the coming Wald chunk tests, effects, nomograms and `pentrace`
+  (`.planning/research/TERMS-DESIGN.md`).
+- rms: Box–Cox — `ps.box_cox` (profile likelihood of `λ` with its likelihood-ratio
+  interval, `MASS::boxcox`), `ps.box_cox_transform` and `ps.box_cox_inverse`; Duan's
+  smearing back-transformation `ps.smearing_estimate` (`Hmisc::smearingEst`; mean, median,
+  quantile or naive, for log / Box–Cox / sqrt / identity models).
+- rms: `Hmisc::areg` additive regression with optimal transformations of both sides —
+  `ps.areg` expression and `Areg` class (transformed values, `predict`, `transform_y`,
+  `inverse_y`, `x_bases`, bootstrap optimism). Validated against the upstream `MASS` /
+  `Hmisc` fixtures.
 - Models: cumulative link models for ordered outcomes, as `rms::orm` / `lrm` /
   `MASS::polr` — the `Ordinal` class and the `ordinal`, `ordinal_summary`,
   `ordinal_predict` (mean, linear predictor, quantile with limits), `ordinal_predict_proba`
