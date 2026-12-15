@@ -381,6 +381,58 @@ assert zph["term"].to_list() == [["x1", "x2"]] and zph["global_df"][0] == 2
 
 ---
 
+### Model-family output fields (0.12.0: ordinal, multinomial, GLS, mediation)
+
+Fields are `Float64` unless noted; `List` means `List[Float64]`. Per-coefficient lists keep
+the order shown; summary rows name predictors positionally (`x1..xp`), not by column.
+
+| Expression | Output fields |
+|------------|---------------|
+| `ordinal` | `labels` (`List[String]`), `levels` (level values, or codes `0..k-1` for String/Enum), `counts` (weighted), `intercepts` (`k-1`, rms::orm), `thresholds` (`= -intercepts`, MASS::polr `zeta`), `intercept_std_errors`, `coefficients`, `std_errors`, `z_values`, `p_values`, `robust_std_errors` (intercepts first; `[]` without `cluster=`) — all `List`; `log_likelihood`, `null_log_likelihood`, `lr_chisq`, `lr_df` (effective d.f., `Float64`), `lr_p_value`, `aic`, `n_observations`, `iterations` (`UInt32`), `converged` (`Boolean`) |
+| `ordinal_summary`, `continuation_ratio_summary`, `gls_summary`, `mediate_summary` | `List[Struct{term, estimate, std_error, statistic, p_value, ci_lower, ci_upper}]` (7-field). Terms: ordinal `y>=<label>` per intercept then `x1..xp`; CR its `terms`; GLS `intercept`, `x1..xp`; mediation `acme`, `ade`, `total`, `prop_mediated` |
+| `ordinal_po_test` | `statistic`, `df` (`UInt32`, `len(columns) * (k-2)`), `p_value` |
+| `ordinal_predict`, `gls_predict` | `{name}_prediction`, `{name}_lower`, `{name}_upper` (default `name` = function name); per row. `ordinal_predict(type="lp")` bounds `NaN` |
+| `ordinal_predict_proba`, `continuation_ratio_predict`, `multinomial_logistic_predict` | `{name}_class` (`String`, most probable label), `{name}_probabilities` (`List`, level / class order); per row. Default `name`: `ordinal_proba`, `continuation_ratio_predict`, `multinomial_predict`. CR `type="conditional"` gives `k-1` probabilities |
+| `continuation_ratio` | `labels`, `terms` (`List[String]`: `Intercept`, `cohort=y>=<label>`, `x1..xp`, `x<j>:cohort=y>=<label>`), `levels`, `coefficients`, `std_errors`, `z_values`, `p_values` (`List`), `log_likelihood`, `aic`, `n_observations`, `iterations` (`UInt32`), `converged` (`Boolean`) |
+| `multinomial_logistic` | `classes` (`List[String]`), `class_values` (`List`), `coefficients` (`List[List[Float64]]`: 1 row for 2 classes, else one row per class summing to 0), `intercepts` (`List`), `log_likelihood`, `objective`, `accuracy` (training), `n_observations`, `iterations` (`UInt32`), `converged` (`Boolean`). No SEs |
+| `gls` | `coefficients` (intercept first), `std_errors`, `t_values`, `p_values`, `conf_interval_lower`, `conf_interval_upper`, `correlation_params` (+ `_lower`, `_upper`), `variance_params` (+ `_lower`, `_upper`) — all `List` (`[]` when the structure has no parameter); `sigma`, `sigma_lower`, `sigma_upper`, `log_likelihood`, `aic`, `bic`, `df_residual`, `n_params`, `n_observations`, `n_groups`, `iterations` (`UInt32`), `converged` (`Boolean`) |
+| `mediate` | for each of `acme`, `ade`, `total`, `prop_mediated`: the estimate, `{effect}_std_error`, `{effect}_statistic` (Sobel only, else `NaN`), `{effect}_p_value`, `{effect}_ci_lower`, `{effect}_ci_upper`; then `a`, `b`, `c_prime`, `r_squared_mediator`, `r_squared_outcome`, `n_observations`, `n_sims` (`UInt32`, 0 for Sobel) |
+
+The classes expose the same names as properties (`Ordinal.thresholds`, `GLS.correlation_params`,
+`MultinomialLogistic.classes`, ...); methods are `Ordinal.vcov_sandwich()`, `.cluster_vcov()`,
+`.score_contributions()`, `.proportional_odds_test()`, `.predict_*()`; `GLS.residuals(type)`,
+`.var_cov_intervals()` (dict `correlation`, `variance`, `sigma`), `.variogram()` (dict `variog`,
+`dist`, `n_pairs`); `Mediation.effects()` (dict of per-effect dicts); `ContinuationRatio.cr_setup()`;
+`MultinomialLogistic.decision_function()`, `.score()`. `vcov` is a property on `Ordinal`,
+`ContinuationRatio` and `GLS` (none on `MultinomialLogistic` / `Mediation`).
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(5)
+n = 150
+d = pl.DataFrame({"grade": rng.choice(["lo", "mid", "hi"], n), "x": rng.normal(size=n),
+                  "id": np.repeat(np.arange(30), 5), "y": rng.normal(size=n)})
+d = d.with_columns(pl.col("grade").cast(pl.Enum(["lo", "mid", "hi"])))
+
+fit = d.select(ps.ordinal("grade", "x").alias("f")).unnest("f")
+assert fit["labels"][0].to_list() == ["lo", "mid", "hi"] and fit["robust_std_errors"][0].len() == 0
+assert fit["thresholds"][0].to_list() == [-a for a in fit["intercepts"][0]]
+
+proba = d.with_columns(ps.ordinal_predict_proba("grade", "x").alias("p")).unnest("p")
+assert proba["ordinal_proba_probabilities"].list.len().unique().to_list() == [3]
+
+tidy = d.select(ps.gls_summary("y", "x", group="id", correlation="ar1").alias("s"))
+assert tidy.explode("s").unnest("s")["term"].to_list() == ["intercept", "x1"]
+
+mn = d.select(ps.multinomial_logistic("grade", "x").alias("m"))["m"][0]
+assert len(mn["coefficients"]) == 3 and abs(sum(r[0] for r in mn["coefficients"])) < 1e-8
+```
+
+---
+
 ### Typed `.pyi` API
 
 The file `python/polars_statistics/_polars_statistics.pyi` contains complete type stubs
