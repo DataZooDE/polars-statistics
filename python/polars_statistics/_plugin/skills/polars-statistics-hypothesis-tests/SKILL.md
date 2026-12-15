@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-hypothesis-tests
-description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, Diebold-Mariano / SPA / Model Confidence Set forecast comparison, or model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value, Brier, log-loss, confusion matrix and classification / regression / ranking metric suites, Harrell's concordance, rcorr.cens, lrm stats and val.prob) as Polars expressions.
+description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, Diebold-Mariano / SPA / Model Confidence Set forecast comparison, or model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value, Brier, log-loss, confusion matrix and classification / regression / ranking metric suites, Harrell's concordance, rcorr.cens, lrm stats and val.prob), or data drift monitoring (PSI, Kullback-Leibler, Jensen-Shannon, Hellinger, TVD / z / chi-squared / G drift tests, evidently-style column_drift, dataset_drift and drift_report), or model monitoring against a fitted reference (isotonic / Platt score calibration, PCA, NannyML-style reconstruction drift, threshold bands, CBPE performance estimation without labels, embedding drift) as Polars expressions.
 version: "0.11.0"
 user-invocable: false
 ---
@@ -13,7 +13,9 @@ function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `cor
 `categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, `survival.py`,
 and `forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
 and private `_`-prefixed helpers), plus 21 model-evaluation functions in `exprs/evaluation.py`
-(new in 0.12.0, Group M). Expression functions integrate
+(new in 0.12.0, Group M), 14 data-drift functions in `exprs/drift.py` (new in 0.13.0,
+Group N), and 14 monitoring functions in `exprs/monitoring.py` / `exprs/embedding.py` with
+five fitted-reference classes (new in 0.13.0, Group O). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
 
@@ -50,14 +52,17 @@ Route here when the user asks to:
 - Get a conditional (R `fisher.test`-style) odds ratio (`fisher_exact_conditional`)
 - Evaluate a classifier or a risk model: ROC / PR / calibration curves, AUC and its p-value, Brier, log-loss, confusion matrix, precision / recall / F1 / MCC (`roc_curve`, `pr_curve`, `calibration_curve`, `auc`, `auc_null_p_value`, `brier_score`, `log_loss`, `confusion_matrix`, `classification_metrics`)
 - Score point forecasts or rankings (`regression_metrics`, `ndcg_at_k`, `ranking_metrics`)
+- Monitor data drift between a reference and a current sample: PSI, KL / Jensen-Shannon / Hellinger divergences, TVD / z / chi-squared / G drift tests, evidently's per-column decision with its automatic test choice, the dataset-level rule and a frame-vs-frame report (`psi`, `kl_divergence`, `jensen_shannon`, `hellinger`, `binned_proportions`, `tvd_test`, `drift_z_test`, `chisq_drift`, `g_drift`, `column_drift`, `dataset_drift`, `drift_report`)
 - Compute Harrell's accuracy indexes — C / Dxy / gamma / tau-a, censored C, `rms::lrm` stats, `rms::val.prob` external validation, g-index, effective sample size (`concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`, `r2_measures`, `nagelkerke_r2`)
-- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set, ROC curve, AUC, precision-recall, calibration curve, Brier score, log loss, confusion matrix, F1, MCC, NDCG, concordance index, Somers' Dxy, val.prob
+- Monitor a deployed model against a fitted reference: calibrate scores (isotonic / Platt), PCA scores and reconstructions, NannyML's multivariate reconstruction drift per chunk, alert bands from reference chunks, CBPE estimated performance of unlabelled chunks and realized performance once labels arrive, drift of embedding columns (`IsotonicCalibrator`, `PlattCalibrator`, `PCA`, `ReconstructionDrift`, `CBPE`, `calibrate`, `pca_transform`, `reconstruction_error`, `threshold_band`, `threshold_alert`, `cbpe_estimate`, `realized_performance`, `embedding_distance_drift`, `embedding_ratio_drift`, `embedding_mmd_drift`)
+- Use any of the keywords: hypothesis test, p-value, statistical significance, nonparametric, normality, correlation coefficient, equivalence, two-one-sided test, chi-square, Fisher exact, effect size, Cohen's d, rank-biserial, Jarque-Bera, bootstrap confidence interval, Kolmogorov-Smirnov, Anderson-Darling, Cramér-von Mises, autocorrelation, Ljung-Box, Durbin-Watson, Kaplan-Meier, survival curve, log-rank, block bootstrap, forecast comparison, Model Confidence Set, ROC curve, AUC, precision-recall, calibration curve, Brier score, log loss, confusion matrix, F1, MCC, NDCG, concordance index, Somers' Dxy, val.prob, data drift, population stability index, PSI, KL divergence, Jensen-Shannon, Hellinger distance, total variation distance, evidently, feature drift, dataset drift, model monitoring, NannyML, CBPE, performance estimation without labels, isotonic calibration, Platt scaling, PCA, reconstruction error, multivariate drift, threshold band, alert, embedding drift, MMD drift
 
 **Do NOT route here for:**
 - ANOVA (one-way, two-way, repeated-measures) -> polars-statistics-anova
 - Regression models -> polars-statistics-regression
 - Fitting the regression whose residuals you test (OLS etc.) -> polars-statistics-regression
 - Survival regression with covariates (AFT models) -> polars-statistics-regression
+- Fitting the classifier you evaluate (logistic, ordinal, multinomial) -> polars-statistics-regression
 
 ---
 
@@ -748,7 +753,129 @@ Notes:
   and one `brier_score` (unweighted sklearn, weighted rms).
 - Degenerate groups (one class, no rows) give NaN / empty lists instead of raising, so
   `group_by("model").agg(...)` never fails on one bad group; out-of-range probabilities
-  and labels other than 0 / 1 raise `ComputeError`.
+  and labels other than 0 / 1 raise `ComputeError`. Null labels and null / NaN scores are
+  dropped.
+
+Key keyword arguments:
+
+| kwarg | Functions | Meaning |
+|-------|-----------|---------|
+| `pos_label` | binary scores, curves; `classification_metrics` | the positive class (`y == pos_label`, every other non-null value is negative); for `classification_metrics` only used with `average="binary"` |
+| `average` | `classification_metrics` | `"binary"` (the `pos_label` class, at most two classes), `"macro"` (default, unweighted class mean), `"micro"` (pooled one-vs-rest counts), `"weighted"` (by true class count, yardstick `macro_weighted`); `accuracy`, `balanced_accuracy`, `mcc`, `cohen_kappa` ignore it |
+| `zero_division` | `classification_metrics` | value used for a 0/0 precision or recall (sklearn's `zero_division`) |
+| `drop_intermediate` | `roc_curve` | `True` (default) drops collinear points like sklearn; `False` keeps every threshold (`pROC::coords(roc, "all")`) |
+| `n_bins`, `conf_level` | `calibration_curve` | uniform bins on [0, 1]; Wilson interval level per bin; empty bins are omitted |
+| `weights` | `auc`, `brier_score`, `concordance`, `lrm_stats` | case weights; weighted `auc` is `Hmisc::somers2` and its `p_value` is NaN, weighted `brier_score` is the rms `Brier` |
+| `k`, `min_relevance`, `include_no_feedback` | `ndcg_at_k`, `ranking_metrics` | cut-off; an item is relevant when `relevance >= min_relevance` (default `> 0`); keep queries with no relevant item in the averages |
+
+Not available in 0.12.0:
+- **Partial AUC** (pROC `partial.auc`, sklearn `max_fpr`) — compute it from `roc_curve`.
+- **Probability calibrators** (`IsotonicCalibrator`, `PlattCalibrator`) — planned for
+  0.13; `calibration_curve` / `val_prob` only *measure* calibration.
+- Fitting the classifier itself (logistic, ordinal, multinomial) lives in
+  polars-statistics-regression; feed its predictions to these functions.
+
+---
+
+### Group N — Data Drift (`exprs/drift.py`, new in 0.13.0)
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.psi(reference, current=None, *, is_reference=None, binning="auto", n_bins=10,
+       zero_fill="evidently", categorical=None, proportions=False)
+ps.kl_divergence(reference, current=None, *, ..., zero_fill="evidently", base=None)
+ps.jensen_shannon(reference, current=None, *, ..., base=None)
+ps.hellinger(reference, current=None, *, ...)
+ps.binned_proportions(reference, current=None, *, is_reference=None, binning="auto", n_bins=10)
+ps.tvd_test(reference, current=None, *, is_reference=None, n_permutations=1000, seed=None)
+ps.drift_z_test(reference, current=None, *, is_reference=None, alternative="two-sided")
+ps.chisq_drift(reference, current=None, *, is_reference=None)
+ps.g_drift(reference, current=None, *, is_reference=None)
+ps.column_drift(reference, current=None, *, is_reference=None, test=None, threshold=None,
+                binning="auto", n_bins=10, zero_fill="evidently", n_permutations=1000, seed=None)
+ps.dataset_drift(drifted, drift_share=0.5)
+ps.drift_report(reference_df, current_df, columns=None, *, test=None, ...)  # -> DataFrame
+ps.energy_distance_1d(reference, current=None, *, is_reference=None)
+ps.empirical_mmd_bandwidth(reference)
+```
+
+| Function | Reference | Output |
+|----------|-----------|--------|
+| `psi` / `kl_divergence` / `jensen_shannon` / `hellinger` | philentropy on evidently's bins; scipy `jensenshannon` | `statistic`, `divergence` (JSD for `jensen_shannon`, else NaN), `n_bins`, `n_reference`, `n_current` |
+| `binned_proportions` | evidently `get_binned_data` | parallel lists `labels` (categories; empty for histogram bins), `reference`, `current` |
+| `tvd_test` | permutation test on `0.5 sum|p - q|` | `statistic`, `p_value`, `n_categories`, `n_permutations`, `n_reference`, `n_current` |
+| `drift_z_test` | R `prop.test(correct = FALSE)` | `statistic` (z), `p_value`, `estimate_reference`, `estimate_current`, `n_categories`, `n_reference`, `n_current` |
+| `chisq_drift` / `g_drift` | scipy `chisquare` / `power_divergence` (expected = reference proportions) | `statistic`, `df`, `p_value`, lists `categories`, `expected`, `residuals` |
+| `column_drift` | evidently's 18 stattests + default rule | `test` (the test used), `score`, `threshold`, `drifted` |
+| `dataset_drift` | evidently `DatasetDriftMetric` | `n_columns`, `n_drifted`, `share_drifted`, `dataset_drift` |
+
+Notes:
+- Reference first, current second. Different lengths: two null-padded columns, or one value
+  column plus `is_reference=<bool mask>` (long form; works per group after an unpivot).
+- String columns are labels, numeric / boolean columns numbers. Categorical / Enum columns
+  need `categorical=True` (cast to String) — without it the plugin call fails.
+  `drift_report` sets it per column.
+- `binning`: `"auto"` (evidently: Sturges when the reference has > 20 distinct values, else
+  one bin per value), `"sturges"`, `"quantile"` (`n_bins` reference-quantile bins, the
+  credit-scoring PSI convention), `"categorical"`.
+- `column_drift(test=None)` picks evidently's default (numeric, reference <= 1000 rows:
+  `ks` / `chisquare` / `z` by number of distinct values; larger: `wasserstein` /
+  `jensenshannon`; labels: `chisquare` / `z` / `jensenshannon`) and returns its name.
+  p-value tests drift when `score < threshold`, distances when `score >= threshold`.
+- Empty samples give NaN and a null `drifted`, never an exception.
+
+---
+
+### Group O — Model Monitoring (`exprs/monitoring.py`, `exprs/embedding.py`, new in 0.13.0)
+
+Fit a reference once with a class, then pass it as `model=` (the object or its
+`to_dict()`); the fitted numbers travel into the plugin, so `group_by("chunk")` scores
+every chunk against one reference.
+
+```python
+# verify: skip -- function signature reference (not runnable Python; no DataFrame context)
+ps.IsotonicCalibrator().fit(scores, labels)   # .calibrate, .x, .y, from_parts / from_dict
+ps.PlattCalibrator().fit(scores, labels)      # .calibrate, .a, .b
+ps.PCA(scale=False).fit(X)                    # .transform/.reconstruct/.reconstruction_error(X, n_components)
+ps.ReconstructionDrift(n_components=None, scale=True, impute_nan=True).fit(reference)
+                                              # .row_errors, .chunk_error, .thresholds
+ps.CBPE(calibration="isotonic", threshold=0.5).fit(scores, labels, predictions=None)
+                                              # .estimate(scores), .realized(scores, labels)
+ps.calibrate(scores, model)                                   # Float64 per row
+ps.pca_transform(columns, model, n_components=None)           # List(f64) per row
+ps.pca_reconstruct(columns, model, n_components=None)         # List(f64) per row
+ps.pca_reconstruction_error(columns, model, n_components=None)
+ps.reconstruction_error(columns, model)                       # per chunk (agg)
+ps.reconstruction_row_errors(columns, model)                  # per row
+ps.threshold_band(values, method="std", lower=3.0, upper=3.0, *, clamp_lower=None,
+                  clamp_upper=None, override_with_none=False) # per chunk set (agg)
+ps.threshold_alert(value, lower=None, upper=None)             # pure Polars bool
+ps.cbpe_estimate(scores, model, predictions=None)             # per chunk (agg)
+ps.realized_performance(scores, labels, predictions=None, *, threshold=0.5)
+ps.embedding_distance_drift(reference, current=None, *, is_reference=None,
+                            metric="euclidean", threshold=0.2, ...)   # or threshold="bootstrap"
+ps.embedding_ratio_drift(..., component_test="wasserstein", component_threshold=None, threshold=0.2)
+ps.embedding_mmd_drift(..., threshold=0.015, ...)             # or threshold="bootstrap"
+ps.embedding_mmd_bandwidth(reference, current=None, *, is_reference=None)
+```
+
+| Function | Reference | Output |
+|----------|-----------|--------|
+| `calibrate` | sklearn `IsotonicRegression` / `_sigmoid_calibration` | Float64 per row |
+| `reconstruction_error` | NannyML `DataReconstructionDriftCalculator` | `n`, `value`, `std`, `sampling_error`, `lower_confidence`, `upper_confidence` |
+| `threshold_band` | NannyML thresholds (population sd) | `lower`, `upper` (null = no bound) |
+| `cbpe_estimate` | NannyML 0.13.1 `CBPE` | flat: `n` + `<metric>_value`, `_sampling_error`, `_lower_confidence`, `_upper_confidence` for roc_auc, f1, precision, recall, specificity, accuracy, true/false positive/negative |
+| `realized_performance` | NannyML realized metrics | `n` + the 10 metrics |
+| `embedding_*_drift` | evidently `embeddings_drift` (R-validated) | `method`, `score`, `threshold`, `drifted` |
+
+Notes:
+- Matrices (PCA, reconstruction, embeddings): a list of numeric columns in the fitted order,
+  or one `List(f64)` / `Array(f64, d)` column.
+- NannyML's alert bands: `threshold_band` over the reference chunk values; for CBPE pass
+  `clamp_lower=0.0, clamp_upper=1.0`, for reconstruction drift use
+  `ReconstructionDrift.thresholds` (= `clamp_lower=0.0, override_with_none=True`).
+- Embedding samples use the drift layouts (two columns or `is_reference=`); rows with a
+  missing / NaN value are dropped. Empty chunks give NaN and a null `n` / `drifted`.
 
 ---
 
@@ -1361,6 +1488,110 @@ v = df.filter(pl.col("model") == "a").select(ps.val_prob("y", "p").alias("v")).u
 c = df.filter(pl.col("model") == "a").select(ps.concordance("y", "p").alias("c")).unnest("c")
 assert abs(v["c"][0] - c["c"][0]) < 1e-12        # same ROC area
 print(v.select("c", "brier", "intercept", "slope", "eavg"))
+```
+
+### Example 16: Monitoring feature drift (0.13.0)
+```python
+import polars as pl
+import polars_statistics as ps
+
+ref = pl.DataFrame({
+    "income": [float(30 + (i * 7) % 40) for i in range(200)],
+    "segment": ["a", "b", "c", "a"] * 50,
+})
+cur = pl.DataFrame({
+    "income": [float(40 + (i * 7) % 40) for i in range(150)],
+    "segment": ["a", "a", "a", "b", "c"] * 30,
+})
+
+# One row per feature: evidently's test choice, score, threshold and decision
+report = ps.drift_report(ref, cur)
+print(report)
+assert report["test"].to_list() == ["ks", "chisquare"]
+assert report["drifted"].to_list() == [True, True]
+d = report.select(ps.dataset_drift("drifted").alias("d")).unnest("d")
+assert d["dataset_drift"][0]
+
+# Long form: PSI with credit-scoring quantile bins, per feature, in one group_by
+long = pl.concat([
+    ref.select(pl.lit("income").alias("feature"), pl.col("income").alias("value"),
+               pl.lit(True).alias("is_ref")),
+    cur.select(pl.lit("income").alias("feature"), pl.col("income").alias("value"),
+               pl.lit(False).alias("is_ref")),
+])
+psi = long.group_by("feature").agg(
+    ps.psi("value", is_reference="is_ref", binning="quantile", n_bins=10).alias("psi")
+).unnest("psi")
+assert psi["statistic"][0] > 0.25          # large shift
+
+# Category tests on a label column (two null-padded columns)
+seg = pl.DataFrame({
+    "ref": ref["segment"].head(150),
+    "cur": cur["segment"],
+})
+tests = seg.select(
+    ps.jensen_shannon("ref", "cur").alias("js"),
+    ps.chisq_drift("ref", "cur").alias("chisq"),
+)
+assert tests["chisq"].struct.field("p_value")[0] < 0.05
+```
+
+### Example 17: Monitoring a classifier without labels (0.13.0)
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+
+rng = np.random.default_rng(7)
+n = 4000
+y = rng.integers(0, 2, n)
+score = np.clip(0.3 * y + rng.uniform(0, 0.7, n), 0, 1)
+x = np.c_[rng.normal(size=n), rng.normal(size=n)]
+x[:, 1] += 0.8 * x[:, 0]                       # correlated features
+df = pl.DataFrame({"score": score, "label": y, "x1": x[:, 0], "x2": x[:, 1]})
+df = df.with_row_index().with_columns(chunk=pl.col("index") // 500)
+ref = df.filter(pl.col("chunk") < 4)
+ana = df.filter(pl.col("chunk") >= 4)
+
+# CBPE: fit on the labelled reference, estimate unlabelled chunks
+cbpe = ps.CBPE().fit(ref["score"], ref["label"])
+band = (
+    ref.group_by("chunk").agg(ps.realized_performance("score", "label").alias("r"))
+    .unnest("r")
+    .select(ps.threshold_band("roc_auc", clamp_lower=0.0, clamp_upper=1.0).alias("b"))
+    .unnest("b")
+)
+est = (
+    ana.group_by("chunk", maintain_order=True)
+    .agg(ps.cbpe_estimate("score", model=cbpe).alias("e"))
+    .unnest("e")
+    .with_columns(alert=ps.threshold_alert("roc_auc_value", band["lower"][0], band["upper"][0]))
+)
+print(est.select("chunk", "roc_auc_value", "roc_auc_sampling_error", "alert"))
+assert est["n"].to_list() == [500] * 4
+
+# Reconstruction drift: break the correlation in the last chunk
+drift = ps.ReconstructionDrift().fit(ref.select("x1", "x2").to_numpy())
+shifted = ana.with_columns(
+    x2=pl.when(pl.col("chunk") == 7).then(-pl.col("x2")).otherwise(pl.col("x2"))
+)
+err = (
+    shifted.group_by("chunk", maintain_order=True)
+    .agg(ps.reconstruction_error(["x1", "x2"], model=drift).alias("e"))
+    .unnest("e")
+)
+ref_err = (
+    ref.group_by("chunk").agg(ps.reconstruction_error(["x1", "x2"], model=drift).alias("e"))
+    .unnest("e")
+)
+b = drift.thresholds(ref_err["value"].to_numpy())
+alerts = err.select(ps.threshold_alert("value", b["lower"], b["upper"]))["alert"]
+assert alerts.to_list()[-1]
+
+# Persist the reference and reuse it without refitting
+state = cbpe.to_dict()
+again = ana.select(ps.cbpe_estimate("score", model=state).alias("e")).unnest("e")
+assert again["n"][0] == 2000
 ```
 
 ---

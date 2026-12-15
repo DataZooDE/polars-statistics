@@ -1023,11 +1023,12 @@ Ordinal(link="logistic", penalty=0.0, max_iter=100, tol=1e-10, confidence_level=
   .fit(x, y, weights=None, offset=None, levels=None) -> Ordinal   # x has NO intercept column
   # rms::orm sign: P(Y >= y_{j+1}) = F(alpha_j + x'b); + coef = higher levels.
   # MASS::polr: same coefficients, zeta = .thresholds = -.intercepts
-  .levels, .labels, .counts, .intercepts, .thresholds, .intercept_std_errors
+  .levels, .labels, .counts, .intercepts, .thresholds, .intercept_std_errors, .link
   .coefficients, .std_errors, .z_values, .p_values, .conf_interval_lower, .conf_interval_upper
-  .vcov (intercepts first), .vcov_slopes, .vcov_sandwich()
-  .log_likelihood, .null_log_likelihood, .lr_chisq, .lr_df, .effective_df, .lr_p_value, .aic
-  .cluster_vcov(clusters, type="robcov")    # rms::robcov; "hc0".."hc3" generic sandwich
+  .vcov (intercepts first), .vcov_slopes, .vcov_sandwich(), .score_contributions()
+  .log_likelihood, .null_log_likelihood, .penalized_log_likelihood, .lr_chisq, .lr_df,
+  .effective_df, .effective_df_diagonal, .lr_p_value, .aic, .iterations, .converged
+  .cluster_vcov(clusters, type="robcov", cadjust=True)  # rms::robcov; "hc0".."hc3" generic sandwich
   .proportional_odds_test(columns=None) -> dict  # statistic, df, p_value (score test)
   Ordinal.xmean_ordinaly(x_col, y, cr=True) -> dict   # rms::plot.xmean.ordinaly numbers
   .predict_proba(x) (n, k), .predict_exceedance(x) (n, k-1), .predict(x), .predict_linear(x)
@@ -1038,7 +1039,8 @@ Ordinal(link="logistic", penalty=0.0, max_iter=100, tol=1e-10, confidence_level=
 ContinuationRatio(cohort_specific=None, confidence_level=0.95)   # rms::cr.setup + lrm, >= 3 levels
   .fit(x, y, weights=None, levels=None)
   .terms  # ["Intercept", "cohort=y>=2", ..., "x1", ..., "x1:cohort=y>=2", ...]
-  .coefficients, .std_errors, .z_values, .p_values, .vcov, .log_likelihood, .aic
+  .levels, .labels, .coefficients, .std_errors, .z_values, .p_values,
+  .conf_interval_lower/_upper, .vcov, .log_likelihood, .aic, .iterations, .converged
   .predict_conditional(x) (n, k-1), .predict_proba(x) (n, k), .predict(x)
   ContinuationRatio.cr_setup(y) -> dict    # y, cohort, subs, reps, levels
 
@@ -1046,8 +1048,8 @@ MultinomialLogistic(C=1.0, l1_ratio=0.0, with_intercept=True, max_iter=100, tol=
   # sklearn objective; C=float("inf") = unpenalized MLE (nnet::multinom). NO standard errors.
   .fit(x, y, weights=None, levels=None)
   .classes, .labels, .coefficients (1 x p for 2 classes, K x p otherwise), .intercepts
-  .log_likelihood, .objective, .converged
-  .predict_proba(x), .decision_function(x), .predict(x), .score(x, y)
+  .log_likelihood, .objective, .iterations, .converged, .n_observations
+  .predict_proba(x), .decision_function(x), .predict(x), .score(x, y)   # score = accuracy
 
 GLS(correlation="independent", nugget=False, variance="constant", method="reml",
     with_intercept=True, confidence_level=0.95, max_iter=500)                # nlme::gls
@@ -1056,7 +1058,8 @@ GLS(correlation="independent", nugget=False, variance="constant", method="reml",
   # variance: "constant" | "ident" (strata) | "power" (|v|^d) | "exponential" (exp(d v))
   .fit(x, y, groups, time=None, variance_covariate=None)   # time default: position within group
   .coefficients, .std_errors, .t_values, .p_values (N - p df), .conf_interval_lower/_upper, .vcov
-  .sigma, .log_likelihood, .aic, .bic, .n_params, .df_residual, .n_groups
+  .sigma, .log_likelihood, .aic, .bic, .n_params, .df_residual, .n_groups, .n_observations,
+  .iterations, .converged
   .correlation_params, .variance_params, .var_cov_intervals() -> dict | None
   .residuals(type="normalized"|"pearson"|"response"), .fitted_values
   .predict(x), .predict_with_se(x) -> (mean, se), .variogram(time=None, type=..., nint=20)
@@ -1066,6 +1069,7 @@ Mediation(method="bootstrap", boot_ci="percentile", n_sims=1000, seed=42,
   # method: "bootstrap" | "sobel" | "quasi_bayesian"; boot_ci: "percentile" | "bca"
   .fit(y, m, x, covariates=None)          # covariates: (n, k) array
   .acme, .ade, .total, .prop_mediated, .a, .b, .c_prime, .r_squared_mediator, .r_squared_outcome
+  .method, .boot_ci, .n_sims, .n_observations
   .effects() -> {"acme": {estimate, std_error, statistic, p_value, ci_lower, ci_upper}, ...}
 ```
 
@@ -1075,29 +1079,63 @@ are dropped. The outcome of the ordinal / multi-class expressions may be numeric
 
 ```python
 # verify: skip -- expression API reference (y, *x are column-name placeholders, not runnable Python; ps not imported)
-ps.ordinal(y, *x, weights=None, offset=None, cluster=None, link="logistic", penalty=0.0)
+ps.ordinal(y, *x, weights=None, offset=None, cluster=None, link="logistic", penalty=0.0,
+           max_iter=100, tol=1e-10)
 # -> Struct{labels, levels, counts, intercepts, thresholds, intercept_std_errors, coefficients,
 #           std_errors, z_values, p_values, robust_std_errors, log_likelihood, null_log_likelihood,
 #           lr_chisq, lr_df, lr_p_value, aic, n_observations, iterations, converged}
-ps.ordinal_summary(y, *x, ..., conf_level=0.95)   # terms "y>=<label>" (intercepts) then x1..xp
-ps.ordinal_predict(y, *x, type="mean"|"lp"|"quantile", q=0.5, quantile_method="interpolated")
-ps.ordinal_predict_proba(y, *x)       # -> {ordinal_proba_class: str, ordinal_proba_probabilities: list}
-ps.ordinal_po_test(y, *x, columns=None)   # -> {statistic, df, p_value}
-ps.continuation_ratio(y, *x, weights=None, cohort_specific=None)   # + _summary
-ps.continuation_ratio_predict(y, *x, type="prob"|"conditional")
-ps.multinomial_logistic(y, *x, weights=None, C=1.0, l1_ratio=0.0)
+# cluster= -> z/p use rms::robcov SEs; robust_std_errors (intercepts first) is [] without it
+ps.ordinal_summary(y, *x, weights=, offset=, cluster=, link=, penalty=, conf_level=0.95,
+                   max_iter=, tol=)   # 7-field tidy rows: "y>=<label>" (intercepts) then x1..xp
+ps.ordinal_predict(y, *x, type="mean"|"lp"|"quantile", q=0.5,
+                   quantile_method="interpolated"|"discrete", weights=, offset=, link=, penalty=,
+                   conf_level=0.95, max_iter=, tol=, name="ordinal_predict")
+# -> {name}_prediction, _lower, _upper (lp: bounds NaN); offset is NOT applied to predictions
+ps.ordinal_predict_proba(y, *x, weights=, offset=, link=, penalty=, max_iter=, tol=,
+                         name="ordinal_proba")    # -> {name}_class: str, {name}_probabilities
+ps.ordinal_po_test(y, *x, columns=None, weights=, offset=, link=, max_iter=, tol=)
+# -> {statistic, df = len(columns) * (k - 2), p_value}; columns = 0-based predictor positions
+ps.continuation_ratio(y, *x, weights=None, cohort_specific=None)   # cohort_specific: positions
+# -> Struct{labels, terms, levels, coefficients, std_errors, z_values, p_values, log_likelihood,
+#           aic, n_observations, iterations, converged}
+ps.continuation_ratio_summary(y, *x, weights=None, cohort_specific=None, conf_level=0.95)
+ps.continuation_ratio_predict(y, *x, type="prob"|"conditional", weights=, cohort_specific=,
+                              name="continuation_ratio_predict")   # -> {name}_class, _probabilities
+ps.multinomial_logistic(y, *x, weights=None, C=1.0, l1_ratio=0.0, with_intercept=True,
+                        max_iter=100, tol=1e-8)
 # -> Struct{classes, class_values, coefficients: List[List[f64]], intercepts, log_likelihood,
 #           objective, accuracy, n_observations, iterations, converged}
-ps.multinomial_logistic_predict(y, *x, C=1.0)   # -> {multinomial_predict_class, _probabilities}
+ps.multinomial_logistic_predict(y, *x, <same kwargs>, name="multinomial_predict")
+# -> {name}_class, {name}_probabilities (classes order)
 ps.gls(y, *x, group=, time=None, correlation="independent", nugget=False, variance="constant",
-       variance_covariate=None, method="reml", with_intercept=True, conf_level=0.95)  # + _summary, _predict
+       variance_covariate=None, method="reml", with_intercept=True, conf_level=0.95, max_iter=500)
+# group= is REQUIRED and keyword-only. gls_summary: 7-field tidy rows (intercept, x1..xp);
+# gls_predict(..., name="gls_predict"): mean with t-based confidence limits
 ps.mediate(y, m, x, *covariates, method="bootstrap", boot_ci="percentile", n_sims=1000, seed=42,
-           treat_value=1.0, control_value=0.0)
+           conf_level=0.95, treat_value=1.0, control_value=0.0)
 # -> Struct{acme, acme_std_error, acme_statistic, acme_p_value, acme_ci_lower, acme_ci_upper,
 #           (same for ade, total, prop_mediated), a, b, c_prime, r_squared_mediator,
 #           r_squared_outcome, n_observations, n_sims}
 ps.mediate_summary(y, m, x, *covariates, ...)   # tidy rows acme, ade, total, prop_mediated
 ```
+
+**Choosing a model for these outcomes (0.12.0).**
+
+| Outcome / design | Use | R equivalent |
+|---|---|---|
+| Ordered categories (grades, Likert, severity), or a skewed continuous `y` you don't want to transform | `Ordinal` / `ps.ordinal` (`link="logistic"`); check `ordinal_po_test` | `rms::orm`, `MASS::polr` |
+| Ordered, proportional odds rejected for some predictors | `ContinuationRatio(cohort_specific=[...])` / `ps.continuation_ratio`; or another `link=` | `rms::cr.setup` + `lrm` |
+| Ordered stages reached in sequence ("did the patient progress past stage j?") | `ContinuationRatio` | `cr.setup` + `lrm` |
+| Unordered classes (product chosen, species) | `MultinomialLogistic(C=float("inf"))` / `ps.multinomial_logistic(C=float("inf"))` for the MLE; no SEs | `nnet::multinom` |
+| Repeated measures, correlated within subject; population-average effects | `GLS` / `ps.gls(group=, time=, correlation=)` | `nlme::gls` |
+| Repeated measures with subject-specific effects, or a non-Gaussian outcome | `GLMM` (Group 6) | `lme4::lmer` / `glmer` |
+| How much of a treatment effect runs through a mediator (continuous `m`, `y`) | `Mediation` / `ps.mediate` | `mediation::mediate` (lm) |
+
+Binary outcomes stay with `Logistic` (a two-level `Ordinal` reproduces it: same coefficients,
+`intercepts[0]` = the logistic intercept, `thresholds[0]` its negative). Picking a GLS correlation: `"compound_symmetry"` for exchangeable
+within-subject correlation, `"ar1"` (equally spaced integer times) or `"car1"` (irregular times)
+when correlation decays with lag, `"unstructured"` for few fixed visits; compare structures by
+`aic` with the same fixed effects and `method="reml"`.
 
 ---
 
@@ -2375,7 +2413,86 @@ mdf = pl.DataFrame({"y": out, "m": med, "x": x})
 print(mdf.select(ps.mediate_summary("y", "m", "x", n_sims=200).alias("s")).explode("s").unnest("s"))
 ```
 
-### Example 23: Restricted cubic splines, Terms, Box-Cox and areg (0.14.0)
+### Example 23: Per-group ordinal checks, continuation ratio, GLS structures, mediation (0.12.0)
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import GLS, ContinuationRatio, Logistic, Ordinal
+
+rng = np.random.default_rng(23)
+n = 600
+dose = rng.uniform(0, 3, n)
+age = rng.normal(50, 10, n)
+latent = 0.9 * dose + 0.03 * (age - 50) + rng.logistic(size=n)
+stage = np.array(["none", "mild", "severe"])[np.digitize(latent, [1.0, 2.5])]
+df = pl.DataFrame({"site": np.repeat(["A", "B"], n // 2), "stage": stage, "dose": dose, "age": age})
+df = df.with_columns(pl.col("stage").cast(pl.Enum(["none", "mild", "severe"])))
+
+# One proportional-odds fit and PO score test per site
+per_site = df.group_by("site").agg(
+    ps.ordinal("stage", "dose", "age").alias("fit"),
+    ps.ordinal_po_test("stage", "dose", "age").alias("po"),
+).sort("site")
+print(per_site.select(pl.col("fit").struct.field("coefficients"),
+                      pl.col("po").struct.field("p_value")))
+
+# Per-row predicted median stage (code scale 0..2) with limits, refit within each site
+q = df.with_columns(ps.ordinal_predict("stage", "dose", "age", type="quantile", q=0.5)
+                    .over("site").alias("p")).unnest("p")
+print(q.select("site", "ordinal_predict_prediction", "ordinal_predict_lower").head(3))
+
+# Two levels: Ordinal == Logistic (same slopes and intercept; polr threshold = -intercept)
+yb = (stage != "none").astype(float)
+X = np.column_stack([dose, age])
+o2, lg = Ordinal().fit(X, yb), Logistic().fit(X, yb)
+assert np.allclose(o2.coefficients, lg.coefficients, atol=1e-6)
+assert np.isclose(o2.intercepts[0], lg.intercept, atol=1e-6) and o2.thresholds[0] == -o2.intercepts[0]
+
+# Continuation ratio with a cohort-specific dose slope (stages reached in sequence)
+cr = ContinuationRatio(cohort_specific=[0]).fit(X, list(stage), levels=["none", "mild", "severe"])
+print(cr.terms)            # ['Intercept', 'cohort=y>=mild', 'x1', 'x2', 'x1:cohort=y>=mild']
+print(cr.p_values[-1])     # does the dose effect differ between transitions?
+print(df.select(ps.continuation_ratio_summary("stage", "dose", "age", cohort_specific=[0])
+                .alias("s")).explode("s").unnest("s"))
+
+# GLS: compare correlation structures by AIC (REML, same fixed effects), unequal variances by arm
+ids, visits = 60, 4
+subj = np.repeat(np.arange(ids), visits)
+week = np.tile([0.0, 1.0, 2.0, 4.0], ids)           # irregular visit times -> car1
+arm = np.where(subj % 2 == 0, "ctrl", "trt")
+e = np.zeros(ids * visits)
+for i in range(ids * visits):
+    e[i] = (0.7 ** (week[i] - week[i - 1]) * e[i - 1] if week[i] > 0 else 0) + rng.normal()
+y = 2 + 0.5 * week + 1.0 * (arm == "trt") + e * np.where(arm == "trt", 1.5, 1.0)
+long = pl.DataFrame({"y": y, "week": week, "trt": (arm == "trt").astype(float),
+                     "arm": arm, "id": subj})
+for corr in ["independent", "compound_symmetry", "car1"]:
+    f = long.select(ps.gls("y", "week", "trt", group="id", time="week", correlation=corr,
+                           variance="ident", variance_covariate="arm").alias("f"))["f"][0]
+    print(corr, round(f["aic"], 2), f["correlation_params"], f["variance_params"])
+pred = long.with_columns(ps.gls_predict("y", "week", "trt", group="id", time="week",
+                                        correlation="car1").alias("p")).unnest("p")
+print(pred.select("gls_predict_prediction", "gls_predict_lower", "gls_predict_upper").head(2))
+g = GLS(correlation="car1").fit(long.select("week", "trt").to_numpy(), y, subj, time=week)
+print(g.var_cov_intervals()["correlation"], g.residuals("normalized")[:3])
+
+# Mediation per group with a covariate: BCa bootstrap, and a continuous-treatment contrast
+mdf = pl.DataFrame({"grp": np.repeat(["g1", "g2"], 200), "x": rng.uniform(0, 2, 400),
+                    "c": rng.normal(size=400)})
+mdf = mdf.with_columns((0.6 * pl.col("x") + 0.3 * pl.col("c") + pl.Series(rng.normal(size=400)))
+                       .alias("m"))
+mdf = mdf.with_columns((0.2 * pl.col("x") + 0.8 * pl.col("m") + pl.Series(rng.normal(size=400)))
+                       .alias("y"))
+res = mdf.group_by("grp").agg(
+    ps.mediate("y", "m", "x", "c", boot_ci="bca", n_sims=300, treat_value=2.0,
+               control_value=0.0).alias("med")).sort("grp")
+print(res.select("grp", pl.col("med").struct.field("acme", "acme_ci_lower", "acme_ci_upper",
+                                                   "prop_mediated")))
+```
+
+### Example 24: Restricted cubic splines, Terms, Box-Cox and areg (0.14.0)
 
 ```python
 import numpy as np
@@ -2435,27 +2552,6 @@ back = a.inverse_y(a.linear_predictors[:5])               # back to the y scale
 ```
 
 ## Gotchas / Notes
-
-**Ordinal sign convention and level order (0.12.0).** `Ordinal` / `ps.ordinal` report
-`rms::orm`'s parametrisation, `P(Y >= y_{j+1}) = F(alpha_j + x'b)`: a positive coefficient means
-higher levels are more likely. `MASS::polr` (and `ordinal::clm`) report the same coefficients
-with thresholds `zeta = -alpha` — read them from `thresholds`, not `intercepts`. A `pl.String`
-outcome is ordered lexicographically ("high" < "low" < "medium"!) — cast to `pl.Enum` with the
-intended order, or pass `levels=` to the classes. Predicted means / quantiles are on the scale
-of `levels` (codes 0..k-1 for String / Enum outcomes).
-
-**Multinomial has no standard errors (0.12.0).** `MultinomialLogistic` fits sklearn's penalized
-objective (default `C=1.0`, i.e. ridge-penalized); use `C=float("inf")` for the maximum
-likelihood fit that `nnet::multinom` gives. With `K >= 3` classes the coefficients are centred
-to sum to zero across classes (only the differences are identified).
-
-**GLS time and row order (0.12.0).** Without `time`, AR(1) / unstructured positions are the row
-order within each group, so sort by subject and time first. `"ar1"` needs integer times; use
-`"car1"` for irregular times. Use `method="ml"` before comparing fixed effects by LR / AIC.
-
-**Mediation resampling is slow-ish and seeded (0.12.0).** The bootstrap refits both OLS models
-`n_sims` times per group; `method="sobel"` is instant. Intervals use the library's own seeded
-generator, so they match R's `mediate` only within simulation error (point estimates exactly).
 
 **Intercept kwarg deprecation.** Use `add_intercept=True/False` in all new code. The old parameter name emits `FutureWarning` at runtime. Both names are accepted for backward compatibility, but `add_intercept=` is the current name.
 
@@ -2518,6 +2614,64 @@ generator, so they match R's `mediate` only within simulation error (point estim
   raises. `ps.Terms` rejects duplicate term names.
 - `smearing_estimate` takes only named inverse transforms (log, box_cox, sqrt, identity), not
   a Python callable.
+
+### v0.12.0 notes
+
+All 0.12.0 additions are new classes and expressions; no existing output changed.
+
+**Ordinal sign convention.** `Ordinal` / `ps.ordinal` report `rms::orm`'s parametrisation,
+`P(Y >= y_{j+1}) = F(alpha_j + x'b)`, with decreasing `intercepts`: a positive coefficient means
+higher levels are more likely. `MASS::polr` (and `ordinal::clm`) write
+`logit P(Y <= y_j) = zeta_j - x'b`: the same coefficients, thresholds `zeta = -alpha`. Compare
+with polr's `zeta` through `thresholds`, never `intercepts`. `ordinal_summary` rows
+`"y>=<label>"` are the orm intercepts.
+
+**Level order.** Expressions: numeric outcomes use their sorted distinct values; `pl.String` is
+ordered lexicographically ("high" < "low" < "medium"!); `pl.Enum` uses its category order — cast
+to `pl.Enum([...])` for meaningful string levels. A plain `pl.Categorical` follows its physical
+codes (first appearance): cast it to `pl.Enum` too. Classes: `y` is numeric or a list / array of
+string labels (sorted unless `levels=[...]` gives the order, lowest first). For string outcomes
+`.levels` / the `levels` field are the codes `0..k-1` and `labels` the strings, so
+`type="mean"` / `"quantile"` predictions are on the code scale.
+
+**Ordinal predictions ignore the offset.** `ps.ordinal_predict` / `ordinal_predict_proba` fit
+with `offset=` but predict `x'b` without it; `Ordinal.predict*` take no offset either.
+`ordinal_po_test` (score test, `df = len(columns) * (k - 2)`) is dense in the number of levels —
+keep it to a modest `k`. `ContinuationRatio` needs at least three levels.
+
+**Continuation-ratio sign is the opposite of `Ordinal`'s.** It models
+`logit P(Y = y_j | Y >= y_j)` (stopping at stage j), so a predictor that pushes towards higher
+stages gets a *negative* coefficient, while `Ordinal` gives it a positive one. Its `terms` and
+the `*_summary` rows of all the 0.12.0 expressions name predictors positionally (`x1..xp`), not
+by column name.
+
+**Multinomial has no standard errors.** `MultinomialLogistic` fits sklearn's penalized
+objective (default `C=1.0`, i.e. ridge-penalized; `l1_ratio` mixes in lasso); use
+`C=float("inf")` for the maximum-likelihood fit that `nnet::multinom` gives. Upstream reports
+no SEs / p-values for either, so for inference on a coefficient fit nested models and compare
+`log_likelihood` (LR test), or bootstrap. Two classes give one coefficient row (log-odds of the
+second class); `K >= 3` give `K` rows centred to sum to zero across classes (only differences
+are identified — `nnet::multinom`'s are `row_k - row_0`).
+
+**GLS correlation and variance options.** `correlation=` `"independent"`, `"compound_symmetry"`
+(`corCompSymm`), `"ar1"` (`corAR1`, integer `time`), `"car1"` (`corCAR1`, any `time`),
+`"exponential"` / `"gaussian"` / `"linear"` / `"spherical"` (`corExp` / `corGaus` / `corLin` /
+`corSpher`; `nugget=True` adds a nugget) or `"unstructured"` (`corSymm`). `variance=`
+`"ident"` (`varIdent`, strata in `variance_covariate`, first row's stratum is the reference),
+`"power"` (`varPower`, `|v|^delta`) or `"exponential"` (`varExp`, `exp(delta v)`) with `v` =
+`variance_covariate`. Without `time`, positions are the row order within each group — sort
+by subject and time first. Use `method="ml"` before comparing different fixed effects by LR /
+AIC; REML (default) for comparing correlation structures. `group=` defines the correlated
+blocks; an outer `group_by` / `.over()` fits whole separate models.
+
+**Mediation inference options.** `method="bootstrap"` (case resampling, `boot_ci="percentile"`
+or `"bca"`), `"quasi_bayesian"` (`mediate`'s default Monte Carlo from the coefficient
+sampling distribution) or `"sobel"` (delta method — instant, and the only method that fills
+`*_statistic`; the others leave it NaN). Bootstrap refits both OLS models `n_sims` times per
+group. Intervals use the library's own seeded generator (`seed=42`), so they match R only
+within simulation error; point estimates match exactly. `treat_value` / `control_value` set
+the contrast for a continuous treatment. Linear mediator and outcome models only; no
+treatment-mediator interaction.
 
 ### v0.11.0 notes
 

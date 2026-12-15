@@ -104,6 +104,13 @@ fn _polars_statistics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<pymodels::PyCircularBlockBootstrap>()?;
     m.add_class::<pymodels::PyMovingBlockBootstrap>()?;
 
+    // Monitoring (calibrators, PCA, reconstruction drift, CBPE)
+    m.add_class::<pymodels::PyIsotonicCalibrator>()?;
+    m.add_class::<pymodels::PyPlattCalibrator>()?;
+    m.add_class::<pymodels::PyPCA>()?;
+    m.add_class::<pymodels::PyReconstructionDrift>()?;
+    m.add_class::<pymodels::PyCBPE>()?;
+
     // Parametric Tests
     m.add_class::<pymodels::PyTTestInd>()?;
     m.add_class::<pymodels::PyTTestPaired>()?;

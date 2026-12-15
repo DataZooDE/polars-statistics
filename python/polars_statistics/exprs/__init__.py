@@ -36,6 +36,28 @@ from polars_statistics.exprs.distributional import (
     jarque_bera,
     shapiro_wilk,
 )
+from polars_statistics.exprs.drift import (
+    binned_proportions,
+    chisq_drift,
+    column_drift,
+    dataset_drift,
+    drift_report,
+    drift_z_test,
+    empirical_mmd_bandwidth,
+    energy_distance_1d,
+    g_drift,
+    hellinger,
+    jensen_shannon,
+    kl_divergence,
+    psi,
+    tvd_test,
+)
+from polars_statistics.exprs.embedding import (
+    embedding_distance_drift,
+    embedding_mmd_bandwidth,
+    embedding_mmd_drift,
+    embedding_ratio_drift,
+)
 from polars_statistics.exprs.evaluation import (
     auc,
     auc_null_p_value,
@@ -83,6 +105,18 @@ from polars_statistics.exprs.modern import (
     mmd_test_nd,
     wasserstein_distance,
     wasserstein_test,
+)
+from polars_statistics.exprs.monitoring import (
+    calibrate,
+    cbpe_estimate,
+    pca_reconstruct,
+    pca_reconstruction_error,
+    pca_transform,
+    realized_performance,
+    reconstruction_error,
+    reconstruction_row_errors,
+    threshold_alert,
+    threshold_band,
 )
 from polars_statistics.exprs.nonparametric import (
     ad_test_ksamp,
@@ -652,4 +686,35 @@ __all__ = [
     "r2_measures",
     "kaplan_meier",
     "log_rank",
+    # Univariate data drift
+    "binned_proportions",
+    "chisq_drift",
+    "column_drift",
+    "dataset_drift",
+    "drift_report",
+    "drift_z_test",
+    "empirical_mmd_bandwidth",
+    "energy_distance_1d",
+    "g_drift",
+    "hellinger",
+    "jensen_shannon",
+    "kl_divergence",
+    "psi",
+    "tvd_test",
+    # Model monitoring (calibrators, PCA, reconstruction drift, CBPE)
+    "calibrate",
+    "cbpe_estimate",
+    "pca_reconstruct",
+    "pca_reconstruction_error",
+    "pca_transform",
+    "realized_performance",
+    "reconstruction_error",
+    "reconstruction_row_errors",
+    "threshold_alert",
+    "threshold_band",
+    # Embedding drift
+    "embedding_distance_drift",
+    "embedding_mmd_bandwidth",
+    "embedding_mmd_drift",
+    "embedding_ratio_drift",
 ]

@@ -9,10 +9,23 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 - **Native Polars Expressions** — Full support for `group_by`, `over`, and lazy evaluation
 - **Statistical Tests** — Parametric, non-parametric, distributional (incl. Wasserstein and MMD), correlation, categorical, time-series (ACF/PACF, Ljung-Box, Durbin-Watson), survival (Kaplan–Meier, log-rank), forecast comparison, and TOST equivalence tests
 - **Model Evaluation** — ROC / PR / calibration curves, AUC, Brier and log-loss, classification / regression / ranking metric suites, and Harrell's accuracy indexes (concordance, `lrm_stats`, `val_prob`)
-- **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions), survival (Cox PH, AFT)
+- **Data Drift** — PSI, Kullback-Leibler, Jensen-Shannon and Hellinger divergences, category drift tests, and evidently's per-column and dataset drift decisions
+- **Model Monitoring** — isotonic and Platt calibration, PCA, NannyML's reconstruction drift, threshold bands and CBPE performance estimation against a fitted reference, and embedding drift
+- **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions), survival (Cox PH, AFT), ordinal (proportional odds / `orm`, continuation ratio), multinomial logistic, GLS for longitudinal data, and causal mediation analysis
 - **Formula Syntax** — R-style formulas with polynomial and interaction effects
 - **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
 - **High Performance** — Rust-powered with zero-copy data transfer and automatic parallelization
+
+## What's New in 0.12.0
+
+Model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value,
+Brier and log-loss, classification / regression / ranking metric suites, Harrell's
+`concordance`, `rcorr_cens`, `lrm_stats` and `val_prob`) and four new model families:
+ordinal regression (`Ordinal` as `rms::orm` / `MASS::polr`, `ContinuationRatio`),
+multinomial logistic regression, generalized least squares for longitudinal data (`GLS`,
+as `nlme::gls`) and causal mediation analysis (`Mediation`, as `mediation::mediate`).
+The release is additive — see [Upgrading from 0.11 to 0.12](migration.md#upgrading-from-011-to-012)
+and the [New in 0.12.0](API_REFERENCE.md#new-in-0120) index.
 
 ## What's New in 0.11.0
 

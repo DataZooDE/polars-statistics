@@ -99,6 +99,14 @@ ps.kaplan_meier("time", "event")       # Kaplan-Meier curve with Greenwood CIs
 ps.log_rank("time", "event", "arm")   # k-group log-rank test
 ps.coxph("time", "event", "age", "treat")  # Cox proportional hazards (survival::coxph)
 
+# Model evaluation (binary labels: boolean or 0/1, or pos_label=)
+ps.auc("y_true", "y_score")            # AUC with Somers' Dxy and the random-classifier p-value
+ps.brier_score("y_true", "y_prob")     # also ps.log_loss
+ps.roc_curve("y_true", "y_score")      # also ps.pr_curve, ps.calibration_curve(n_bins=10)
+ps.classification_metrics("y_true", "y_pred", average="macro")  # also confusion_matrix
+ps.regression_metrics("y", "y_hat")    # MAE, RMSE, R², ...
+ps.concordance("y", "pred")            # Harrell's C / Dxy (also rcorr_cens, lrm_stats, val_prob)
+
 # Normality tests
 ps.shapiro_wilk("x")
 
@@ -220,6 +228,16 @@ ps.aft_predict_survival_curve("time", "event", "age", times=[1.0, 2.0, 5.0])
 # Cox proportional hazards (strata, (entry, time] data, cluster-robust SEs)
 ps.coxph_summary("time", "event", "age", "treat", strata="site")
 ps.cox_zph("time", "event", "age", "treat")            # proportional-hazards test
+
+# Ordinal and multi-class outcomes (rms::orm / MASS::polr, nnet::multinom)
+ps.ordinal("grade", "x1", "x2", link="logistic")       # proportional odds
+ps.ordinal_po_test("grade", "x1", "x2")                # proportional-odds score test
+ps.continuation_ratio("stage", "x1", "x2")             # continuation-ratio model
+ps.multinomial_logistic("species", "x1", "x2")         # unordered classes
+
+# Longitudinal data (nlme::gls) and causal mediation (mediation::mediate)
+ps.gls("y", "treat", group="subject", time="visit", correlation="ar1")
+ps.mediate("outcome", "mediator", "treat", "age", method="sobel")
 
 # ALM - 25 distributions, loss/link/extra_parameter exposed
 ps.alm("y", "x1", "x2", distribution="laplace", loss="mle")
@@ -398,6 +416,8 @@ Available model classes:
 - **PenalizedGLM**: penalized / prior-regularized GLM (6 families, Normal/Laplace priors, ridge, offsets)
 - **AFT**: accelerated failure time survival regression (Weibull, exponential, log-normal, log-logistic; right censoring), with survival curves, quantiles and cluster-robust covariance
 - **CoxPH**: Cox proportional hazards (`survival::coxph`: Efron/Breslow ties, strata, weights, offsets, counting-process data), hazard ratios, `predict_survival`, residuals, `cox_zph`
+- **Ordinal / multi-class** (0.12.0): `Ordinal` (`rms::orm` / `MASS::polr`, five links, cluster-robust SEs, proportional-odds test), `ContinuationRatio`, `MultinomialLogistic`
+- **Longitudinal and causal** (0.12.0): `GLS` (`nlme::gls`: AR(1), CAR(1), compound symmetry, spatial, unstructured; varIdent / varPower / varExp), `Mediation` (`mediation::mediate`: ACME, ADE, proportion mediated)
 - **Inference** (0.11.0): `na_action=` on linear and GLM classes; GLM `cluster_vcov`, `lr_test`, `profile_confint`, `score_test`, `wald_test`; `Quantile.inference` / `predict_interval` / `process`
 - **Augmented**: `ALM` (25 distributions), `LmDynamic`, `Aid`
 
@@ -527,6 +547,15 @@ Every Polars expression has a `*_fit` Rust entry point in `polars_statistics::ex
   - `acf_fit`, `pacf_fit`, `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`
 - **New in 0.11.0 — statistics** (survival, `src/expressions/survival.rs`):
   - `kaplan_meier_fit`, `log_rank_fit`
+- **New in 0.12.0 — model evaluation** (`src/expressions/evaluation.rs`, `src/expressions/accuracy.rs`):
+  - `auc_fit`, `brier_score_fit`, `log_loss_fit`, `roc_curve_fit`, `pr_curve_fit`, `calibration_curve_fit`, `auc_null_quantile_fit`, `auc_null_p_value_fit`
+  - `confusion_matrix_fit`, `classification_metrics_fit`, `regression_metrics_fit`, `ndcg_at_k_fit`, `ranking_metrics_fit`
+  - `concordance_fit`, `rcorr_cens_fit`, `lrm_stats_fit`, `val_prob_fit`, `gini_md_fit`, `effective_sample_size_fit`, `r2_measures_fit`, `nagelkerke_r2_fit`
+- **New in 0.12.0 — regression** (`src/expressions/ordinal.rs`, `gls.rs`, `mediation.rs`):
+  - `ordinal_fit`, `ordinal_summary_fit`, `ordinal_predict_fit`, `ordinal_predict_proba_fit`, `ordinal_po_test_fit`
+  - `continuation_ratio_fit`, `continuation_ratio_summary_fit`, `continuation_ratio_predict_fit`
+  - `multinomial_logistic_fit`, `multinomial_logistic_predict_fit`
+  - `gls_fit`, `gls_summary_fit`, `gls_predict_fit`, `mediate_fit`, `mediate_summary_fit`
 - **New in 0.10.0 — regression** (existing `*_fit` signatures unchanged):
   - `breusch_pagan_fit`, `white_test_fit`, `detect_separation_fit`, `nested_f_test_fit`, `anova_table_fit`
   - `ols_predict_fit_se`, `wls_predict_fit_se`, `{logistic,poisson,tweedie,probit,cloglog}_predict_fit_se`

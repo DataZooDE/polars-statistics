@@ -872,6 +872,90 @@ Struct { r2, r2_adj, r2_ess, r2_adj_ess: Float64 }   # r2_ess / r2_adj_ess null 
 
 ---
 
+## Drift Outputs
+
+Returned by the functions on [Data Drift](tests/drift.md).
+
+```
+# psi / kl_divergence / jensen_shannon / hellinger
+Struct { statistic: Float64, divergence: Float64, n_bins: UInt32, n_reference: UInt32,
+         n_current: UInt32 }
+# divergence: the Jensen-Shannon divergence (jensen_shannon only, NaN otherwise);
+# n_reference / n_current are null with proportions=True
+
+# binned_proportions (parallel lists, one entry per bin)
+Struct { labels: List[String], reference: List[Float64], current: List[Float64] }
+# labels: the categories, empty for histogram bins
+
+# tvd_test
+Struct { statistic, p_value: Float64, n_categories, n_permutations, n_reference,
+         n_current: UInt32 }
+
+# drift_z_test
+Struct { statistic, p_value, estimate_reference, estimate_current: Float64,
+         n_categories, n_reference, n_current: UInt32 }
+
+# chisq_drift / g_drift (parallel lists, one entry per category)
+Struct { statistic, df, p_value: Float64, categories: List[String],
+         expected: List[Float64], residuals: List[Float64] }
+
+# column_drift
+Struct { test: String, score: Float64, threshold: Float64, drifted: Boolean }
+
+# dataset_drift
+Struct { n_columns: UInt32, n_drifted: UInt32, share_drifted: Float64,
+         dataset_drift: Boolean }
+
+# energy_distance_1d / empirical_mmd_bandwidth
+Struct { distance: Float64 }
+Struct { bandwidth: Float64 }
+```
+
+`drift_report` returns a DataFrame with columns `column`, `test`, `score`, `threshold`
+and `drifted`. Invalid data gives NaN statistics, empty lists and a null `drifted`.
+
+---
+
+## Monitoring Outputs
+
+Returned by the functions on [Model Monitoring](tests/monitoring.md).
+
+```
+# calibrate / pca_reconstruction_error / reconstruction_row_errors: Float64 per row
+# pca_transform / pca_reconstruct: List[Float64] per row
+
+# reconstruction_error (one chunk)
+Struct { n: UInt32, value, std, sampling_error, lower_confidence,
+         upper_confidence: Float64 }
+
+# threshold_band
+Struct { lower: Float64, upper: Float64 }   # null: no bound on that side
+
+# threshold_alert: Boolean "alert"
+
+# cbpe_estimate (one chunk; flat, 41 fields)
+Struct { n: UInt32,
+         <metric>_value, <metric>_sampling_error, <metric>_lower_confidence,
+         <metric>_upper_confidence: Float64  for each <metric> in
+         roc_auc, f1, precision, recall, specificity, accuracy,
+         true_positive, false_positive, false_negative, true_negative }
+
+# realized_performance (one chunk)
+Struct { n: UInt32, roc_auc, f1, precision, recall, specificity, accuracy,
+         true_positive, false_positive, false_negative, true_negative: Float64 }
+
+# embedding_distance_drift / embedding_ratio_drift / embedding_mmd_drift
+Struct { method: String, score: Float64, threshold: Float64, drifted: Boolean }
+
+# embedding_mmd_bandwidth
+Struct { bandwidth: Float64 }
+```
+
+An empty chunk gives NaN and a null `n`; invalid embedding data gives a NaN score and a
+null `drifted`.
+
+---
+
 ## Log-Rank Output
 
 Returned by `log_rank`. See [Survival Analysis](tests/survival.md#log_rank).

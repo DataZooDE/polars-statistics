@@ -16,6 +16,8 @@ Complete API documentation for polars-statistics.
 | [Time-Series Diagnostics](tests/timeseries.md) | `acf`, `pacf`, `ljung_box`, `box_pierce`, `durbin_watson_test` |
 | [Survival Analysis](tests/survival.md) | Kaplan-Meier curves (`kaplan_meier`) and the k-group log-rank test (`log_rank`) |
 | [Model Evaluation](tests/evaluation.md) | ROC / PR / calibration curves, AUC (with its random-classifier p-value), Brier, log-loss, classification / regression / ranking metric suites, and Harrell's accuracy indexes (`concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`) |
+| [Data Drift](tests/drift.md) | Reference-vs-current drift: PSI, Kullback-Leibler, Jensen-Shannon, Hellinger, TVD / z / chi-squared / G drift tests, evidently's per-column `column_drift` (18 tests, automatic choice), `dataset_drift` and `drift_report` |
+| [Model Monitoring](tests/monitoring.md) | Fitted-reference monitoring: isotonic / Platt `calibrate`, PCA scores and reconstructions, NannyML's reconstruction drift (`reconstruction_error`), `threshold_band` / `threshold_alert`, CBPE (`cbpe_estimate`) and `realized_performance`; embedding drift (distance, ratio, MMD) |
 | [Correlation Tests](tests/correlation.md) | Pearson, Spearman, Kendall, distance correlation, partial correlation, icc (matrix-input) |
 | [Categorical Tests](tests/categorical.md) | Chi-square (with `expected` / Pearson `residuals`), Fisher exact (incl. conditional), McNemar, Cohen's Kappa and association measures (z `statistic`, `se`, CI) |
 | [TOST Equivalence](tests/tost.md) | Two One-Sided Tests for equivalence |
@@ -47,6 +49,7 @@ Complete API documentation for polars-statistics.
 | [Aid Class](classes/aid.md) | Demand classification class |
 | [Test Classes](classes/tests.md) | Statistical test classes |
 | [Bootstrap Classes](classes/bootstrap.md) | Stationary, circular block and moving block bootstrap |
+| [Monitoring Classes](classes/monitoring.md) | IsotonicCalibrator, PlattCalibrator, PCA, ReconstructionDrift, CBPE — fit a reference once, apply it per chunk; `to_dict` / `from_dict` persistence |
 | **Reference** | |
 | [Output Structures](outputs.md) | All return type definitions |
 

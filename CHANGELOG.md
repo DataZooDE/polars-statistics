@@ -9,78 +9,153 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- rms: restricted cubic spline bases as `rms::rcs` / `Hmisc::rcspline.eval` — `ps.rcs`
-  (struct of `x, x', x'', ...`; default knots at the RMS Table 2.3 quantiles, placed per
-  group, or explicit `knots=`; `norm` 0/1/2), `ps.rcs_knots` (the knots
-  `rcspline.eval(knots.only=TRUE)` places) and `ps.rcs_restate` (`rcspline.restate`).
-  Validated against the upstream `Hmisc` / `rms` fixtures.
-- rms: linear spline basis `ps.lsp` (`rms::lsp`) and B-spline basis `ps.bspline` /
+#### Evaluation
+
+New page: [Model Evaluation](docs/api/tests/evaluation.md).
+
+- **Binary classification scores** (anofox-statistics 0.10.1 `classification`), validated
+  against pROC and scikit-learn: `auc` (struct with `dxy`, class counts and the exact
+  random-classifier `p_value`; case weights switch to `Hmisc::somers2`), `brier_score`
+  (weighted: the rms Brier) and `log_loss`.
+- **Curves:** `roc_curve` (`drop_intermediate=`), `pr_curve` and `calibration_curve`
+  (`n_bins=`, Wilson `conf_level=`) as parallel list fields.
+- **AUC null distribution:** the elementwise `auc_null_quantile` (R `qwilcox`) and
+  `auc_null_p_value`.
+- **Binary labels** are boolean or 0 / 1, or any encoding with `pos_label=`.
+- **Metric suites** (anofox-statistics 0.10.1 `metrics`), validated against
+  scikit-learn, yardstick and evidently: `confusion_matrix`, `classification_metrics`
+  (`average="binary" | "macro" | "micro" | "weighted"`, `pos_label=`, `zero_division=`),
+  `regression_metrics`, `ndcg_at_k` and `ranking_metrics` (NDCG, MAP, MRR, precision,
+  recall, hit rate at k).
+- **Harrell's predictive accuracy indexes** (anofox-regression 0.12.2
+  `diagnostics::accuracy`), validated against Hmisc, rms and survival: `concordance`
+  (C, Dxy, gamma, tau-a, pair counts; weights), `rcorr_cens`, `lrm_stats`, `val_prob`,
+  `gini_md`, `effective_sample_size`, `r2_measures` and `nagelkerke_r2`.
+
+#### Drift
+
+New page: [Data Drift](docs/api/tests/drift.md).
+
+- **Binned divergences** between a reference and a current sample: `psi`,
+  `kl_divergence`, `jensen_shannon` (distance plus divergence) and `hellinger`.
+  - Numeric samples (evidently's `auto` bins, Sturges, reference-quantile or per-value
+    bins), label columns, or pre-binned proportions (`proportions=True`).
+  - Evidently's or a constant zero fill, and a log base; `binned_proportions` returns
+    the common bins.
+- **Category drift tests:** `tvd_test` (permutation p-value), `drift_z_test`
+  (`prop.test`), `chisq_drift` and `g_drift` (goodness of fit against the reference
+  proportions, with expected counts and residuals).
+- **Per-column and dataset decisions:** `column_drift`, evidently's per-column decision
+  with all 18 tests (`ks`, `anderson`, `cramer_von_mises`, `es`, `mannw`, `t_test`, `ed`,
+  `empirical_mmd`, `wasserstein`, `psi`, `kl_div`, `jensenshannon`, `hellinger`,
+  `chisquare`, `g_test`, `z`, `fisher_exact`, `TVD`), its default thresholds and its
+  automatic test choice; `dataset_drift` (share of drifted columns) and the Python helper
+  `drift_report`, which compares two frames column by column.
+- `energy_distance_1d` (scipy's energy distance) and `empirical_mmd_bandwidth`.
+- **Input layout:** every function takes two null-padded columns or one long-form column
+  with an `is_reference=` mask, so `group_by(feature)` after an unpivot checks all
+  features at once.
+- Validated against the upstream `drift_reference.csv` fixture (philentropy, transport,
+  `prop.test`, `chisq.test`, scipy).
+
+#### Monitoring
+
+New pages: [Model Monitoring](docs/api/tests/monitoring.md) and
+[Monitoring Classes](docs/api/classes/monitoring.md).
+
+- **Fitted-reference classes**, each with `to_dict` / `from_dict` persistence:
+  - `IsotonicCalibrator` and `PlattCalibrator` (scikit-learn's isotonic and sigmoid
+    calibration).
+  - `PCA` (R `prcomp`, optionally scaled): `transform`, `reconstruct`,
+    `reconstruction_error`, `n_components_for_variance`.
+  - `ReconstructionDrift` (NannyML's `DataReconstructionDriftCalculator`): `row_errors`,
+    `chunk_error`, `thresholds`.
+  - `CBPE` (NannyML's confidence-based performance estimation): `estimate`, `realized`.
+- **Expressions that take a fitted model** through `model=` (the object or its
+  `to_dict()`), so `group_by(chunk)` scores every chunk against one reference:
+  `calibrate`, `pca_transform`, `pca_reconstruct`, `pca_reconstruction_error`,
+  `reconstruction_error`, `reconstruction_row_errors` and `cbpe_estimate`; matrices as a
+  list of columns or one `List` / `Array` column.
+- **Thresholds:** `threshold_band` (NannyML's standard-deviation, constant and relative
+  thresholds with value limits), `threshold_alert` and `realized_performance`.
+- **Embedding drift:** `embedding_distance_drift` (euclidean, cosine, cityblock,
+  chebyshev), `embedding_ratio_drift`, `embedding_mmd_drift` (fixed or bootstrap
+  thresholds) and `embedding_mmd_bandwidth`.
+- Validated against the upstream fixtures `monitoring_nannyml_reference.csv`
+  (NannyML 0.13.1, scikit-learn), `monitoring_r_reference.csv`, `pca_mmd_reference.csv`
+  (R `prcomp`) and the embedding case of `drift_reference.csv`.
+
+#### Splines and transformations (rms)
+
+New pages: [Regression Splines & Terms](docs/api/regression/splines.md) and
+[Response Transformations](docs/api/regression/transform.md).
+
+- **Restricted cubic splines** as `rms::rcs` / `Hmisc::rcspline.eval`:
+  - `ps.rcs` returns a struct of `x, x', x'', ...`. Knots default to the RMS Table 2.3
+    quantiles (placed per group) or come from `knots=`; `norm` is 0/1/2.
+  - `ps.rcs_knots` gives the knots `rcspline.eval(knots.only=TRUE)` places, and
+    `ps.rcs_restate` matches `rcspline.restate`.
+  - Validated against the upstream `Hmisc` / `rms` fixtures.
+- **Linear and B-spline bases:** `ps.lsp` (`rms::lsp`), and `ps.bspline` /
   `ps.bspline_knots` (scikit-learn `SplineTransformer`: uniform / quantile / explicit knots,
-  five extrapolation modes, `include_bias`), validated against `rms` and scikit-learn.
-- rms: spline formula terms `rcs(x, 4)`, `rcs(x, c(...))`, `lsp(x, c(...))` and
-  `bs(x, n_knots, degree, ...)` in every `*_formula` builder; knots are placed per group
-  inside `group_by` / `over`.
-- rms: `ps.Terms` / `ps.terms(formula)` term structure — term names to design-column
-  positions, nonlinear sub-columns, interaction parents, the design expressions,
-  `anova_kwargs()` for per-term `ps.anova_table`, and a plain-data `to_dicts()` wire format
-  for the coming Wald chunk tests, effects, nomograms and `pentrace`
-  (`.planning/research/TERMS-DESIGN.md`).
-- rms: Box–Cox — `ps.box_cox` (profile likelihood of `λ` with its likelihood-ratio
-  interval, `MASS::boxcox`), `ps.box_cox_transform` and `ps.box_cox_inverse`; Duan's
-  smearing back-transformation `ps.smearing_estimate` (`Hmisc::smearingEst`; mean, median,
-  quantile or naive, for log / Box–Cox / sqrt / identity models).
-- rms: `Hmisc::areg` additive regression with optimal transformations of both sides —
-  `ps.areg` expression and `Areg` class (transformed values, `predict`, `transform_y`,
-  `inverse_y`, `x_bases`, bootstrap optimism). Validated against the upstream `MASS` /
-  `Hmisc` fixtures.
-- Models: cumulative link models for ordered outcomes, as `rms::orm` / `lrm` /
-  `MASS::polr` — the `Ordinal` class and the `ordinal`, `ordinal_summary`,
-  `ordinal_predict` (mean, linear predictor, quantile with limits), `ordinal_predict_proba`
-  and `ordinal_po_test` expressions. Five links (logistic, probit, loglog, cloglog,
-  cauchit), continuous outcomes (`orm`), weights, offsets, a ridge penalty, intercepts in
-  `orm`'s sign convention plus `polr` `thresholds`, `rms::robcov` cluster-robust standard
-  errors (`cluster=` / `cluster_vcov`), `Mean.orm` / `Quantile.orm` with limits, category
-  and exceedance probabilities, the proportional-odds score test and
-  `Ordinal.xmean_ordinaly`. Validated against the upstream `rms` / `MASS` fixtures.
-- Models: the continuation-ratio ordinal model (`rms::cr.setup` + `lrm`) — the
+  five extrapolation modes, `include_bias`). Validated against `rms` and scikit-learn.
+- **Spline formula terms** in every `*_formula` builder: `rcs(x, 4)`, `rcs(x, c(...))`,
+  `lsp(x, c(...))` and `bs(x, n_knots, degree, ...)`. Knots are placed per group inside
+  `group_by` / `over`.
+- **`ps.Terms` / `ps.terms(formula)` term structure:** maps term names to design-column
+  positions, with nonlinear sub-columns, interaction parents, the design expressions,
+  `anova_kwargs()` for per-term `ps.anova_table`, and a plain-data `to_dicts()` format for
+  the coming Wald chunk tests, effects, nomograms and `pentrace`.
+- **Box–Cox:** `ps.box_cox` (profile likelihood of `λ` with its likelihood-ratio interval,
+  `MASS::boxcox`), `ps.box_cox_transform` and `ps.box_cox_inverse`.
+- **Smearing:** Duan's back-transformation `ps.smearing_estimate` (`Hmisc::smearingEst`;
+  mean, median, quantile or naive, for log / Box–Cox / sqrt / identity models).
+- **`Hmisc::areg`** additive regression with optimal transformations of both sides: the
+  `ps.areg` expression and the `Areg` class (transformed values, `predict`, `transform_y`,
+  `inverse_y`, `x_bases`, bootstrap optimism).
+- Box–Cox, smearing and areg are validated against the upstream `MASS` / `Hmisc` fixtures.
+
+#### Models
+
+- **Ordinal (cumulative link) models**, as `rms::orm` / `lrm` / `MASS::polr`: the
+  `Ordinal` class and the `ordinal`, `ordinal_summary`, `ordinal_predict` (mean, linear
+  predictor, quantile with limits), `ordinal_predict_proba` and `ordinal_po_test`
+  expressions.
+  - Five links (logistic, probit, loglog, cloglog, cauchit), continuous outcomes
+    (`orm`), weights, offsets and a ridge penalty.
+  - Intercepts in `orm`'s sign convention, plus `polr` `thresholds`.
+  - `rms::robcov` cluster-robust standard errors (`cluster=` / `cluster_vcov`).
+  - `Mean.orm` / `Quantile.orm` with limits, category and exceedance probabilities, the
+    proportional-odds score test and `Ordinal.xmean_ordinaly`.
+  - Validated against the upstream `rms` / `MASS` fixtures.
+- **Continuation-ratio ordinal model** (`rms::cr.setup` + `lrm`): the
   `ContinuationRatio` class (cohort-specific slopes, weights, conditional and category
   probabilities, `cr_setup`) and the `continuation_ratio`, `continuation_ratio_summary`
   and `continuation_ratio_predict` expressions.
-- Models: multinomial logistic regression with sklearn's elastic-net objective — the
-  `MultinomialLogistic` class and the `multinomial_logistic` / `multinomial_logistic_predict`
-  expressions (coefficient matrix as `List[List[Float64]]`, class probabilities). The
-  unpenalized fit (`C=inf`) is validated against `nnet::multinom`.
-- Models: generalized least squares for longitudinal data, as `nlme::gls` — the `GLS`
-  class and the `gls`, `gls_summary` and `gls_predict` expressions: independent, compound
-  symmetry, AR(1), continuous AR(1), exponential / Gaussian / linear / spherical (with
-  nugget) and unstructured correlation; varIdent / varPower / varExp; REML or ML;
-  `intervals` of the variance–covariance parameters, response / Pearson / normalized
-  residuals, `predict` with standard errors and the semivariogram.
-- Models: causal mediation analysis, as `mediation::mediate` (linear models) — the
-  `Mediation` class and the `mediate` / `mediate_summary` expressions: ACME, ADE, total
+- **Multinomial logistic regression** with sklearn's elastic-net objective: the
+  `MultinomialLogistic` class and the `multinomial_logistic` /
+  `multinomial_logistic_predict` expressions (coefficient matrix as
+  `List[List[Float64]]`, class probabilities). The unpenalized fit (`C=inf`) is
+  validated against `nnet::multinom`.
+- **Outcome coding of the ordinal / multi-class models:** in the expressions, String
+  outcomes are coded in sorted order and `pl.Enum` outcomes in category order; the
+  classes take string labels with an optional `levels=` order.
+- **Generalized least squares** for longitudinal data, as `nlme::gls`: the `GLS` class
+  and the `gls`, `gls_summary` and `gls_predict` expressions.
+  - Correlation: independent, compound symmetry, AR(1), continuous AR(1), exponential /
+    Gaussian / linear / spherical (with nugget) and unstructured.
+  - Variance functions varIdent / varPower / varExp; REML or ML.
+  - `intervals` of the variance–covariance parameters, response / Pearson / normalized
+    residuals, `predict` with standard errors and the semivariogram.
+- **Causal mediation analysis**, as `mediation::mediate` (linear models): the
+  `Mediation` class and the `mediate` / `mediate_summary` expressions — ACME, ADE, total
   effect and proportion mediated with bootstrap (percentile / BCa), Sobel or
   quasi-Bayesian inference.
-- Models: String outcomes of the ordinal / multi-class expressions are coded in sorted
-  order and `pl.Enum` outcomes in category order; the classes take string labels with an
-  optional `levels=` order.
-- Evaluation: binary classification scores `auc` (struct with `dxy`, class counts and the
-  exact random-classifier `p_value`; case weights switch to `Hmisc::somers2`),
-  `brier_score` (weighted: the rms Brier) and `log_loss`, validated against pROC and
-  scikit-learn (anofox-statistics 0.10.1 `classification`).
-- Evaluation: curves `roc_curve` (`drop_intermediate=`), `pr_curve` and
-  `calibration_curve` (`n_bins=`, Wilson `conf_level=`) as parallel list fields, and the
-  elementwise AUC null distribution `auc_null_quantile` (R `qwilcox`) / `auc_null_p_value`.
-  Binary labels are boolean or 0 / 1, or any encoding with `pos_label=`.
-- Evaluation: metric suites `confusion_matrix`, `classification_metrics`
-  (`average="binary" | "macro" | "micro" | "weighted"`, `pos_label=`, `zero_division=`),
-  `regression_metrics`, `ndcg_at_k` and `ranking_metrics` (NDCG, MAP, MRR, precision,
-  recall, hit rate at k), validated against scikit-learn, yardstick and evidently
-  (anofox-statistics 0.10.1 `metrics`).
-- Evaluation: Harrell's predictive accuracy indexes from anofox-regression 0.12.2
-  `diagnostics::accuracy`: `concordance` (C, Dxy, gamma, tau-a, pair counts; weights),
-  `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`,
-  `r2_measures` and `nagelkerke_r2`, validated against Hmisc, rms and survival.
-  New page: [Model Evaluation](docs/api/tests/evaluation.md).
+
+### Changed
+
+- **Additive release:** no existing function, class, default or output field changed;
+  everything above is new API.
 
 ## [0.11.0] - 2026-12-14
 

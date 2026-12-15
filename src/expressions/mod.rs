@@ -9,6 +9,8 @@ mod categorical;
 mod correlation;
 mod cox;
 mod distributional;
+mod drift;
+mod embedding;
 mod evaluation;
 mod forecast;
 mod glm_likelihood;
@@ -16,6 +18,7 @@ mod gls;
 mod inputs;
 mod mediation;
 mod modern;
+mod monitoring;
 mod nonparametric;
 mod ordinal;
 mod output_types;
@@ -46,6 +49,10 @@ pub use cox::*;
 #[allow(unused_imports)]
 pub use distributional::*;
 #[allow(unused_imports)]
+pub use drift::*;
+#[allow(unused_imports)]
+pub use embedding::*;
+#[allow(unused_imports)]
 pub use evaluation::*;
 #[allow(unused_imports)]
 pub use forecast::*;
@@ -57,6 +64,8 @@ pub use gls::*;
 pub use mediation::*;
 #[allow(unused_imports)]
 pub use modern::*;
+#[allow(unused_imports)]
+pub use monitoring::*;
 #[allow(unused_imports)]
 pub use nonparametric::*;
 #[allow(unused_imports)]

@@ -76,6 +76,8 @@ nav:
       - Time-Series Diagnostics: api/tests/timeseries.md
       - Survival Analysis: api/tests/survival.md
       - Model Evaluation: api/tests/evaluation.md
+      - Data Drift: api/tests/drift.md
+      - Model Monitoring: api/tests/monitoring.md
       - Categorical Tests: api/tests/categorical.md
       - TOST Equivalence: api/tests/tost.md
       - Effect Sizes & Bootstrap CIs: api/tests/effect-sizes.md
@@ -108,6 +110,7 @@ nav:
       - Test Classes: api/classes/tests.md
       - Dynamic: api/classes/dynamic.md
       - Bootstrap: api/classes/bootstrap.md
+      - Monitoring: api/classes/monitoring.md
   - R Validation: validation/index.md
   - Reference:
       - Output Structures: api/outputs.md
