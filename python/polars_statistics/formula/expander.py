@@ -8,6 +8,7 @@ from polars_statistics.formula.terms import (
     InteractionTerm,
     PolyTerm,
     SimpleTerm,
+    SplineTerm,
     Term,
     TransformTerm,
 )
@@ -48,6 +49,8 @@ def _expand_single_term(term: Term) -> tuple[list[pl.Expr], list[str]]:
         return _expand_poly(term)
     elif isinstance(term, TransformTerm):
         return _expand_transform(term)
+    elif isinstance(term, SplineTerm):
+        return _expand_spline(term)
     else:
         raise TypeError(f"Unknown term type: {type(term)}")
 
@@ -113,3 +116,51 @@ def _expand_transform(term: TransformTerm) -> tuple[list[pl.Expr], list[str]]:
     expr = pl.col(term.variable).cast(pl.Float64).pow(term.power)
     name = f"I({term.variable}^{term.power})"
     return [expr], [name]
+
+
+def spline_column_names(term: SplineTerm) -> list[str]:
+    """Design column names of a spline term (rms-style ``x``, ``x'``, ... for
+    ``rcs`` / ``lsp``; ``x_sp_0``, ``x_sp_1``, ... for ``bs``)."""
+    opts = term.options
+    var = term.variable
+    if term.kind == "rcs":
+        knots = opts.get("knots")
+        k = len(set(knots)) if knots is not None else int(opts.get("n_knots", 5))
+        return [var + "'" * j for j in range(k - 1)]
+    if term.kind == "lsp":
+        k = len(set(opts["knots"]))
+        return [var + "'" * j for j in range(k + 1)]
+    knots = opts.get("knots")
+    m = len(knots) if knots is not None else int(opts.get("n_knots", 5))
+    degree = int(opts.get("degree", 3))
+    periodic = str(opts.get("extrapolation", "constant")).lower() == "periodic"
+    n = m - 1 if periodic else m + degree - 1
+    if not opts.get("include_bias", False):
+        n -= 1
+    return [f"{var}_sp_{j}" for j in range(n)]
+
+
+def spline_nonlinear(term: SplineTerm) -> list[bool]:
+    """Nonlinear flags of a spline term's columns (rms: all but the linear
+    column of ``rcs`` / ``lsp``; every B-spline column)."""
+    names = spline_column_names(term)
+    if term.kind == "bs":
+        return [True] * len(names)
+    return [j > 0 for j in range(len(names))]
+
+
+def _expand_spline(term: SplineTerm) -> tuple[list[pl.Expr], list[str]]:
+    """Expand ``rcs(x, k)`` / ``lsp(x, knots)`` / ``bs(x, ...)`` to one
+    expression per basis column (knots placed per group when data-driven)."""
+    from polars_statistics.exprs.splines import bspline, lsp, rcs
+
+    col = pl.col(term.variable)
+    opts = dict(term.options)
+    if term.kind == "rcs":
+        basis = rcs(col, **opts)
+    elif term.kind == "lsp":
+        basis = lsp(col, **opts)
+    else:
+        basis = bspline(col, **opts)
+    names = spline_column_names(term)
+    return [basis.struct.field(n) for n in names], names

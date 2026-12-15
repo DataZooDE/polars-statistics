@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Union
 
 
@@ -37,8 +37,22 @@ class TransformTerm:
     power: int
 
 
+@dataclass
+class SplineTerm:
+    """A regression-spline term: ``rcs(x, 4)``, ``lsp(x, c(1, 2))`` or ``bs(x, 5)``.
+
+    ``kind`` is ``"rcs"``, ``"lsp"`` or ``"bs"``; ``options`` holds the keyword
+    arguments of the matching basis expression (:func:`polars_statistics.rcs`,
+    :func:`polars_statistics.lsp`, :func:`polars_statistics.bspline`).
+    """
+
+    kind: str
+    variable: str
+    options: dict = field(default_factory=dict)
+
+
 # Union of all term types
-Term = Union[SimpleTerm, InteractionTerm, PolyTerm, TransformTerm]
+Term = Union[SimpleTerm, InteractionTerm, PolyTerm, TransformTerm, SplineTerm]
 
 
 @dataclass
