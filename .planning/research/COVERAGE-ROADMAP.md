@@ -11,7 +11,19 @@ Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regre
 
 ## Status
 
-- **v0.11.0 — done** (#70, #71, #72; docs refresh in the v0.11.0 docs PR): S-A, S-D, R-F1,
+- **v0.12.0 — done** (#75, #76; docs refresh in the v0.12.0 docs PR): R-F7 (ordinal,
+  continuation-ratio, multinomial), R-F8 (GLS), R-F16 (mediation), R-F3 (accuracy indexes),
+  S-B (classification scores, ROC / PR / calibration curves, AUC null tests; the
+  `IsotonicCalibrator` / `PlattCalibrator` calibrators moved to S-G, v0.13) and S-C (metric
+  suites). Left open, per the PR reports:
+  - **Moved to a later milestone:** ordinal `penalty_matrix` (custom per-term penalties,
+    with the `ps.Terms` design in R-F10 / R-F12) and `pentrace` (R-F12, v0.14); the
+    `from_parts` / `from_information` / serde rebuild constructors of the new classes
+    (R-F18, v0.15); the calibrators (S-G, v0.13).
+  - **Missing upstream:** multinomial standard errors (upstream reports none); partial AUC
+    (in neither crate; `partial_auc_reference.csv` holds partial correlations and AUC null
+    quantiles).
+- **v0.11.0 — released** (#70, #71, #72; docs refresh #73): S-A, S-D, R-F1,
   R-F2, R-F4, R-F6 (except `calibrate_cph`) and R-F17. The kappa naming issue below is
   resolved: `statistic` is now the z value and the SE moved to a new `se` field.
   Left open, per the PR reports:

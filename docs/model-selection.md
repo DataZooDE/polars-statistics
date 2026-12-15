@@ -11,7 +11,8 @@ Two rules of thumb before the tables:
    fancier model only when a specific assumption is violated.
 2. **Match the model to the response.** Continuous → linear/robust; strictly
    positive & skewed → Gamma; counts → Poisson/NegativeBinomial; binary →
-   Logistic; bounded/proportional → the appropriate GLM link.
+   Logistic; bounded/proportional → the appropriate GLM link; ordered categories →
+   Ordinal; unordered categories → MultinomialLogistic; repeated measures → GLS.
 
 ## Linear & regularized regressors
 
@@ -67,6 +68,33 @@ Choose by the response distribution. See the
 
 **Picking a count model:** start with `Poisson`; if the variance far exceeds the
 mean (overdispersion), switch to `NegativeBinomial`.
+
+## Ordered, multi-class, longitudinal & mediation models
+
+*New in 0.12.0.* Each has a Python class and Polars expressions.
+
+| Model | Response / design | Interpretability | Speed | Formula |
+|-------|-------------------|:----------------:|:-----:|:-------:|
+| `Ordinal` | Ordered categories, or a continuous outcome (`rms::orm`) | High (cumulative odds ratios) | Medium | via expr |
+| `ContinuationRatio` | Ordered stages reached one after another (`rms::cr.setup`) | High | Medium | via expr |
+| `MultinomialLogistic` | Unordered categories (3+ classes) | Medium (one coefficient row per class) | Medium | via expr |
+| `GLS` | Repeated measures / longitudinal, correlated or heteroscedastic errors (`nlme::gls`) | High | Medium | via expr |
+| `Mediation` | Treatment → mediator → outcome decomposition (ACME / ADE) | High | Medium³ | via expr |
+
+**Picking an ordinal model:** start with `Ordinal` (proportional odds); check the
+assumption with `ordinal_po_test` and fall back to `MultinomialLogistic` (no ordering) or
+`ContinuationRatio` (cohort-specific slopes) if it fails. See
+[Ordinal & Multi-class](api/regression/ordinal.md), [GLS](api/regression/gls.md) and
+[Causal Mediation](api/regression/mediation.md).
+
+³ Bootstrap inference refits both models per draw; `method="sobel"` is closed-form.
+
+## Model evaluation
+
+To judge a fitted model rather than pick one, see [Model Evaluation](api/tests/evaluation.md)
+(*new in 0.12.0*): discrimination (`auc`, `concordance`, `roc_curve`), calibration
+(`calibration_curve`, `val_prob`, `brier_score`), Harrell's `lrm_stats`, and
+classification / regression / ranking metric suites.
 
 ## Smoothers, mixed & streaming models
 

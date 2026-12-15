@@ -32,6 +32,9 @@ description edits.
 | "Which test should I use to check my regression residuals for autocorrelation or heteroskedasticity?" | `polars-statistics-getting-started` | CORRECT — "choose the right model with the decision matrix"; the 0.10.0 Model Selection Matrix rows point to `ps.ljung_box` / `ps.durbin_watson_test` (hypothesis-tests) and `ps.breusch_pagan` (regression) |
 | "What changed in polars-statistics 0.10.0 and which polars versions are supported?" | `polars-statistics-getting-started` | CORRECT — "install the package" covers requirements; the "Version notes (0.10.0)" section lists `polars>=1.10,<3`, the engine upgrades and the PyModel NaN-row change |
 | "My cohen_kappa statistic changed after upgrading to 0.11 — what changed?" | `polars-statistics-getting-started` | CORRECT — the "Version notes (0.11.0)" section lists the additive output fields and the association-measure `statistic` → z change; details in hypothesis-tests |
+| "What's new in polars-statistics 0.12.0?" | `polars-statistics-getting-started` | CORRECT — "install the package" covers versions; the "Version notes (0.12.0)" section lists the evaluation functions and the ordinal / multinomial / GLS / mediation families |
+| "Which model for an ordered outcome, or for repeated measures per patient?" | `polars-statistics-getting-started` | CORRECT — "choose the right model with the decision matrix"; 0.12.0 rows point to `ps.ordinal` / `ps.continuation_ratio`, `ps.multinomial_logistic`, `ps.gls` and `ps.mediate` |
+| "How do I check how good my classifier is?" | `polars-statistics-getting-started` | CORRECT — "choose the right model with the decision matrix"; 0.12.0 evaluation rows point to `ps.auc`, `ps.roc_curve`, `ps.calibration_curve`, `ps.classification_metrics` (hypothesis-tests) |
 
 ### Family: Hypothesis Tests
 
@@ -72,6 +75,16 @@ description edits.
 | "NDCG@10 and MAP of my recommender across users" | `polars-statistics-hypothesis-tests` | CORRECT — "ranking metric suites" explicit; `ps.ranking_metrics(query, relevance, score, k=10)` |
 | "MAE, RMSE, MAPE and R² of a forecast per store" | `polars-statistics-hypothesis-tests` | CORRECT — "regression metric suites" explicit; `ps.regression_metrics` (point-forecast accuracy; a DM test comparing two forecasts is `ps.diebold_mariano`) |
 | "Harrell's C index / Somers' Dxy of my risk score; external validation like rms val.prob" | `polars-statistics-hypothesis-tests` | CORRECT — "Harrell's concordance, rcorr.cens, lrm stats and val.prob" explicit; `ps.concordance`, `ps.rcorr_cens` (censored), `ps.val_prob` |
+| "Log-loss of my predicted probabilities per week" | `polars-statistics-hypothesis-tests` | CORRECT — "log-loss" explicit; `ps.log_loss("y", "p", pos_label=)` (0.12.0) |
+| "Precision-recall curve for an imbalanced fraud model" | `polars-statistics-hypothesis-tests` | CORRECT — "ROC / PR / calibration curves" explicit; `ps.pr_curve`, parallel lists `thresholds`, `precision`, `recall` (0.12.0) |
+| "Confusion matrix of predicted vs. true species labels" | `polars-statistics-hypothesis-tests` | CORRECT — "confusion matrix" explicit; `ps.confusion_matrix` returns `labels` and `counts` (0.12.0) |
+| "AUC threshold above which a drift domain classifier signals drift" | `polars-statistics-hypothesis-tests` | CORRECT — "AUC with its random-classifier p-value" explicit; `ps.auc_null_quantile(n_pos, n_neg, prob=0.95)` (0.12.0) |
+| "Weighted AUC / somers2 with case weights" | `polars-statistics-hypothesis-tests` | CORRECT — "AUC" explicit; `ps.auc(..., weights=)` is `Hmisc::somers2` (p_value NaN) — there is no `somers2` function (0.12.0) |
+| "NDCG@5 for one ranked list" | `polars-statistics-hypothesis-tests` | CORRECT — "ranking metric suites" explicit; `ps.ndcg_at_k(relevance, score, k=5)` (0.12.0) |
+| "Print rms::lrm statistics (LR chi², R², g, Brier) from my logistic model's linear predictor" | `polars-statistics-hypothesis-tests` | CORRECT — "lrm stats" explicit; `ps.lrm_stats(y, lp, df)` (0.12.0); fit the model with `ps.logistic` in regression |
+| "Gini mean difference / g-index, effective sample size, Nagelkerke R²" | `polars-statistics-hypothesis-tests` | CORRECT — "Harrell's concordance ... lrm stats" family; `ps.gini_md`, `ps.effective_sample_size`, `ps.nagelkerke_r2`, `ps.r2_measures` (0.12.0) |
+| "Partial AUC up to FPR 0.1" | `polars-statistics-hypothesis-tests` | CORRECT — "AUC" explicit; the skill states partial AUC is not available in 0.12.0 (integrate `ps.roc_curve` yourself) |
+| "Isotonic / Platt calibration of my classifier's probabilities" | `polars-statistics-hypothesis-tests` | CORRECT — "calibration curves" explicit; the skill states the calibrators are planned for 0.13 and only measurement (`calibration_curve`, `val_prob`) exists |
 | "Which forecasting models belong to the Model Confidence Set?" | `polars-statistics-hypothesis-tests` | CORRECT — "SPA / Model Confidence Set forecast comparison" explicit; `model_confidence_set` with `bootstrap_method`, `mcs_p_values`, `elimination_order` |
 | "Why did my SPA p-values change after upgrading to 0.10?" | `polars-statistics-hypothesis-tests` | CORRECT — "SPA" explicit; the gotcha explains that `p_value_consistent` / `p_value_upper` were swapped before 0.10 |
 | "MMD two-sample test with a fixed Gaussian bandwidth" | `polars-statistics-hypothesis-tests` | CORRECT — "MMD" explicit; `mmd_test(..., bandwidth=)` |
@@ -162,6 +175,12 @@ description edits.
 | "Multinomial logistic regression for three unordered product choices" | `polars-statistics-regression` | CORRECT — "multinomial logistic regression" explicit; `ps.multinomial_logistic`, `MultinomialLogistic` (0.12.0) |
 | "Repeated measures per patient with AR(1) correlated errors (nlme::gls)" | `polars-statistics-regression` | CORRECT — "GLS for longitudinal data (nlme::gls AR(1)..." explicit; `ps.gls`, `GLS` (0.12.0) |
 | "How much of the treatment effect is mediated by engagement? (ACME / ADE)" | `polars-statistics-regression` | CORRECT — "causal mediation analysis (mediate: ACME/ADE)" explicit; `ps.mediate`, `Mediation` (0.12.0) |
+| "Predicted category probabilities from an ordinal model per row" | `polars-statistics-regression` | CORRECT — "ordinal regression" explicit; `ps.ordinal_predict_proba`, `Ordinal.predict_proba` (0.12.0) |
+| "Mean and median of an ordinal outcome (rms Mean.orm / Quantile.orm)" | `polars-statistics-regression` | CORRECT — "cumulative link rms::orm" explicit; `ps.ordinal_predict(type=...)` (0.12.0) |
+| "Cluster-robust standard errors for a proportional odds model (robcov)" | `polars-statistics-regression` | CORRECT — "ordinal regression" + "one/multi-way cluster covariance" explicit; `Ordinal(cluster=)` / `cluster_vcov` (0.12.0) |
+| "Class probabilities from a multinomial logit fitted per region" | `polars-statistics-regression` | CORRECT — "multinomial logistic regression" explicit; `ps.multinomial_logistic_predict` (0.12.0) |
+| "GLS with unequal variances per treatment arm (varIdent) and REML" | `polars-statistics-regression` | CORRECT — "GLS for longitudinal data (nlme::gls" explicit; `GLS` / `ps.gls` variance functions (0.12.0) |
+| "Bootstrap BCa confidence interval for the indirect effect" | `polars-statistics-regression` | CORRECT — "causal mediation analysis (mediate: ACME/ADE)" explicit; `ps.mediate_summary`, `Mediation` (0.12.0) |
 
 ### Family: Results
 
@@ -176,6 +195,8 @@ description edits.
 | "My code reads struct fields by position and broke after upgrading" | `polars-statistics-results` | CORRECT — "extract struct fields" explicit; the gotcha lists the trailing fields added in 0.10.0 |
 | "Turn the Kaplan-Meier result into one row per time point" | `polars-statistics-results` | CORRECT — "unnest result columns" explicit; the list-valued note covers `kaplan_meier` / `log_rank` (explode all list fields together) |
 | "Which fields does ps.coxph_summary or ps.quantile_summary(se='nid') return?" | `polars-statistics-results` | CORRECT — "extract struct fields" explicit; the output field reference lists the 0.11.0 regression and survival structs |
+| "Which fields does ps.val_prob or ps.lrm_stats return?" | `polars-statistics-results` | CORRECT — "extract struct fields" explicit; the evaluation output-field section lists every 0.12.0 evaluation struct |
+| "Turn ps.roc_curve / ps.calibration_curve output into one row per point for plotting" | `polars-statistics-results` | CORRECT — "unnest result columns" explicit; unnest then explode the parallel list fields (0.12.0) |
 
 ---
 
@@ -225,6 +246,14 @@ points to both.
 older `ps.check_binary_separation` heuristic are both documented in
 `polars-statistics-regression`; prefer `detect_separation`.
 
+**Known ambiguity — model evaluation vs. model fitting (0.12.0):** "evaluate my logistic
+model" can mean fitting diagnostics or scoring predictions. Scores, curves, metric suites
+and Harrell's indexes (`auc`, `roc_curve`, `classification_metrics`, `concordance`,
+`lrm_stats`, `val_prob`, ...) live in `polars-statistics-hypothesis-tests`, whose
+description names "model evaluation"; the models that produce the predictions (`logistic`,
+`Ordinal`, `MultinomialLogistic`, `coxph` with its own `concordance` field) live in
+`polars-statistics-regression`. Each skill points to the other.
+
 **Known ambiguity — survival (0.11.0):** "survival analysis" can mean an unadjusted curve
 or a covariate model. Kaplan-Meier curves and the log-rank test (`kaplan_meier`,
 `log_rank`) live in `polars-statistics-hypothesis-tests`, whose description names them;
@@ -232,7 +261,7 @@ Cox PH (`CoxPH`, `coxph*`, `cox_zph`) and AFT (`AFT`, `aft*`, survival curves an
 quantiles) live in `polars-statistics-regression`, whose description names "AFT survival
 regression" and "Cox proportional hazards". Each skill points to the other.
 
-**No mis-routes detected** — all 111 test prompts resolve to the correct skill based on the
+**No mis-routes detected** — all 146 test prompts resolve to the correct skill based on the
 current `description` fields. The 0.10.0 surface was routed by extending the hypothesis-tests, anova and regression
 descriptions (one-sample t-test, distribution, autocorrelation and forecast-comparison tests;
 pairwise CIs and `p_adjust` `n`; prediction SEs, robust covariance, model comparison,
@@ -240,7 +269,11 @@ heteroskedasticity, separation and LOO diagnostics). The 0.11.0 surface adds 31 
 multivariate / multi-kernel MMD, the new statistics output fields, ANOVA tables' new
 fields, Cox PH, AFT curves, GLM likelihood / score / Wald inference, quantile inference,
 `na_action`, variance decomposition, Gamma GLM, GLMM `nAGQ` and the 0.11.0 version
-notes.
+notes. The 0.12.0 surface adds 35 prompts: model evaluation (scores, curves, AUC
+null distribution, metric suites, Harrell's indexes, and the not-yet-available partial
+AUC and calibrators), ordinal / continuation-ratio / multinomial / GLS / mediation models,
+their result fields and the 0.12.0 version notes; it was routed by extending the
+hypothesis-tests and regression descriptions.
 
 ---
 
