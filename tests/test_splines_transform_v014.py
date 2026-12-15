@@ -449,3 +449,89 @@ def test_areg_errors():
         ps.areg("y")
     with pytest.raises(ValueError):
         ps.areg("y", "x", x_types=["s", "s"])
+
+
+# ---------------------------------------------------------------------------
+# Argument validation and the Terms accessors
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: ps.rcs("x", knots=[1.0, float("nan"), 2.0]),
+        lambda: ps.rcs("x", fractied=1.5),
+        lambda: ps.bspline("x", knots=[1.0]),
+        lambda: ps.bspline("x", knots=[1.0, 1.0, 2.0]),
+        lambda: ps.bspline("x", n_knots=1),
+        lambda: ps.bspline("x", degree=-1),
+        lambda: ps.bspline("x", knot_placement="random"),  # type: ignore[arg-type]
+        lambda: ps.bspline("x", extrapolation="mirror"),  # type: ignore[arg-type]
+        lambda: ps.box_cox_transform("y", float("inf")),
+        lambda: ps.box_cox("y", "x", conf_level=1.0),
+        lambda: ps.box_cox("y", "x", lambdas=[]),
+        lambda: ps.smearing_estimate("lp", "r", "cube"),  # type: ignore[arg-type]
+        lambda: ps.smearing_estimate("lp", "r", statistic="mode"),  # type: ignore[arg-type]
+        lambda: ps.smearing_estimate("lp", "r", statistic="quantile", q=1.5),
+        lambda: ps.areg("y", "x", nk=2),
+        lambda: ps.areg("y", "x", x_types=["q"]),
+    ],
+)
+def test_spline_and_transform_argument_validation(build):
+    with pytest.raises(ValueError):
+        build()
+
+
+def test_basis_name_falls_back_for_unnamed_input():
+    from polars_statistics.exprs.splines import _basis_name
+
+    assert _basis_name(pl.all()) == "x"
+    assert _basis_name(pl.col("age")) == "age"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "rcs(age, c(1, a, 3))",
+        "rcs(age, foo)",
+        "rcs(age, 4",
+        "rcs(age, n_knots=4, 1)",
+        "rcs(age, 4, 5)",
+        "lsp(age, c(1), c(2))",
+        "bs(age, 5, 3, 1)",
+    ],
+)
+def test_parse_spline_term_errors(bad):
+    from polars_statistics.formula.parser import parse_spline_term
+
+    with pytest.raises(ValueError):
+        parse_spline_term(bad)
+
+
+def test_parse_spline_term_bool_and_string_arguments():
+    from polars_statistics.formula.parser import parse_spline_term
+
+    t = parse_spline_term("bs(x, 5, include_bias=TRUE, extrapolation='linear')")
+    assert t.options["include_bias"] is True and t.options["extrapolation"] == "linear"
+    t = parse_spline_term("bs(x, 5, include_bias=F)")
+    assert t.options["include_bias"] is False
+
+
+def test_unknown_term_type_raises():
+    from polars_statistics.formula.expander import _expand_single_term
+    from polars_statistics.formula.model_terms import _describe
+
+    with pytest.raises(TypeError):
+        _describe(object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        _expand_single_term(object())  # type: ignore[arg-type]
+
+
+def test_terms_accessors_and_bspline_columns():
+    t = ps.terms("y ~ rcs(age, 4) + bs(dose, 5)")
+    assert len(t) == 2
+    assert [i.name for i in t] == [i.name for i in t.terms] == ["age", "dose"]
+    assert t.columns("age") == (0, 1, 2)
+    assert t.nonlinear_columns("age") == (1, 2)
+    # every B-spline column is nonlinear
+    assert t.nonlinear_columns("dose") == t.columns("dose")
