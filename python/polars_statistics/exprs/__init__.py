@@ -299,6 +299,14 @@ from polars_statistics.exprs.resampling import (
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
+from polars_statistics.exprs.splines import (
+    bspline,
+    bspline_knots,
+    lsp,
+    rcs,
+    rcs_knots,
+    rcs_restate,
+)
 from polars_statistics.exprs.survival import (
     kaplan_meier,
     log_rank,
@@ -321,6 +329,13 @@ from polars_statistics.exprs.tost import (
     tost_wilcoxon_paired,
     tost_wilcoxon_two_sample,
     tost_yuen,
+)
+from polars_statistics.exprs.transform import (
+    areg,
+    box_cox,
+    box_cox_inverse,
+    box_cox_transform,
+    smearing_estimate,
 )
 
 __all__ = [
@@ -500,6 +515,18 @@ __all__ = [
     # Mediation expressions
     "mediate",
     "mediate_summary",
+    # Regression splines and response transforms (rms)
+    "rcs",
+    "rcs_knots",
+    "rcs_restate",
+    "lsp",
+    "bspline",
+    "bspline_knots",
+    "box_cox",
+    "box_cox_transform",
+    "box_cox_inverse",
+    "smearing_estimate",
+    "areg",
     # Summary expressions
     "ols_summary",
     "ridge_summary",

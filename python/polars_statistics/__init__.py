@@ -26,6 +26,7 @@ from polars_statistics._polars_statistics import (
     # Demand Classification
     Aid,
     AidResult,
+    Areg,
     BayesianRidge,
     BrownForsythe,
     BrunnerMunzel,
@@ -75,6 +76,8 @@ from polars_statistics._polars_statistics import (
     WilcoxonSignedRank,
     YuenTest,
 )
+
+# Result-ergonomics helpers for the expression (Struct-column) surface
 from polars_statistics.exprs import (
     # Time-series diagnostics
     acf,
@@ -105,6 +108,7 @@ from polars_statistics.exprs import (
     alm_predict,
     alm_summary,
     anova_table,
+    areg,
     auc,
     auc_null_p_value,
     auc_null_quantile,
@@ -118,11 +122,16 @@ from polars_statistics.exprs import (
     bls_summary,
     bootstrap_ci,
     bootstrap_mean_ci,
+    box_cox,
+    box_cox_inverse,
+    box_cox_transform,
     box_pierce,
     breusch_pagan,
     brier_score,
     brown_forsythe,
     brunner_munzel,
+    bspline,
+    bspline_knots,
     calibration_curve,
     check_binary_separation,
     check_count_sparsity,
@@ -231,6 +240,7 @@ from polars_statistics.exprs import (
     logistic_working_residuals,
     lr_test,
     lrm_stats,
+    lsp,
     # Non-parametric tests
     mann_whitney_u,
     matched_pairs_rank_biserial,
@@ -320,6 +330,9 @@ from polars_statistics.exprs import (
     rank_biserial_from_u,
     ranking_metrics,
     rcorr_cens,
+    rcs,
+    rcs_knots,
+    rcs_restate,
     regression_metrics,
     repeated_measures_anova,
     residual_outliers,
@@ -337,6 +350,7 @@ from polars_statistics.exprs import (
     semi_partial_cor,
     # Distributional tests
     shapiro_wilk,
+    smearing_estimate,
     spa_test,
     spearman,
     standardized_residuals,
@@ -375,8 +389,7 @@ from polars_statistics.exprs import (
     wls_summary,
     yuen_test,
 )
-
-# Result-ergonomics helpers for the expression (Struct-column) surface
+from polars_statistics.formula.model_terms import TermInfo, Terms, terms
 from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
@@ -429,6 +442,11 @@ __all__ = [
     "MultinomialLogistic",
     "GLS",
     "Mediation",
+    # Response transformation (rms)
+    "Areg",
+    # Model term structure
+    "Terms",
+    "TermInfo",
     # Augmented Linear Model
     "ALM",
     # Dynamic Linear Model
@@ -667,6 +685,19 @@ __all__ = [
     # Mediation expressions
     "mediate",
     "mediate_summary",
+    # Regression splines and response transforms (rms)
+    "rcs",
+    "rcs_knots",
+    "rcs_restate",
+    "lsp",
+    "bspline",
+    "bspline_knots",
+    "box_cox",
+    "box_cox_transform",
+    "box_cox_inverse",
+    "smearing_estimate",
+    "areg",
+    "terms",
     # Summary expressions
     "ols_summary",
     "ridge_summary",
