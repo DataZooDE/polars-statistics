@@ -9,54 +9,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Models: cumulative link models for ordered outcomes, as `rms::orm` / `lrm` /
-  `MASS::polr` — the `Ordinal` class and the `ordinal`, `ordinal_summary`,
-  `ordinal_predict` (mean, linear predictor, quantile with limits), `ordinal_predict_proba`
-  and `ordinal_po_test` expressions. Five links (logistic, probit, loglog, cloglog,
-  cauchit), continuous outcomes (`orm`), weights, offsets, a ridge penalty, intercepts in
-  `orm`'s sign convention plus `polr` `thresholds`, `rms::robcov` cluster-robust standard
-  errors (`cluster=` / `cluster_vcov`), `Mean.orm` / `Quantile.orm` with limits, category
-  and exceedance probabilities, the proportional-odds score test and
-  `Ordinal.xmean_ordinaly`. Validated against the upstream `rms` / `MASS` fixtures.
-- Models: the continuation-ratio ordinal model (`rms::cr.setup` + `lrm`) — the
+#### Evaluation
+
+New page: [Model Evaluation](docs/api/tests/evaluation.md).
+
+- **Binary classification scores** (anofox-statistics 0.10.1 `classification`), validated
+  against pROC and scikit-learn: `auc` (struct with `dxy`, class counts and the exact
+  random-classifier `p_value`; case weights switch to `Hmisc::somers2`), `brier_score`
+  (weighted: the rms Brier) and `log_loss`.
+- **Curves:** `roc_curve` (`drop_intermediate=`), `pr_curve` and `calibration_curve`
+  (`n_bins=`, Wilson `conf_level=`) as parallel list fields.
+- **AUC null distribution:** the elementwise `auc_null_quantile` (R `qwilcox`) and
+  `auc_null_p_value`.
+- **Binary labels** are boolean or 0 / 1, or any encoding with `pos_label=`.
+- **Metric suites** (anofox-statistics 0.10.1 `metrics`), validated against
+  scikit-learn, yardstick and evidently: `confusion_matrix`, `classification_metrics`
+  (`average="binary" | "macro" | "micro" | "weighted"`, `pos_label=`, `zero_division=`),
+  `regression_metrics`, `ndcg_at_k` and `ranking_metrics` (NDCG, MAP, MRR, precision,
+  recall, hit rate at k).
+- **Harrell's predictive accuracy indexes** (anofox-regression 0.12.2
+  `diagnostics::accuracy`), validated against Hmisc, rms and survival: `concordance`
+  (C, Dxy, gamma, tau-a, pair counts; weights), `rcorr_cens`, `lrm_stats`, `val_prob`,
+  `gini_md`, `effective_sample_size`, `r2_measures` and `nagelkerke_r2`.
+
+#### Models
+
+- **Ordinal (cumulative link) models**, as `rms::orm` / `lrm` / `MASS::polr`: the
+  `Ordinal` class and the `ordinal`, `ordinal_summary`, `ordinal_predict` (mean, linear
+  predictor, quantile with limits), `ordinal_predict_proba` and `ordinal_po_test`
+  expressions.
+  - Five links (logistic, probit, loglog, cloglog, cauchit), continuous outcomes
+    (`orm`), weights, offsets and a ridge penalty.
+  - Intercepts in `orm`'s sign convention, plus `polr` `thresholds`.
+  - `rms::robcov` cluster-robust standard errors (`cluster=` / `cluster_vcov`).
+  - `Mean.orm` / `Quantile.orm` with limits, category and exceedance probabilities, the
+    proportional-odds score test and `Ordinal.xmean_ordinaly`.
+  - Validated against the upstream `rms` / `MASS` fixtures.
+- **Continuation-ratio ordinal model** (`rms::cr.setup` + `lrm`): the
   `ContinuationRatio` class (cohort-specific slopes, weights, conditional and category
   probabilities, `cr_setup`) and the `continuation_ratio`, `continuation_ratio_summary`
   and `continuation_ratio_predict` expressions.
-- Models: multinomial logistic regression with sklearn's elastic-net objective — the
-  `MultinomialLogistic` class and the `multinomial_logistic` / `multinomial_logistic_predict`
-  expressions (coefficient matrix as `List[List[Float64]]`, class probabilities). The
-  unpenalized fit (`C=inf`) is validated against `nnet::multinom`.
-- Models: generalized least squares for longitudinal data, as `nlme::gls` — the `GLS`
-  class and the `gls`, `gls_summary` and `gls_predict` expressions: independent, compound
-  symmetry, AR(1), continuous AR(1), exponential / Gaussian / linear / spherical (with
-  nugget) and unstructured correlation; varIdent / varPower / varExp; REML or ML;
-  `intervals` of the variance–covariance parameters, response / Pearson / normalized
-  residuals, `predict` with standard errors and the semivariogram.
-- Models: causal mediation analysis, as `mediation::mediate` (linear models) — the
-  `Mediation` class and the `mediate` / `mediate_summary` expressions: ACME, ADE, total
+- **Multinomial logistic regression** with sklearn's elastic-net objective: the
+  `MultinomialLogistic` class and the `multinomial_logistic` /
+  `multinomial_logistic_predict` expressions (coefficient matrix as
+  `List[List[Float64]]`, class probabilities). The unpenalized fit (`C=inf`) is
+  validated against `nnet::multinom`.
+- **Outcome coding of the ordinal / multi-class models:** in the expressions, String
+  outcomes are coded in sorted order and `pl.Enum` outcomes in category order; the
+  classes take string labels with an optional `levels=` order.
+- **Generalized least squares** for longitudinal data, as `nlme::gls`: the `GLS` class
+  and the `gls`, `gls_summary` and `gls_predict` expressions.
+  - Correlation: independent, compound symmetry, AR(1), continuous AR(1), exponential /
+    Gaussian / linear / spherical (with nugget) and unstructured.
+  - Variance functions varIdent / varPower / varExp; REML or ML.
+  - `intervals` of the variance–covariance parameters, response / Pearson / normalized
+    residuals, `predict` with standard errors and the semivariogram.
+- **Causal mediation analysis**, as `mediation::mediate` (linear models): the
+  `Mediation` class and the `mediate` / `mediate_summary` expressions — ACME, ADE, total
   effect and proportion mediated with bootstrap (percentile / BCa), Sobel or
   quasi-Bayesian inference.
-- Models: String outcomes of the ordinal / multi-class expressions are coded in sorted
-  order and `pl.Enum` outcomes in category order; the classes take string labels with an
-  optional `levels=` order.
-- Evaluation: binary classification scores `auc` (struct with `dxy`, class counts and the
-  exact random-classifier `p_value`; case weights switch to `Hmisc::somers2`),
-  `brier_score` (weighted: the rms Brier) and `log_loss`, validated against pROC and
-  scikit-learn (anofox-statistics 0.10.1 `classification`).
-- Evaluation: curves `roc_curve` (`drop_intermediate=`), `pr_curve` and
-  `calibration_curve` (`n_bins=`, Wilson `conf_level=`) as parallel list fields, and the
-  elementwise AUC null distribution `auc_null_quantile` (R `qwilcox`) / `auc_null_p_value`.
-  Binary labels are boolean or 0 / 1, or any encoding with `pos_label=`.
-- Evaluation: metric suites `confusion_matrix`, `classification_metrics`
-  (`average="binary" | "macro" | "micro" | "weighted"`, `pos_label=`, `zero_division=`),
-  `regression_metrics`, `ndcg_at_k` and `ranking_metrics` (NDCG, MAP, MRR, precision,
-  recall, hit rate at k), validated against scikit-learn, yardstick and evidently
-  (anofox-statistics 0.10.1 `metrics`).
-- Evaluation: Harrell's predictive accuracy indexes from anofox-regression 0.12.2
-  `diagnostics::accuracy`: `concordance` (C, Dxy, gamma, tau-a, pair counts; weights),
-  `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`,
-  `r2_measures` and `nagelkerke_r2`, validated against Hmisc, rms and survival.
-  New page: [Model Evaluation](docs/api/tests/evaluation.md).
+
+### Changed
+
+- **Additive release:** no existing function, class, default or output field changed;
+  everything above is new API.
 
 ## [0.11.0] - 2026-12-14
 

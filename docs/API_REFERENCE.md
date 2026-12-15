@@ -8,6 +8,40 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
+## New in 0.12.0
+
+Model evaluation and four model families from `anofox-statistics` 0.10.1 /
+`anofox-regression` 0.12.2 (the engines are unchanged since 0.10.0). The modular pages
+hold the full signatures and output structs; this list is only an index.
+
+- **Model evaluation** — binary scores `auc`, `brier_score`, `log_loss`; curves
+  `roc_curve`, `pr_curve`, `calibration_curve`; the AUC null distribution
+  `auc_null_quantile` / `auc_null_p_value`; metric suites `confusion_matrix`,
+  `classification_metrics`, `regression_metrics`, `ndcg_at_k`, `ranking_metrics`;
+  Harrell's accuracy indexes `concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`,
+  `gini_md`, `effective_sample_size`, `r2_measures`, `nagelkerke_r2`. See
+  [Model Evaluation](api/tests/evaluation.md).
+- **Ordinal regression** — the `Ordinal` class (`rms::orm` / `lrm` / `MASS::polr`: five
+  links, continuous outcomes, weights, offsets, ridge penalty, `rms::robcov` cluster SEs)
+  and the `ordinal`, `ordinal_summary`, `ordinal_predict`, `ordinal_predict_proba` and
+  `ordinal_po_test` expressions; the `ContinuationRatio` class and the
+  `continuation_ratio`, `continuation_ratio_summary` and `continuation_ratio_predict`
+  expressions. See [Ordinal & Multi-class](api/regression/ordinal.md) and
+  [Ordinal & Multi-class Classes](api/classes/ordinal.md).
+- **Multinomial logistic regression** — the `MultinomialLogistic` class and the
+  `multinomial_logistic` / `multinomial_logistic_predict` expressions. See
+  [Ordinal & Multi-class](api/regression/ordinal.md#multinomial-logistic-regression).
+- **Generalized least squares** — the `GLS` class (`nlme::gls`: AR(1), CAR(1), compound
+  symmetry, spatial and unstructured correlation; varIdent / varPower / varExp; REML or
+  ML) and the `gls`, `gls_summary` and `gls_predict` expressions. See
+  [GLS](api/regression/gls.md) and [GLS & Mediation Classes](api/classes/gls.md).
+- **Causal mediation** — the `Mediation` class (`mediation::mediate` for linear models)
+  and the `mediate` / `mediate_summary` expressions. See
+  [Causal Mediation](api/regression/mediation.md).
+
+No behaviour changes: every existing function, class, default and output field is
+unchanged (see the [Migration Guide](migration.md#upgrading-from-011-to-012)).
+
 ## New in 0.11.0
 
 Survival analysis, new distribution distances and the remaining regression options of

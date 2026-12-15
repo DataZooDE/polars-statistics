@@ -58,6 +58,7 @@ Route here when the user asks to:
 - Regression models -> polars-statistics-regression
 - Fitting the regression whose residuals you test (OLS etc.) -> polars-statistics-regression
 - Survival regression with covariates (AFT models) -> polars-statistics-regression
+- Fitting the classifier you evaluate (logistic, ordinal, multinomial) -> polars-statistics-regression
 
 ---
 
@@ -748,7 +749,27 @@ Notes:
   and one `brier_score` (unweighted sklearn, weighted rms).
 - Degenerate groups (one class, no rows) give NaN / empty lists instead of raising, so
   `group_by("model").agg(...)` never fails on one bad group; out-of-range probabilities
-  and labels other than 0 / 1 raise `ComputeError`.
+  and labels other than 0 / 1 raise `ComputeError`. Null labels and null / NaN scores are
+  dropped.
+
+Key keyword arguments:
+
+| kwarg | Functions | Meaning |
+|-------|-----------|---------|
+| `pos_label` | binary scores, curves; `classification_metrics` | the positive class (`y == pos_label`, every other non-null value is negative); for `classification_metrics` only used with `average="binary"` |
+| `average` | `classification_metrics` | `"binary"` (the `pos_label` class, at most two classes), `"macro"` (default, unweighted class mean), `"micro"` (pooled one-vs-rest counts), `"weighted"` (by true class count, yardstick `macro_weighted`); `accuracy`, `balanced_accuracy`, `mcc`, `cohen_kappa` ignore it |
+| `zero_division` | `classification_metrics` | value used for a 0/0 precision or recall (sklearn's `zero_division`) |
+| `drop_intermediate` | `roc_curve` | `True` (default) drops collinear points like sklearn; `False` keeps every threshold (`pROC::coords(roc, "all")`) |
+| `n_bins`, `conf_level` | `calibration_curve` | uniform bins on [0, 1]; Wilson interval level per bin; empty bins are omitted |
+| `weights` | `auc`, `brier_score`, `concordance`, `lrm_stats` | case weights; weighted `auc` is `Hmisc::somers2` and its `p_value` is NaN, weighted `brier_score` is the rms `Brier` |
+| `k`, `min_relevance`, `include_no_feedback` | `ndcg_at_k`, `ranking_metrics` | cut-off; an item is relevant when `relevance >= min_relevance` (default `> 0`); keep queries with no relevant item in the averages |
+
+Not available in 0.12.0:
+- **Partial AUC** (pROC `partial.auc`, sklearn `max_fpr`) — compute it from `roc_curve`.
+- **Probability calibrators** (`IsotonicCalibrator`, `PlattCalibrator`) — planned for
+  0.13; `calibration_curve` / `val_prob` only *measure* calibration.
+- Fitting the classifier itself (logistic, ordinal, multinomial) lives in
+  polars-statistics-regression; feed its predictions to these functions.
 
 ---
 
