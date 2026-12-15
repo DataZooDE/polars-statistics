@@ -3,6 +3,24 @@
 This page documents API changes that require you to update existing code, with
 old-vs-new examples side by side.
 
+## Upgrading from 0.11 to 0.12
+
+0.12.0 is an additive release: no existing function, class, default or output field
+changed, and the backing crates (`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2)
+are the same as in 0.11. Upgrading needs no code changes. What is new:
+
+| Area | What is new | Where |
+|------|-------------|-------|
+| Model evaluation | `auc`, `brier_score`, `log_loss`, `roc_curve`, `pr_curve`, `calibration_curve`, `auc_null_quantile`, `auc_null_p_value`, `confusion_matrix`, `classification_metrics`, `regression_metrics`, `ndcg_at_k`, `ranking_metrics`, and Harrell's `concordance`, `rcorr_cens`, `lrm_stats`, `val_prob`, `gini_md`, `effective_sample_size`, `r2_measures`, `nagelkerke_r2` | [Model Evaluation](api/tests/evaluation.md) |
+| Ordinal outcomes | `Ordinal` (`rms::orm` / `MASS::polr`) and `ContinuationRatio` classes; `ordinal`, `ordinal_summary`, `ordinal_predict`, `ordinal_predict_proba`, `ordinal_po_test`, `continuation_ratio`, `continuation_ratio_summary`, `continuation_ratio_predict` | [Ordinal & Multi-class](api/regression/ordinal.md) |
+| Multi-class outcomes | `MultinomialLogistic` class; `multinomial_logistic`, `multinomial_logistic_predict` | [Ordinal & Multi-class](api/regression/ordinal.md#multinomial-logistic-regression) |
+| Longitudinal data | `GLS` class (`nlme::gls`); `gls`, `gls_summary`, `gls_predict` | [GLS](api/regression/gls.md) |
+| Causal mediation | `Mediation` class (`mediation::mediate`); `mediate`, `mediate_summary` | [Causal Mediation](api/regression/mediation.md) |
+
+One convention to know for the new ordinal and multi-class expressions: String outcomes
+are coded in sorted order and `pl.Enum` outcomes in category order; the classes take
+string labels with an optional `levels=` order.
+
 ## Upgrading from 0.10 to 0.11
 
 0.11.0 adds API and removes none: existing calls keep working, and the backing crates
