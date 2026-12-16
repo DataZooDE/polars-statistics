@@ -5,6 +5,8 @@ This module provides formula parsing for regression models, supporting:
 - Interactions: 'y ~ x1:x2' (product only) or 'y ~ x1 * x2' (main + interaction)
 - Polynomials: 'y ~ poly(x, 2)' (centered) or 'y ~ poly(x, 2, raw=True)'
 - Transforms: 'y ~ I(x^2)'
+- Regression splines: 'y ~ rcs(x, 4) + lsp(z, c(0, 1)) + bs(w, 5)'
+- Term structure: Terms.from_formula('y ~ rcs(x, 4) + z')
 
 Example
 -------
@@ -20,12 +22,14 @@ Example
 """
 
 from polars_statistics.formula.expander import expand_terms_to_expressions
+from polars_statistics.formula.model_terms import TermInfo, Terms, terms
 from polars_statistics.formula.parser import FormulaParser
 from polars_statistics.formula.terms import (
     InteractionTerm,
     ParsedFormula,
     PolyTerm,
     SimpleTerm,
+    SplineTerm,
     Term,
     TransformTerm,
 )
@@ -39,4 +43,8 @@ __all__ = [
     "InteractionTerm",
     "PolyTerm",
     "TransformTerm",
+    "SplineTerm",
+    "Terms",
+    "TermInfo",
+    "terms",
 ]

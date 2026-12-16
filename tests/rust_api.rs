@@ -4917,6 +4917,68 @@ fn v012_model_family_fits() {
     assert_eq!(mediate_summary_fit(&med_inputs, &mk).unwrap().len(), 1);
 }
 
+/// v0.14.0 rms toolkit, phase 1: spline bases and response transforms through
+/// their public `*_fit` functions (no Python).
+#[test]
+fn v014_splines_and_transforms() {
+    let n = 80;
+    let x: Vec<f64> = (0..n).map(|i| ((i * 37) % 101) as f64 / 10.0).collect();
+    let x2: Vec<f64> = (0..n).map(|i| ((i * 13) % 17) as f64 / 4.0).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| (1.0 + 0.3 * x[i] + 0.2 * x2[i] + ((i * 7) % 5) as f64 / 10.0).powi(2))
+        .collect();
+    let xs = vec![series_f64("x", &x)];
+
+    let rk = RcsKwargs {
+        n_knots: 4,
+        ..RcsKwargs::default()
+    };
+    let basis = rcs_fit(&xs, &rk).expect("rcs_fit");
+    assert_eq!(basis.len(), n);
+    assert_eq!(basis.struct_().unwrap().fields_as_series().len(), 3);
+    let knots = rcs_knots_fit(&xs, &rk).expect("rcs_knots_fit");
+    assert_eq!(knots.list().unwrap().get_as_series(0).unwrap().len(), 4);
+
+    let lk = LspKwargs {
+        knots: vec![2.0, 5.0],
+        ..LspKwargs::default()
+    };
+    assert_eq!(
+        lsp_fit(&xs, &lk)
+            .unwrap()
+            .struct_()
+            .unwrap()
+            .fields_as_series()
+            .len(),
+        3
+    );
+
+    let bk = BSplineKwargs::default();
+    let bs = bspline_fit(&xs, &bk).expect("bspline_fit");
+    assert_eq!(bs.struct_().unwrap().fields_as_series().len(), 7);
+    assert_eq!(bspline_n_columns(&bk), 7);
+    assert_eq!(bspline_knots_fit(&xs, &bk).unwrap().len(), 1);
+
+    let yx = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("x2", &x2),
+    ];
+    let bc = box_cox_fit(&yx, &BoxCoxKwargs::default()).expect("box_cox_fit");
+    assert!(struct_f64_field(&bc, "lambda").is_finite());
+
+    let resid: Vec<f64> = (0..n).map(|i| ((i * 7) % 5) as f64 / 10.0 - 0.2).collect();
+    let sm = smearing_estimate_fit(
+        &[series_f64("lp", &x), series_f64("r", &resid)],
+        &SmearingKwargs::default(),
+    )
+    .expect("smearing_estimate_fit");
+    assert_eq!(sm.len(), n);
+
+    let ar = areg_fit(&yx, &AregKwargs::default()).expect("areg_fit");
+    assert!(struct_f64_field(&ar, "r_squared") > 0.5);
+}
+
 // =============================================================================
 // Univariate drift (anofox_statistics::drift)
 // =============================================================================

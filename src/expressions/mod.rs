@@ -29,9 +29,11 @@ mod regression;
 mod regression_surface;
 mod resampling;
 mod shrinkage;
+mod splines;
 mod survival;
 mod timeseries;
 mod tost;
+mod transform;
 
 // Re-exports for polars plugin FFI - these are used via Python
 #[allow(unused_imports)]
@@ -85,8 +87,12 @@ pub use resampling::*;
 #[allow(unused_imports)]
 pub use shrinkage::*;
 #[allow(unused_imports)]
+pub use splines::*;
+#[allow(unused_imports)]
 pub use survival::*;
 #[allow(unused_imports)]
 pub use timeseries::*;
 #[allow(unused_imports)]
 pub use tost::*;
+#[allow(unused_imports)]
+pub use transform::*;

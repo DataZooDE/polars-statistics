@@ -60,12 +60,14 @@ mod py_wls;
 
 // Survival models
 mod py_aft;
+mod py_areg;
 mod py_continuation_ratio;
 mod py_cox;
 mod py_gls;
 mod py_mediation;
 mod py_multinomial_logistic;
 mod py_ordinal;
+pub(crate) mod py_splines;
 
 // Monitoring models (calibrators, PCA, reconstruction drift, CBPE)
 mod py_cbpe;
@@ -125,6 +127,7 @@ pub use py_aft::PyAFT;
 pub use py_cox::PyCoxPH;
 
 // Ordinal / multi-class, GLS and mediation exports
+pub use py_areg::PyAreg;
 pub use py_continuation_ratio::PyContinuationRatio;
 pub use py_gls::PyGLS;
 pub use py_mediation::PyMediation;

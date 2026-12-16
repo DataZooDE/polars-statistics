@@ -4,8 +4,9 @@ The files in ``tests/fixtures/anofox_regression_v0_12_2/`` are byte-identical
 copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
 ``tests/r_validation_quantile_predict_interval.rs``, ``tests/r_validation_210_part10.rs``,
-``tests/issue205_na_exclude.rs``, ``tests/r_scripts/generate_na_exclude_validation.R``
-and ``tests/r_scripts/generate_accuracy_validation.R``), pinned by the SHA-256 digests in
+``tests/issue205_na_exclude.rs`` and the generators
+``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs,
+transform and areg), pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
 Python values, so the numbers are read from the upstream text rather than
@@ -119,6 +120,27 @@ SHA256 = {
     ),
     "tests/r_scripts/generate_accuracy_validation.R": (
         "dd5b02fc21250f56634c1bb6f7d77447c3d1ff7d0f5e2db206ba536a9b26edad"
+    ),
+    "tests/fixtures/rcs_validation.rs": (
+        "ae57cd2e7425a5cb79550b9e6f62e45019ff366251b6da6f7732a6a29f771890"
+    ),
+    "tests/fixtures/transform_validation.rs": (
+        "a6281aaef9971731eb47bf5b646009ac0609d61114b518b61b50fd259949b7cb"
+    ),
+    "tests/fixtures/areg_validation.rs": (
+        "4677c6ca99116658fed8a7d332c5e7907a598cb142285b77a0df592ef7dba744"
+    ),
+    "tests/fixtures/spline_transformer_validation.rs": (
+        "4347cb1c6e46feeeb0363cd77cfbd8ec419bd19f324eabd4f400f07f2faa97f3"
+    ),
+    "tests/r_scripts/generate_rcs_validation.R": (
+        "11d549cf7304358e6705fab1e8ec7277812f4918a9d9b3df0022a08c1406a18a"
+    ),
+    "tests/r_scripts/generate_transform_validation.R": (
+        "a80c780abfdf648a16dc90fb58714ed44f443b80ad6be5a0a61ad33c89b64b80"
+    ),
+    "tests/r_scripts/generate_areg_validation.R": (
+        "5eb589a931dd0fc1a21420d1283510f40c281cddb15c071260bd6ab20b057105"
     ),
 }
 

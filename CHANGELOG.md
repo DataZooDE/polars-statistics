@@ -85,6 +85,36 @@ New pages: [Model Monitoring](docs/api/tests/monitoring.md) and
   (NannyML 0.13.1, scikit-learn), `monitoring_r_reference.csv`, `pca_mmd_reference.csv`
   (R `prcomp`) and the embedding case of `drift_reference.csv`.
 
+#### Splines and transformations (rms)
+
+New pages: [Regression Splines & Terms](docs/api/regression/splines.md) and
+[Response Transformations](docs/api/regression/transform.md).
+
+- **Restricted cubic splines** as `rms::rcs` / `Hmisc::rcspline.eval`:
+  - `ps.rcs` returns a struct of `x, x', x'', ...`. Knots default to the RMS Table 2.3
+    quantiles (placed per group) or come from `knots=`; `norm` is 0/1/2.
+  - `ps.rcs_knots` gives the knots `rcspline.eval(knots.only=TRUE)` places, and
+    `ps.rcs_restate` matches `rcspline.restate`.
+  - Validated against the upstream `Hmisc` / `rms` fixtures.
+- **Linear and B-spline bases:** `ps.lsp` (`rms::lsp`), and `ps.bspline` /
+  `ps.bspline_knots` (scikit-learn `SplineTransformer`: uniform / quantile / explicit knots,
+  five extrapolation modes, `include_bias`). Validated against `rms` and scikit-learn.
+- **Spline formula terms** in every `*_formula` builder: `rcs(x, 4)`, `rcs(x, c(...))`,
+  `lsp(x, c(...))` and `bs(x, n_knots, degree, ...)`. Knots are placed per group inside
+  `group_by` / `over`.
+- **`ps.Terms` / `ps.terms(formula)` term structure:** maps term names to design-column
+  positions, with nonlinear sub-columns, interaction parents, the design expressions,
+  `anova_kwargs()` for per-term `ps.anova_table`, and a plain-data `to_dicts()` format for
+  the coming Wald chunk tests, effects, nomograms and `pentrace`.
+- **Box–Cox:** `ps.box_cox` (profile likelihood of `λ` with its likelihood-ratio interval,
+  `MASS::boxcox`), `ps.box_cox_transform` and `ps.box_cox_inverse`.
+- **Smearing:** Duan's back-transformation `ps.smearing_estimate` (`Hmisc::smearingEst`;
+  mean, median, quantile or naive, for log / Box–Cox / sqrt / identity models).
+- **`Hmisc::areg`** additive regression with optimal transformations of both sides: the
+  `ps.areg` expression and the `Areg` class (transformed values, `predict`, `transform_y`,
+  `inverse_y`, `x_bases`, bootstrap optimism).
+- Box–Cox, smearing and areg are validated against the upstream `MASS` / `Hmisc` fixtures.
+
 #### Models
 
 - **Ordinal (cumulative link) models**, as `rms::orm` / `lrm` / `MASS::polr`: the

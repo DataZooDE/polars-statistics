@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions and polynomial terms; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
 version: "0.11.0"
 user-invocable: false
 ---
@@ -1138,6 +1138,34 @@ when correlation decays with lag, `"unstructured"` for few fixed visits; compare
 `aic` with the same fixed effects and `method="reml"`.
 
 ---
+
+### Group 11 — Regression splines, Terms, Box-Cox and areg (0.14.0)
+
+```python
+# verify: skip -- signature reference (not runnable as-is)
+ps.rcs(x, n_knots=5, *, knots=None, norm=2, fractied=0.05)   # struct x, x', x'' ... (rms::rcs)
+ps.rcs_knots(x, n_knots=5)            # List(Float64) per group, Hmisc::rcspline.eval(knots.only=TRUE)
+ps.rcs_restate(knots, coefficients, intercept=0.0)  # dict: intercept, linear, knots, cubic
+ps.lsp(x, knots)                      # struct x, x', ... : x and hinges (x - t)+ (rms::lsp)
+ps.bspline(x, n_knots=5, degree=3, *, knots=None, knot_placement="uniform",
+           extrapolation="constant", include_bias=True)  # struct x_sp_0 ... (sklearn SplineTransformer)
+ps.bspline_knots(x, n_knots=5, knot_placement="uniform")
+# formula terms in every *_formula builder: rcs(x, 4), rcs(x, c(1, 2, 3)), lsp(x, c(1, 2)),
+# bs(x, 5, 3) (bias column dropped by default); knots are placed per group in group_by/over
+ps.terms("y ~ rcs(age, 4) + sex")     # == ps.Terms.from_formula(...)
+  .names, .column_names, .exprs, .nonlinear, ["age"].columns, ["age"].nonlinear_columns
+  .anova_kwargs()                      # terms=/term_names= for ps.anova_table (one row per term)
+  .design(df), .to_dicts()
+ps.box_cox(y, *x, lambdas=None, add_intercept=True, conf_level=0.95)
+  # struct lambda, max_log_likelihood, ci_lower, ci_upper, lambdas[], log_likelihood[], n_observations
+ps.box_cox_transform(y, lambda_), ps.box_cox_inverse(z, lambda_)
+ps.smearing_estimate(lp, residuals, transform="log"|"box_cox"|"sqrt"|"identity", *, lambda_=0.0,
+                     statistic="mean"|"median"|"quantile"|"fitted", q=0.5)
+ps.areg(y, *x, nk=4, x_types=None, y_type="s")   # struct r_squared, mad, med, x/y_coefficients ...
+Areg(nk=4, x_types=None, y_type="s").fit(X, y)    # Hmisc::areg; types "s" spline, "l" linear, "c" categorical
+  .r_squared, .transformed_y, .transformed_x, .linear_predictors, .residuals, .y_knots, .x_bases()
+  .transform_y(y), .predict(X), .inverse_y(t), .bootstrap(indices=None, n_boot=100, seed=42)
+```
 
 ### Regression Expression — Core Fit
 
@@ -2464,6 +2492,65 @@ print(res.select("grp", pl.col("med").struct.field("acme", "acme_ci_lower", "acm
                                                    "prop_mediated")))
 ```
 
+### Example 24: Restricted cubic splines, Terms, Box-Cox and areg (0.14.0)
+
+```python
+import numpy as np
+import polars as pl
+import polars_statistics as ps
+from polars_statistics import Areg
+
+rng = np.random.default_rng(5)
+n = 400
+df = pl.DataFrame({
+    "site": rng.choice(["a", "b"], n),
+    "age": rng.uniform(20, 80, n),
+    "sex": rng.integers(0, 2, n).astype(float),
+    "bmi": rng.normal(27, 4, n),
+})
+df = df.with_columns(
+    (120 + 10 * (pl.col("age") / 30).sin() + 4 * pl.col("sex")
+     + 0.8 * (pl.col("bmi") - 30).clip(lower_bound=0)
+     + pl.Series(rng.normal(0, 3, n))).alias("sbp")
+)
+
+# rms-style model: age as a 4-knot restricted cubic spline, bmi as a linear spline
+fit = df.select(ps.ols_formula("sbp ~ rcs(age, 4) + sex + lsp(bmi, c(30))").alias("m"))
+print(fit["m"][0]["coefficients"])          # age, age', age'', sex, bmi, bmi'
+
+# knots are placed per group, just like poly() centring
+per_site = df.group_by("site").agg(ps.ols_formula("sbp ~ rcs(age, 4) + sex").alias("m"))
+knots = df.group_by("site").agg(ps.rcs_knots("age", 4).alias("knots"))
+
+# Terms: which columns belong to which term -> per-term ANOVA (3 df for age)
+t = ps.terms("sbp ~ rcs(age, 4) + sex")
+print(t["age"].columns, t["age"].nonlinear_columns)      # (0, 1, 2) (1, 2)
+tab = df.select(ps.anova_table(t.response, *t.exprs, **t.anova_kwargs()).alias("a"))["a"][0]
+print(tab["term"], tab["df"])
+
+# evaluate the training spline on new data with frozen knots
+k = df.select(ps.rcs_knots("age", 4))["age"][0].to_list()
+new = pl.DataFrame({"age": [25.0, 50.0, 75.0]})
+print(new.select(ps.rcs("age", knots=k).struct.unnest()))
+
+# Box-Cox profile for a positive response, transform, smearing back
+y = np.exp(0.5 + 0.02 * df["age"].to_numpy() + rng.normal(0, 0.3, n))
+dfy = df.with_columns(pl.Series("y", y))
+bc = dfy.select(ps.box_cox("y", "age", "sex").alias("bc"))["bc"][0]
+print(round(bc["lambda"], 2), bc["ci_lower"], bc["ci_upper"])    # lambda near 0: log
+X = np.column_stack([np.ones(n), dfy["age"].to_numpy(), dfy["sex"].to_numpy()])
+beta, *_ = np.linalg.lstsq(X, np.log(y), rcond=None)
+lp = X @ beta
+mean_y = pl.DataFrame({"lp": lp, "r": np.log(y) - lp}).select(
+    ps.smearing_estimate("lp", "r", "log").alias("mean_y")
+)
+
+# areg: optimal transformations of both sides (Hmisc::areg)
+a = Areg(nk=4, x_types=["s", "l"]).fit(dfy.select("age", "sex").to_numpy(), y)
+print(round(a.r_squared, 3), a.x_df, a.y_df)
+back = a.inverse_y(a.linear_predictors[:5])               # back to the y scale
+```
+
 ## Gotchas / Notes
 
 **Intercept kwarg deprecation.** Use `add_intercept=True/False` in all new code. The old parameter name emits `FutureWarning` at runtime. Both names are accepted for backward compatibility, but `add_intercept=` is the current name.
@@ -2513,6 +2600,20 @@ print(res.select("grp", pl.col("med").struct.field("acme", "acme_ci_lower", "acm
 **Huber/RANSAC inference is PyModel-only — no expression form.** `compute_inference`/`confidence_level` and the inference getters exist only on the `Huber`/`RANSAC` PyModel classes. `ps.huber(...)` (the expression) does not expose them.
 
 **Rust `rlib` callers: new NegBin/RLS options arrive via additive `*_fit_with` functions.** If you consume `polars-statistics` as a Rust `rlib` (not through Python), `estimate_dispersion` and `initial_p_diagonal` are reachable through new `negative_binomial_fit_with`/`rls_fit_with` (and their `_summary`/`_predict` counterparts), which take an additional named kwargs struct. Every pre-existing `pub fn *_fit` signature is unchanged — this is purely additive.
+
+### v0.14.0 notes (splines, Terms, Box-Cox, areg)
+
+- `ps.rcs(x, n_knots)` has a fixed width (`n_knots - 1` columns). With too few distinct
+  values R silently places fewer knots; `ps.rcs` raises and names the count that works
+  (`ps.rcs_knots` shows R's knots).
+- Data-driven knots are computed per group / per frame. To score new data with the training
+  spline, pass `knots=` (from `ps.rcs_knots` / `ps.bspline_knots`).
+- `ps.bspline` is scikit-learn's `SplineTransformer`, not R's `splines::bs`. The formula term
+  `bs()` drops the bias column by default (the model has an intercept).
+- Spline terms can't be part of an interaction yet (`rcs(x, 4):z`, `%ia%`); the parser
+  raises. `ps.Terms` rejects duplicate term names.
+- `smearing_estimate` takes only named inverse transforms (log, box_cox, sqrt, identity), not
+  a Python callable.
 
 ### v0.12.0 notes
 
