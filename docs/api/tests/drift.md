@@ -1,7 +1,7 @@
 # Data Drift
 
 Measures and tests of how far a current sample has moved from a reference sample, for
-monitoring features and model inputs. New in 0.13.0. They wrap the `drift` module of
+monitoring features and model inputs. New in 0.14.0. They wrap the `drift` module of
 `anofox-statistics` 0.10.1, a port of evidently's `stattests` validated against R
 (philentropy, transport, `prop.test`, `chisq.test`) and scipy.
 

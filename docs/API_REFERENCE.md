@@ -8,9 +8,11 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
-## New in 0.12.0
+## New in 0.14.0
 
-Model evaluation and four model families from `anofox-statistics` 0.10.1 /
+0.12.0 and 0.13.0 were not published; their additions ship in 0.14.0. Model evaluation,
+four model families, data drift, model monitoring, and regression splines and
+transformations, all from `anofox-statistics` 0.10.1 /
 `anofox-regression` 0.12.2 (the engines are unchanged since 0.10.0). The modular pages
 hold the full signatures and output structs; this list is only an index.
 
@@ -38,9 +40,29 @@ hold the full signatures and output structs; this list is only an index.
 - **Causal mediation** — the `Mediation` class (`mediation::mediate` for linear models)
   and the `mediate` / `mediate_summary` expressions. See
   [Causal Mediation](api/regression/mediation.md).
+- **Data drift** — binned divergences `psi`, `kl_divergence`, `jensen_shannon`,
+  `hellinger` and `binned_proportions`; category drift tests `tvd_test`, `drift_z_test`,
+  `chisq_drift`, `g_drift`; evidently's `column_drift` (18 tests) and `dataset_drift`;
+  `energy_distance_1d`, `empirical_mmd_bandwidth`; and the Python helper `drift_report`.
+  See [Data Drift](api/tests/drift.md).
+- **Model monitoring** — the fitted-reference classes `IsotonicCalibrator`,
+  `PlattCalibrator`, `PCA`, `ReconstructionDrift` and `CBPE`; the expressions `calibrate`,
+  `pca_transform`, `pca_reconstruct`, `pca_reconstruction_error`, `reconstruction_error`,
+  `reconstruction_row_errors`, `cbpe_estimate`, `threshold_band`, `threshold_alert`,
+  `realized_performance`; embedding drift `embedding_distance_drift`,
+  `embedding_ratio_drift`, `embedding_mmd_drift`, `embedding_mmd_bandwidth`. See
+  [Model Monitoring](api/tests/monitoring.md) and
+  [Monitoring Classes](api/classes/monitoring.md).
+- **Regression splines and terms** — `rcs`, `rcs_knots`, `rcs_restate`, `lsp`, `bspline`,
+  `bspline_knots`; the formula terms `rcs()`, `lsp()` and `bs()`; and `Terms` /
+  `terms()`, which maps each term to its design columns. See
+  [Regression Splines & Terms](api/regression/splines.md).
+- **Response transformations** — `box_cox`, `box_cox_transform`, `box_cox_inverse`,
+  `smearing_estimate`, and `Hmisc::areg` as the `areg` expression and the `Areg` class.
+  See [Response Transformations](api/regression/transform.md).
 
 No behaviour changes: every existing function, class, default and output field is
-unchanged (see the [Migration Guide](migration.md#upgrading-from-011-to-012)).
+unchanged (see the [Migration Guide](migration.md#upgrading-from-011-to-014)).
 
 ## New in 0.11.0
 

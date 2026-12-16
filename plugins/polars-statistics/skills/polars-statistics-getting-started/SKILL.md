@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-getting-started
 description: Get started with polars-statistics — install the package, understand the two API styles (expressions vs. PyModel classes), choose the right model with the decision matrix, and migrate from sklearn.
-version: "0.11.0"
+version: "0.14.0"
 user-invocable: false
 ---
 
@@ -61,12 +61,13 @@ import polars as pl
 **Version check:**
 
 ```python
-print(ps.__version__)  # "0.11.0"
+print(ps.__version__)  # "0.14.0"
 ```
 
-### Version notes (0.12.0)
+### Version notes (0.14.0)
 
 - **Additive release:** no existing function, class, default or output field changed.
+  0.12.0 and 0.13.0 were not published; their work ships in 0.14.0.
 - **New model evaluation** (21 expressions): binary scores `auc` (with Dxy and the exact
   random-classifier `p_value`; weighted = `Hmisc::somers2`), `brier_score`, `log_loss`;
   curves `roc_curve`, `pr_curve`, `calibration_curve` (parallel list fields);
@@ -74,14 +75,25 @@ print(ps.__version__)  # "0.11.0"
   `classification_metrics(average=)`, `regression_metrics`, `ndcg_at_k`,
   `ranking_metrics`; Harrell's indexes `concordance`, `rcorr_cens`, `lrm_stats`,
   `val_prob`, `gini_md`, `effective_sample_size`, `r2_measures`, `nagelkerke_r2`. Binary
-  labels are boolean or 0 / 1, otherwise pass `pos_label=`. No partial AUC and no
-  probability calibrators yet. See `polars-statistics-hypothesis-tests`.
+  labels are boolean or 0 / 1, otherwise pass `pos_label=`. No partial AUC. See
+  `polars-statistics-hypothesis-tests`.
 - **New model families:** ordinal regression `Ordinal` / `ps.ordinal*` (`rms::orm`,
   `MASS::polr`), `ContinuationRatio` / `ps.continuation_ratio*`, `MultinomialLogistic` /
   `ps.multinomial_logistic*`, generalized least squares `GLS` / `ps.gls*` (`nlme::gls`)
   and causal mediation `Mediation` / `ps.mediate*` (`mediation::mediate`). String
   outcomes are coded in sorted order, `pl.Enum` outcomes in category order. See
   `polars-statistics-regression`.
+- **New data drift:** `psi`, `kl_divergence`, `jensen_shannon`, `hellinger`, category
+  drift tests (`tvd_test`, `drift_z_test`, `chisq_drift`, `g_drift`), evidently's
+  `column_drift` / `dataset_drift` and the `drift_report` helper. Each takes two columns
+  or one long column with `is_reference=`. See `polars-statistics-hypothesis-tests`.
+- **New model monitoring:** fitted references `IsotonicCalibrator`, `PlattCalibrator`,
+  `PCA`, `ReconstructionDrift`, `CBPE` (with `to_dict` / `from_dict`), passed to the
+  expressions through `model=`; `threshold_band` / `threshold_alert`; embedding drift. See
+  `polars-statistics-hypothesis-tests`.
+- **New splines and transformations:** `rcs`, `lsp`, `bspline` and their knot helpers;
+  formula terms `rcs()`, `lsp()`, `bs()`; `ps.terms` for per-term tests; `box_cox`,
+  `smearing_estimate`, `areg` / `Areg`. See `polars-statistics-regression`.
 
 ### Version notes (0.11.0)
 
@@ -264,15 +276,15 @@ Every PyModel class shares this interface:
 | Positive, right-skewed outcome (costs, durations) | `ps.gamma("y","x")` | `Gamma` | expression form new in 0.11.0 |
 | Has the distribution drifted? (distance + p-value) | `ps.wasserstein_test("x","y")` | — | `distance_normed` is evidently's drift score (0.11.0); see polars-statistics-hypothesis-tests |
 | Binary outcome | `ps.logistic("y","x")` | `Logistic`, `LogisticRegression` | `Logistic`=lower-level; `LogisticRegression`=sklearn-style |
-| Ordered outcome (low < medium < high, ratings, stages) | `ps.ordinal("grade","x")` / `ps.continuation_ratio(...)` | `Ordinal`, `ContinuationRatio` | R `rms::orm` / `MASS::polr` (0.12.0); cast a String outcome to `pl.Enum` for its order; see polars-statistics-regression |
-| Unordered multi-class outcome | `ps.multinomial_logistic("y","x")` | `MultinomialLogistic` | sklearn objective, `C=float("inf")` = `nnet::multinom` (0.12.0) |
-| Repeated measures with correlated errors within subjects | `ps.gls("y","x", group="id", correlation="ar1")` | `GLS` | R `nlme::gls` (0.12.0) |
-| Is a treatment effect mediated? (indirect effect) | `ps.mediate("y","m","x")` | `Mediation` | R `mediation::mediate`, linear models (0.12.0) |
-| How good is my classifier? (ROC, AUC vs. random, Brier) | `ps.auc("y","p")` / `ps.roc_curve("y","p")` / `ps.brier_score("y","p")` | — | per model: `group_by("model").agg(...)`; labels 0 / 1 or `pos_label=` (0.12.0); see polars-statistics-hypothesis-tests |
-| Is my predicted probability calibrated? / external validation of a risk model | `ps.calibration_curve("y","p")` / `ps.val_prob("y","p")` | — | sklearn reliability bins + Wilson CI; `rms::val.prob` (0.12.0) |
-| Precision / recall / F1 / MCC, confusion matrix | `ps.classification_metrics("y","pred", average="macro")` / `ps.confusion_matrix("y","pred")` | — | `average="binary"` with `pos_label=` (0.12.0) |
-| Point-forecast accuracy (MAE, RMSE, MAPE, R²) or ranking quality (NDCG@k, MAP) | `ps.regression_metrics("y","pred")` / `ps.ranking_metrics("q","rel","score", k=10)` | — | `mape` / `smape` are fractions (0.12.0) |
-| Harrell's C / Dxy of a risk score (also censored) | `ps.concordance("y","lp")` / `ps.rcorr_cens("time","event","pred")` | — | `survival::concordancefit` / `Hmisc::rcorr.cens` (0.12.0) |
+| Ordered outcome (low < medium < high, ratings, stages) | `ps.ordinal("grade","x")` / `ps.continuation_ratio(...)` | `Ordinal`, `ContinuationRatio` | R `rms::orm` / `MASS::polr` (0.14.0); cast a String outcome to `pl.Enum` for its order; see polars-statistics-regression |
+| Unordered multi-class outcome | `ps.multinomial_logistic("y","x")` | `MultinomialLogistic` | sklearn objective, `C=float("inf")` = `nnet::multinom` (0.14.0) |
+| Repeated measures with correlated errors within subjects | `ps.gls("y","x", group="id", correlation="ar1")` | `GLS` | R `nlme::gls` (0.14.0) |
+| Is a treatment effect mediated? (indirect effect) | `ps.mediate("y","m","x")` | `Mediation` | R `mediation::mediate`, linear models (0.14.0) |
+| How good is my classifier? (ROC, AUC vs. random, Brier) | `ps.auc("y","p")` / `ps.roc_curve("y","p")` / `ps.brier_score("y","p")` | — | per model: `group_by("model").agg(...)`; labels 0 / 1 or `pos_label=` (0.14.0); see polars-statistics-hypothesis-tests |
+| Is my predicted probability calibrated? / external validation of a risk model | `ps.calibration_curve("y","p")` / `ps.val_prob("y","p")` | — | sklearn reliability bins + Wilson CI; `rms::val.prob` (0.14.0) |
+| Precision / recall / F1 / MCC, confusion matrix | `ps.classification_metrics("y","pred", average="macro")` / `ps.confusion_matrix("y","pred")` | — | `average="binary"` with `pos_label=` (0.14.0) |
+| Point-forecast accuracy (MAE, RMSE, MAPE, R²) or ranking quality (NDCG@k, MAP) | `ps.regression_metrics("y","pred")` / `ps.ranking_metrics("q","rel","score", k=10)` | — | `mape` / `smape` are fractions (0.14.0) |
+| Harrell's C / Dxy of a risk score (also censored) | `ps.concordance("y","lp")` / `ps.rcorr_cens("time","event","pred")` | — | `survival::concordancefit` / `Hmisc::rcorr.cens` (0.14.0) |
 | Flexible GLM (25 families) | `ps.alm("y","x", distribution="normal")` | `ALM` | Augmented Linear Model |
 | Mixed effects | — | `GLMM()` | not available as expression |
 | Tidy coefficient table | `ps.ols_summary("y","x")` | `.to_dict()` | `List[Struct]` ready for `.explode().unnest()` |
@@ -508,7 +520,7 @@ Since 0.10.0, `OLS().fit(X, y)` with NaN in `X` or `y` silently drops those rows
 The expression API is unaffected and keeps following `null_policy`.
 
 **Version string vs. frontmatter version**
-`ps.__version__` and this skill's frontmatter `version` both read `"0.11.0"`. If an
+`ps.__version__` and this skill's frontmatter `version` both read `"0.14.0"`. If an
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,

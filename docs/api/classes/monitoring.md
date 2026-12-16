@@ -2,7 +2,7 @@
 
 Fit a monitoring reference once, then apply it to new data, either directly on numpy
 arrays or inside Polars through the expressions on [Model Monitoring](../tests/monitoring.md).
-New in 0.13.0.
+New in 0.14.0.
 
 Every class accepts lists, numpy arrays (any numeric or boolean dtype), Polars Series and,
 for matrices, Polars DataFrames. Labels and predictions are bool, or numbers where

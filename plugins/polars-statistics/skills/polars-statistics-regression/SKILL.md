@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-regression
 description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
-version: "0.11.0"
+version: "0.14.0"
 user-invocable: false
 ---
 
@@ -40,10 +40,10 @@ Route here when the task involves:
 - Testing for heteroskedasticity (`ps.breusch_pagan`, `ps.white_test`) or logistic separation (`ps.detect_separation`)
 - Leave-one-out / PRESS cross-validation without refitting (`press`, `Ridge.loo`, augment `loo_*` fields)
 - Partial-residual (component + residual) and added-variable plots (`partial_residuals`, `added_variable`)
-- Ordered outcomes — proportional odds / cumulative link models (`Ordinal`, `ps.ordinal`; R `rms::orm`, `MASS::polr`), continuation-ratio models, the proportional-odds score test, class probabilities, predicted means and quantiles (0.12.0)
-- Unordered multi-class outcomes — multinomial (softmax) logistic regression (`MultinomialLogistic`, `ps.multinomial_logistic`) (0.12.0)
-- Repeated measures / longitudinal data with correlated errors within subjects — GLS (`GLS`, `ps.gls`; R `nlme::gls` with AR(1), CAR(1), compound symmetry, spatial or unstructured correlation and varIdent/varPower/varExp) (0.12.0)
-- Causal mediation — how much of a treatment effect runs through a mediator (`Mediation`, `ps.mediate`; ACME, ADE, total effect, proportion mediated) (0.12.0)
+- Ordered outcomes — proportional odds / cumulative link models (`Ordinal`, `ps.ordinal`; R `rms::orm`, `MASS::polr`), continuation-ratio models, the proportional-odds score test, class probabilities, predicted means and quantiles (0.14.0)
+- Unordered multi-class outcomes — multinomial (softmax) logistic regression (`MultinomialLogistic`, `ps.multinomial_logistic`) (0.14.0)
+- Repeated measures / longitudinal data with correlated errors within subjects — GLS (`GLS`, `ps.gls`; R `nlme::gls` with AR(1), CAR(1), compound symmetry, spatial or unstructured correlation and varIdent/varPower/varExp) (0.14.0)
+- Causal mediation — how much of a treatment effect runs through a mediator (`Mediation`, `ps.mediate`; ACME, ADE, total effect, proportion mediated) (0.14.0)
 
 ## API Reference
 
@@ -1012,7 +1012,7 @@ polars-statistics-hypothesis-tests skill.
 
 ---
 
-### Group 10 — Ordinal, multinomial, GLS and mediation (0.12.0)
+### Group 10 — Ordinal, multinomial, GLS and mediation (0.14.0)
 
 ```python
 # verify: skip -- PyModel class reference (constructor type annotations and indented method chaining are illustrative, not valid Python)
@@ -1073,7 +1073,7 @@ Mediation(method="bootstrap", boot_ci="percentile", n_sims=1000, seed=42,
   .effects() -> {"acme": {estimate, std_error, statistic, p_value, ci_lower, ci_upper}, ...}
 ```
 
-**Expressions (0.12.0).** Same models per group / `.over()`; rows with a null in a used column
+**Expressions (0.14.0).** Same models per group / `.over()`; rows with a null in a used column
 are dropped. The outcome of the ordinal / multi-class expressions may be numeric, `pl.String`
 (lexicographic order) or `pl.Enum` (category order — use this for "low" < "medium" < "high").
 
@@ -1119,7 +1119,7 @@ ps.mediate(y, m, x, *covariates, method="bootstrap", boot_ci="percentile", n_sim
 ps.mediate_summary(y, m, x, *covariates, ...)   # tidy rows acme, ade, total, prop_mediated
 ```
 
-**Choosing a model for these outcomes (0.12.0).**
+**Choosing a model for these outcomes (0.14.0).**
 
 | Outcome / design | Use | R equivalent |
 |---|---|---|
@@ -2352,7 +2352,7 @@ print(full.lr_test(red), full.model_lr_test())
 print(full.score_contributions(X, time, event).shape)
 ```
 
-### Example 22: Ordinal (proportional odds), multinomial, GLS and mediation (0.12.0)
+### Example 22: Ordinal (proportional odds), multinomial, GLS and mediation (0.14.0)
 
 ```python
 import numpy as np
@@ -2413,7 +2413,7 @@ mdf = pl.DataFrame({"y": out, "m": med, "x": x})
 print(mdf.select(ps.mediate_summary("y", "m", "x", n_sims=200).alias("s")).explode("s").unnest("s"))
 ```
 
-### Example 23: Per-group ordinal checks, continuation ratio, GLS structures, mediation (0.12.0)
+### Example 23: Per-group ordinal checks, continuation ratio, GLS structures, mediation (0.14.0)
 
 ```python
 import numpy as np
@@ -2615,9 +2615,9 @@ back = a.inverse_y(a.linear_predictors[:5])               # back to the y scale
 - `smearing_estimate` takes only named inverse transforms (log, box_cox, sqrt, identity), not
   a Python callable.
 
-### v0.12.0 notes
+### v0.14.0 notes (ordinal, multinomial, GLS, mediation)
 
-All 0.12.0 additions are new classes and expressions; no existing output changed.
+All 0.14.0 additions are new classes and expressions; no existing output changed.
 
 **Ordinal sign convention.** `Ordinal` / `ps.ordinal` report `rms::orm`'s parametrisation,
 `P(Y >= y_{j+1}) = F(alpha_j + x'b)`, with decreasing `intercepts`: a positive coefficient means
@@ -2642,7 +2642,7 @@ keep it to a modest `k`. `ContinuationRatio` needs at least three levels.
 **Continuation-ratio sign is the opposite of `Ordinal`'s.** It models
 `logit P(Y = y_j | Y >= y_j)` (stopping at stage j), so a predictor that pushes towards higher
 stages gets a *negative* coefficient, while `Ordinal` gives it a positive one. Its `terms` and
-the `*_summary` rows of all the 0.12.0 expressions name predictors positionally (`x1..xp`), not
+the `*_summary` rows of all the 0.14.0 expressions name predictors positionally (`x1..xp`), not
 by column name.
 
 **Multinomial has no standard errors.** `MultinomialLogistic` fits sklearn's penalized

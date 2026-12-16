@@ -107,6 +107,18 @@ ps.classification_metrics("y_true", "y_pred", average="macro")  # also confusion
 ps.regression_metrics("y", "y_hat")    # MAE, RMSE, R², ...
 ps.concordance("y", "pred")            # Harrell's C / Dxy (also rcorr_cens, lrm_stats, val_prob)
 
+# Data drift: reference vs. current sample (or one column with is_reference=)
+ps.psi("ref", "cur")                   # also kl_divergence, jensen_shannon, hellinger
+ps.column_drift("ref", "cur")          # evidently's per-column decision (18 tests, auto choice)
+ps.tvd_test("ref_label", "cur_label")  # category drift; also drift_z_test, chisq_drift, g_drift
+
+# Model monitoring against a fitted reference (IsotonicCalibrator, PCA, CBPE, ...)
+ps.calibrate("score", model=calibrator)            # isotonic / Platt calibration
+ps.reconstruction_error(["f1", "f2", "f3"], model=drift)  # NannyML reconstruction drift
+ps.cbpe_estimate("score", model=cbpe)              # performance estimated without labels
+ps.threshold_band("auc")               # NannyML threshold bands; also threshold_alert
+ps.embedding_mmd_drift("emb_ref", "emb_cur")       # embedding drift (List / Array column)
+
 # Normality tests
 ps.shapiro_wilk("x")
 
@@ -238,6 +250,16 @@ ps.multinomial_logistic("species", "x1", "x2")         # unordered classes
 # Longitudinal data (nlme::gls) and causal mediation (mediation::mediate)
 ps.gls("y", "treat", group="subject", time="visit", correlation="ar1")
 ps.mediate("outcome", "mediator", "treat", "age", method="sobel")
+
+# Regression splines (rms::rcs / lsp, sklearn SplineTransformer), also as formula terms
+ps.rcs("age", 4)                                       # struct age, age', age''
+ps.ols_formula("sbp ~ rcs(age, 4) + sex + lsp(bmi, c(30))")
+ps.terms("sbp ~ rcs(age, 4) + sex").anova_kwargs()     # per-term chunk tests via anova_table
+
+# Response transformations: Box-Cox profile, smearing back-transform, Hmisc::areg
+ps.box_cox("y", "x1", "x2")
+ps.smearing_estimate("lp", "resid", "log")
+ps.areg("y", "x1", "x2", x_types=["s", "l"])
 
 # ALM - 25 distributions, loss/link/extra_parameter exposed
 ps.alm("y", "x1", "x2", distribution="laplace", loss="mle")
@@ -416,8 +438,10 @@ Available model classes:
 - **PenalizedGLM**: penalized / prior-regularized GLM (6 families, Normal/Laplace priors, ridge, offsets)
 - **AFT**: accelerated failure time survival regression (Weibull, exponential, log-normal, log-logistic; right censoring), with survival curves, quantiles and cluster-robust covariance
 - **CoxPH**: Cox proportional hazards (`survival::coxph`: Efron/Breslow ties, strata, weights, offsets, counting-process data), hazard ratios, `predict_survival`, residuals, `cox_zph`
-- **Ordinal / multi-class** (0.12.0): `Ordinal` (`rms::orm` / `MASS::polr`, five links, cluster-robust SEs, proportional-odds test), `ContinuationRatio`, `MultinomialLogistic`
-- **Longitudinal and causal** (0.12.0): `GLS` (`nlme::gls`: AR(1), CAR(1), compound symmetry, spatial, unstructured; varIdent / varPower / varExp), `Mediation` (`mediation::mediate`: ACME, ADE, proportion mediated)
+- **Ordinal / multi-class** (0.14.0): `Ordinal` (`rms::orm` / `MASS::polr`, five links, cluster-robust SEs, proportional-odds test), `ContinuationRatio`, `MultinomialLogistic`
+- **Longitudinal and causal** (0.14.0): `GLS` (`nlme::gls`: AR(1), CAR(1), compound symmetry, spatial, unstructured; varIdent / varPower / varExp), `Mediation` (`mediation::mediate`: ACME, ADE, proportion mediated)
+- **Transformations** (0.14.0): `Areg` (`Hmisc::areg` optimal transformations, bootstrap optimism)
+- **Monitoring** (0.14.0): `IsotonicCalibrator`, `PlattCalibrator`, `PCA`, `ReconstructionDrift`, `CBPE` — fitted references for the monitoring expressions, with `to_dict` / `from_dict`
 - **Inference** (0.11.0): `na_action=` on linear and GLM classes; GLM `cluster_vcov`, `lr_test`, `profile_confint`, `score_test`, `wald_test`; `Quantile.inference` / `predict_interval` / `process`
 - **Augmented**: `ALM` (25 distributions), `LmDynamic`, `Aid`
 
@@ -547,15 +571,23 @@ Every Polars expression has a `*_fit` Rust entry point in `polars_statistics::ex
   - `acf_fit`, `pacf_fit`, `ljung_box_fit`, `box_pierce_fit`, `durbin_watson_test_fit`
 - **New in 0.11.0 — statistics** (survival, `src/expressions/survival.rs`):
   - `kaplan_meier_fit`, `log_rank_fit`
-- **New in 0.12.0 — model evaluation** (`src/expressions/evaluation.rs`, `src/expressions/accuracy.rs`):
+- **New in 0.14.0 — model evaluation** (`src/expressions/evaluation.rs`, `src/expressions/accuracy.rs`):
   - `auc_fit`, `brier_score_fit`, `log_loss_fit`, `roc_curve_fit`, `pr_curve_fit`, `calibration_curve_fit`, `auc_null_quantile_fit`, `auc_null_p_value_fit`
   - `confusion_matrix_fit`, `classification_metrics_fit`, `regression_metrics_fit`, `ndcg_at_k_fit`, `ranking_metrics_fit`
   - `concordance_fit`, `rcorr_cens_fit`, `lrm_stats_fit`, `val_prob_fit`, `gini_md_fit`, `effective_sample_size_fit`, `r2_measures_fit`, `nagelkerke_r2_fit`
-- **New in 0.12.0 — regression** (`src/expressions/ordinal.rs`, `gls.rs`, `mediation.rs`):
+- **New in 0.14.0 — regression** (`src/expressions/ordinal.rs`, `gls.rs`, `mediation.rs`):
   - `ordinal_fit`, `ordinal_summary_fit`, `ordinal_predict_fit`, `ordinal_predict_proba_fit`, `ordinal_po_test_fit`
   - `continuation_ratio_fit`, `continuation_ratio_summary_fit`, `continuation_ratio_predict_fit`
   - `multinomial_logistic_fit`, `multinomial_logistic_predict_fit`
   - `gls_fit`, `gls_summary_fit`, `gls_predict_fit`, `mediate_fit`, `mediate_summary_fit`
+- **New in 0.14.0 — drift and monitoring** (`src/expressions/drift.rs`, `monitoring.rs`, `embedding.rs`):
+  - `psi_fit`, `kl_divergence_fit`, `jensen_shannon_fit`, `hellinger_fit`, `binned_proportions_fit`
+  - `tvd_test_fit`, `drift_z_test_fit`, `chisq_drift_fit`, `g_drift_fit`, `column_drift_fit`, `dataset_drift_fit`, `energy_distance_1d_fit`, `empirical_mmd_bandwidth_fit`
+  - `calibrate_fit`, `pca_transform_fit`, `pca_reconstruct_fit`, `pca_reconstruction_error_fit`, `reconstruction_error_fit`, `reconstruction_row_errors_fit`, `threshold_band_fit`, `cbpe_estimate_fit`, `realized_performance_fit`
+  - `embedding_distance_drift_fit`, `embedding_ratio_drift_fit`, `embedding_mmd_drift_fit`, `embedding_mmd_bandwidth_fit`
+- **New in 0.14.0 — splines and transformations** (`src/expressions/splines.rs`, `transform.rs`):
+  - `rcs_fit`, `rcs_knots_fit`, `lsp_fit`, `bspline_fit`, `bspline_knots_fit`
+  - `box_cox_fit`, `smearing_estimate_fit`, `areg_fit`
 - **New in 0.10.0 — regression** (existing `*_fit` signatures unchanged):
   - `breusch_pagan_fit`, `white_test_fit`, `detect_separation_fit`, `nested_f_test_fit`, `anova_table_fit`
   - `ols_predict_fit_se`, `wls_predict_fit_se`, `{logistic,poisson,tweedie,probit,cloglog}_predict_fit_se`
