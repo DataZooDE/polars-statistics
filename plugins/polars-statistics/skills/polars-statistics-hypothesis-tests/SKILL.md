@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-hypothesis-tests
 description: Use polars-statistics hypothesis tests — run one-sample / two-sample / paired t-tests, Mann-Whitney, Kruskal-Wallis, normality tests, correlation tests, chi-square, Fisher's exact, TOST equivalence tests, two-sample KS / Anderson-Darling k-sample / Cramér-von Mises / Epps-Singleton distribution tests, MMD (several kernels, univariate or multivariate), energy distance, Wasserstein distance and its permutation test, effect sizes (Cohen's d, rank-biserial), Jarque-Bera normality, ACF/PACF, Ljung-Box/Box-Pierce and Durbin-Watson autocorrelation tests, Kaplan-Meier survival curves and the log-rank test, IID or block (stationary/circular/moving-block) bootstrap confidence intervals, Diebold-Mariano / SPA / Model Confidence Set forecast comparison, or model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value, Brier, log-loss, confusion matrix and classification / regression / ranking metric suites, Harrell's concordance, rcorr.cens, lrm stats and val.prob), or data drift monitoring (PSI, Kullback-Leibler, Jensen-Shannon, Hellinger, TVD / z / chi-squared / G drift tests, evidently-style column_drift, dataset_drift and drift_report), or model monitoring against a fitted reference (isotonic / Platt score calibration, PCA, NannyML-style reconstruction drift, threshold bands, CBPE performance estimation without labels, embedding drift) as Polars expressions.
-version: "0.11.0"
+version: "0.14.0"
 user-invocable: false
 ---
 
@@ -13,9 +13,9 @@ function in `exprs/parametric.py`, `nonparametric.py`, `distributional.py`, `cor
 `categorical.py`, `modern.py`, `tost.py`, `resampling.py`, `timeseries.py`, `survival.py`,
 and `forecast.py`, excluding the three ANOVA builders documented under polars-statistics-anova
 and private `_`-prefixed helpers), plus 21 model-evaluation functions in `exprs/evaluation.py`
-(new in 0.12.0, Group M), 14 data-drift functions in `exprs/drift.py` (new in 0.13.0,
+(new in 0.14.0, Group M), 14 data-drift functions in `exprs/drift.py` (new in 0.14.0,
 Group N), and 14 monitoring functions in `exprs/monitoring.py` / `exprs/embedding.py` with
-five fitted-reference classes (new in 0.13.0, Group O). Expression functions integrate
+five fitted-reference classes (new in 0.14.0, Group O). Expression functions integrate
 with Polars `group_by`, `over`, and lazy pipelines; PyModel classes follow an sklearn-style
 `.fit(x, y)` interface on NumPy arrays.
 
@@ -698,7 +698,7 @@ Notes:
   Cox PH (`ps.coxph`, `CoxPH`) or AFT (`ps.aft`, `AFT`) — see the survival section of
   polars-statistics-regression.
 
-### Group M — Model Evaluation (`exprs/evaluation.py`, new in 0.12.0)
+### Group M — Model Evaluation (`exprs/evaluation.py`, new in 0.14.0)
 
 ```python
 # verify: skip -- function signature reference (not runnable Python; no DataFrame context)
@@ -768,16 +768,16 @@ Key keyword arguments:
 | `weights` | `auc`, `brier_score`, `concordance`, `lrm_stats` | case weights; weighted `auc` is `Hmisc::somers2` and its `p_value` is NaN, weighted `brier_score` is the rms `Brier` |
 | `k`, `min_relevance`, `include_no_feedback` | `ndcg_at_k`, `ranking_metrics` | cut-off; an item is relevant when `relevance >= min_relevance` (default `> 0`); keep queries with no relevant item in the averages |
 
-Not available in 0.12.0:
+Not available in 0.14.0:
 - **Partial AUC** (pROC `partial.auc`, sklearn `max_fpr`) — compute it from `roc_curve`.
-- **Probability calibrators** (`IsotonicCalibrator`, `PlattCalibrator`) — planned for
-  0.13; `calibration_curve` / `val_prob` only *measure* calibration.
+- `calibration_curve` / `val_prob` only *measure* calibration; to *recalibrate* scores use
+  `IsotonicCalibrator` / `PlattCalibrator` and `ps.calibrate` (Group O).
 - Fitting the classifier itself (logistic, ordinal, multinomial) lives in
   polars-statistics-regression; feed its predictions to these functions.
 
 ---
 
-### Group N — Data Drift (`exprs/drift.py`, new in 0.13.0)
+### Group N — Data Drift (`exprs/drift.py`, new in 0.14.0)
 
 ```python
 # verify: skip -- function signature reference (not runnable Python; no DataFrame context)
@@ -826,7 +826,7 @@ Notes:
 
 ---
 
-### Group O — Model Monitoring (`exprs/monitoring.py`, `exprs/embedding.py`, new in 0.13.0)
+### Group O — Model Monitoring (`exprs/monitoring.py`, `exprs/embedding.py`, new in 0.14.0)
 
 Fit a reference once with a class, then pass it as `model=` (the object or its
 `to_dict()`); the fitted numbers travel into the plugin, so `group_by("chunk")` scores
@@ -1442,7 +1442,7 @@ print(lr.explode(["groups", "n", "observed", "expected"]))
 ```
 
 
-### Example 15: Evaluating a classifier and a risk model (0.12.0)
+### Example 15: Evaluating a classifier and a risk model (0.14.0)
 ```python
 import polars as pl
 import polars_statistics as ps
@@ -1490,7 +1490,7 @@ assert abs(v["c"][0] - c["c"][0]) < 1e-12        # same ROC area
 print(v.select("c", "brier", "intercept", "slope", "eavg"))
 ```
 
-### Example 16: Monitoring feature drift (0.13.0)
+### Example 16: Monitoring feature drift (0.14.0)
 ```python
 import polars as pl
 import polars_statistics as ps
@@ -1536,7 +1536,7 @@ tests = seg.select(
 assert tests["chisq"].struct.field("p_value")[0] < 0.05
 ```
 
-### Example 17: Monitoring a classifier without labels (0.13.0)
+### Example 17: Monitoring a classifier without labels (0.14.0)
 ```python
 import numpy as np
 import polars as pl

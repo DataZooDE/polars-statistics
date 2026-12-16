@@ -3,11 +3,12 @@
 This page documents API changes that require you to update existing code, with
 old-vs-new examples side by side.
 
-## Upgrading from 0.11 to 0.12
+## Upgrading from 0.11 to 0.14
 
-0.12.0 is an additive release: no existing function, class, default or output field
-changed, and the backing crates (`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2)
-are the same as in 0.11. Upgrading needs no code changes. What is new:
+0.12.0 and 0.13.0 were not published; their work ships in 0.14.0. 0.14.0 is an additive
+release: no existing function, class, default or output field changed, and the backing
+crates (`anofox-statistics` 0.10.1, `anofox-regression` 0.12.2) are the same as in 0.11.
+Upgrading needs no code changes. What is new:
 
 | Area | What is new | Where |
 |------|-------------|-------|
@@ -16,6 +17,10 @@ are the same as in 0.11. Upgrading needs no code changes. What is new:
 | Multi-class outcomes | `MultinomialLogistic` class; `multinomial_logistic`, `multinomial_logistic_predict` | [Ordinal & Multi-class](api/regression/ordinal.md#multinomial-logistic-regression) |
 | Longitudinal data | `GLS` class (`nlme::gls`); `gls`, `gls_summary`, `gls_predict` | [GLS](api/regression/gls.md) |
 | Causal mediation | `Mediation` class (`mediation::mediate`); `mediate`, `mediate_summary` | [Causal Mediation](api/regression/mediation.md) |
+| Data drift | `psi`, `kl_divergence`, `jensen_shannon`, `hellinger`, `binned_proportions`, `tvd_test`, `drift_z_test`, `chisq_drift`, `g_drift`, `column_drift`, `dataset_drift`, `energy_distance_1d`, `empirical_mmd_bandwidth`; the `drift_report` helper | [Data Drift](api/tests/drift.md) |
+| Model monitoring | `IsotonicCalibrator`, `PlattCalibrator`, `PCA`, `ReconstructionDrift`, `CBPE` classes; `calibrate`, `pca_transform`, `pca_reconstruct`, `pca_reconstruction_error`, `reconstruction_error`, `reconstruction_row_errors`, `cbpe_estimate`, `threshold_band`, `threshold_alert`, `realized_performance`, `embedding_distance_drift`, `embedding_ratio_drift`, `embedding_mmd_drift`, `embedding_mmd_bandwidth` | [Model Monitoring](api/tests/monitoring.md) |
+| Regression splines | `rcs`, `rcs_knots`, `rcs_restate`, `lsp`, `bspline`, `bspline_knots`; formula terms `rcs()`, `lsp()`, `bs()`; `Terms` / `terms()` | [Regression Splines & Terms](api/regression/splines.md) |
+| Response transformations | `box_cox`, `box_cox_transform`, `box_cox_inverse`, `smearing_estimate`; `Areg` class and `areg` (`Hmisc::areg`) | [Response Transformations](api/regression/transform.md) |
 
 One convention to know for the new ordinal and multi-class expressions: String outcomes
 are coded in sorted order and `pl.Enum` outcomes in category order; the classes take

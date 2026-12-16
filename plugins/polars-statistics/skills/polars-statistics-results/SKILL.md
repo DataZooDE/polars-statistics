@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-results
 description: Consume polars-statistics expression results — extract struct fields, unnest result columns, call to_dict() and summary() on PyModel classes, handle PyRuntimeError for unfitted models, or work with the typed .pyi API.
-version: "0.11.0"
+version: "0.14.0"
 user-invocable: false
 ---
 
@@ -381,7 +381,7 @@ assert zph["term"].to_list() == [["x1", "x2"]] and zph["global_df"][0] == 2
 
 ---
 
-### Model-family output fields (0.12.0: ordinal, multinomial, GLS, mediation)
+### Model-family output fields (0.14.0: ordinal, multinomial, GLS, mediation)
 
 Fields are `Float64` unless noted; `List` means `List[Float64]`. Per-coefficient lists keep
 the order shown; summary rows name predictors positionally (`x1..xp`), not by column.

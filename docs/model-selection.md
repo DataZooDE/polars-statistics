@@ -71,7 +71,7 @@ mean (overdispersion), switch to `NegativeBinomial`.
 
 ## Ordered, multi-class, longitudinal & mediation models
 
-*New in 0.12.0.* Each has a Python class and Polars expressions.
+*New in 0.14.0.* Each has a Python class and Polars expressions.
 
 | Model | Response / design | Interpretability | Speed | Formula |
 |-------|-------------------|:----------------:|:-----:|:-------:|
@@ -92,7 +92,7 @@ assumption with `ordinal_po_test` and fall back to `MultinomialLogistic` (no ord
 ## Model evaluation
 
 To judge a fitted model rather than pick one, see [Model Evaluation](api/tests/evaluation.md)
-(*new in 0.12.0*): discrimination (`auc`, `concordance`, `roc_curve`), calibration
+(*new in 0.14.0*): discrimination (`auc`, `concordance`, `roc_curve`), calibration
 (`calibration_curve`, `val_prob`, `brier_score`), Harrell's `lrm_stats`, and
 classification / regression / ranking metric suites.
 

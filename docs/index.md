@@ -12,20 +12,30 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 - **Data Drift** — PSI, Kullback-Leibler, Jensen-Shannon and Hellinger divergences, category drift tests, and evidently's per-column and dataset drift decisions
 - **Model Monitoring** — isotonic and Platt calibration, PCA, NannyML's reconstruction drift, threshold bands and CBPE performance estimation against a fitted reference, and embedding drift
 - **Regression Models** — OLS, Ridge, Elastic Net, WLS, Quantile, Isotonic, GLMs, ALM (24+ distributions), survival (Cox PH, AFT), ordinal (proportional odds / `orm`, continuation ratio), multinomial logistic, GLS for longitudinal data, and causal mediation analysis
-- **Formula Syntax** — R-style formulas with polynomial and interaction effects
+- **Formula Syntax** — R-style formulas with polynomial, interaction and regression-spline terms (`rcs`, `lsp`, `bs`)
 - **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
 - **High Performance** — Rust-powered with zero-copy data transfer and automatic parallelization
 
-## What's New in 0.12.0
+## What's New in 0.14.0
 
-Model evaluation (ROC / PR / calibration curves, AUC with its random-classifier p-value,
-Brier and log-loss, classification / regression / ranking metric suites, Harrell's
-`concordance`, `rcorr_cens`, `lrm_stats` and `val_prob`) and four new model families:
-ordinal regression (`Ordinal` as `rms::orm` / `MASS::polr`, `ContinuationRatio`),
-multinomial logistic regression, generalized least squares for longitudinal data (`GLS`,
-as `nlme::gls`) and causal mediation analysis (`Mediation`, as `mediation::mediate`).
-The release is additive — see [Upgrading from 0.11 to 0.12](migration.md#upgrading-from-011-to-012)
-and the [New in 0.12.0](API_REFERENCE.md#new-in-0120) index.
+- **Model evaluation:** ROC / PR / calibration curves, AUC with its random-classifier
+  p-value, Brier and log-loss, classification / regression / ranking metric suites, and
+  Harrell's `concordance`, `rcorr_cens`, `lrm_stats` and `val_prob`.
+- **Four model families:** ordinal regression (`Ordinal` as `rms::orm` / `MASS::polr`,
+  `ContinuationRatio`), multinomial logistic regression, generalized least squares for
+  longitudinal data (`GLS`, as `nlme::gls`) and causal mediation analysis (`Mediation`, as
+  `mediation::mediate`).
+- **Data drift:** PSI, Kullback-Leibler, Jensen-Shannon and Hellinger divergences,
+  category drift tests, and evidently's per-column and dataset drift decisions.
+- **Model monitoring:** isotonic and Platt calibrators, PCA and NannyML's reconstruction
+  drift, threshold bands, CBPE performance estimation without labels, and embedding drift.
+- **Splines and transformations:** `rms`-style restricted cubic and linear splines and
+  B-splines, also as formula terms, the `Terms` structure for per-term tests, Box–Cox,
+  smearing back-transformation and `Hmisc::areg`.
+
+0.12.0 and 0.13.0 were not published; their work ships in 0.14.0. The release is
+additive — see [Upgrading from 0.11 to 0.14](migration.md#upgrading-from-011-to-014) and
+the [New in 0.14.0](API_REFERENCE.md#new-in-0140) index.
 
 ## What's New in 0.11.0
 

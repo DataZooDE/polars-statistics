@@ -1,7 +1,7 @@
 # Model Monitoring
 
 Tools to monitor a model in production after it has been checked on a reference
-period. New in 0.13.0. They wrap the calibrators, the PCA and the `monitoring` module of
+period. New in 0.14.0. They wrap the calibrators, the PCA and the `monitoring` module of
 `anofox-statistics` 0.10.1, validated against NannyML 0.13.1, scikit-learn and R
 `prcomp`:
 

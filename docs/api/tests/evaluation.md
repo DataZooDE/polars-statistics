@@ -1,7 +1,7 @@
 # Model Evaluation
 
 Scores, curves and metric suites for evaluating predictions, plus Harrell's predictive
-accuracy indexes. New in 0.12.0. They wrap `anofox-statistics` 0.10.1 (`classification` and
+accuracy indexes. New in 0.14.0. They wrap `anofox-statistics` 0.10.1 (`classification` and
 `metrics`, validated against scikit-learn, pROC, yardstick and evidently) and
 `anofox-regression` 0.12.2 (`diagnostics::accuracy`, validated against Hmisc, rms and
 survival).
