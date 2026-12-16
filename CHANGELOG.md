@@ -58,6 +58,33 @@ New page: [Data Drift](docs/api/tests/drift.md).
 - Validated against the upstream `drift_reference.csv` fixture (philentropy, transport,
   `prop.test`, `chisq.test`, scipy).
 
+#### Monitoring
+
+New pages: [Model Monitoring](docs/api/tests/monitoring.md) and
+[Monitoring Classes](docs/api/classes/monitoring.md).
+
+- **Fitted-reference classes**, each with `to_dict` / `from_dict` persistence:
+  - `IsotonicCalibrator` and `PlattCalibrator` (scikit-learn's isotonic and sigmoid
+    calibration).
+  - `PCA` (R `prcomp`, optionally scaled): `transform`, `reconstruct`,
+    `reconstruction_error`, `n_components_for_variance`.
+  - `ReconstructionDrift` (NannyML's `DataReconstructionDriftCalculator`): `row_errors`,
+    `chunk_error`, `thresholds`.
+  - `CBPE` (NannyML's confidence-based performance estimation): `estimate`, `realized`.
+- **Expressions that take a fitted model** through `model=` (the object or its
+  `to_dict()`), so `group_by(chunk)` scores every chunk against one reference:
+  `calibrate`, `pca_transform`, `pca_reconstruct`, `pca_reconstruction_error`,
+  `reconstruction_error`, `reconstruction_row_errors` and `cbpe_estimate`; matrices as a
+  list of columns or one `List` / `Array` column.
+- **Thresholds:** `threshold_band` (NannyML's standard-deviation, constant and relative
+  thresholds with value limits), `threshold_alert` and `realized_performance`.
+- **Embedding drift:** `embedding_distance_drift` (euclidean, cosine, cityblock,
+  chebyshev), `embedding_ratio_drift`, `embedding_mmd_drift` (fixed or bootstrap
+  thresholds) and `embedding_mmd_bandwidth`.
+- Validated against the upstream fixtures `monitoring_nannyml_reference.csv`
+  (NannyML 0.13.1, scikit-learn), `monitoring_r_reference.csv`, `pca_mmd_reference.csv`
+  (R `prcomp`) and the embedding case of `drift_reference.csv`.
+
 #### Models
 
 - **Ordinal (cumulative link) models**, as `rms::orm` / `lrm` / `MASS::polr`: the

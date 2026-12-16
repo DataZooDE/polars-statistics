@@ -21,6 +21,9 @@ pub(crate) mod model_info;
 // Shared `na_action` (R na.action) parsing and na.exclude padding.
 pub(crate) mod na_action;
 
+// Shared input / persistence helpers of the monitoring classes.
+pub(crate) mod monitoring_common;
+
 // Regression models
 mod py_aid;
 mod py_alm;
@@ -63,6 +66,13 @@ mod py_gls;
 mod py_mediation;
 mod py_multinomial_logistic;
 mod py_ordinal;
+
+// Monitoring models (calibrators, PCA, reconstruction drift, CBPE)
+mod py_cbpe;
+mod py_isotonic_calibrator;
+mod py_pca;
+mod py_platt_calibrator;
+mod py_reconstruction_drift;
 
 // Statistical test models
 mod py_brown_forsythe;
@@ -120,6 +130,13 @@ pub use py_gls::PyGLS;
 pub use py_mediation::PyMediation;
 pub use py_multinomial_logistic::PyMultinomialLogistic;
 pub use py_ordinal::PyOrdinal;
+
+// Monitoring model exports
+pub use py_cbpe::PyCBPE;
+pub use py_isotonic_calibrator::PyIsotonicCalibrator;
+pub use py_pca::PyPCA;
+pub use py_platt_calibrator::PyPlattCalibrator;
+pub use py_reconstruction_drift::PyReconstructionDrift;
 
 // Statistical test model exports
 pub use py_brown_forsythe::PyBrownForsythe;
