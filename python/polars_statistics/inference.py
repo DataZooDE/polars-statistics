@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from polars_statistics._polars_statistics import _wald_test
 
 
@@ -51,6 +49,13 @@ def wald_test(
     >>> b = np.r_[m.intercept, m.coefficients]
     >>> ps.wald_test(b, m.vcov(), [[0, 1, -1]])            # beta1 = beta2
     """
+    # numpy is an optional dependency: import it here so that importing
+    # polars_statistics works without it.
+    try:
+        import numpy as np
+    except ImportError as e:  # pragma: no cover - exercised by the no-numpy CI job
+        raise ImportError("wald_test needs numpy: pip install 'polars-statistics[numpy]'") from e
+
     c = np.atleast_2d(np.asarray(contrast, dtype=np.float64))
     r = None if rhs is None else np.atleast_1d(np.asarray(rhs, dtype=np.float64))
     return _wald_test(

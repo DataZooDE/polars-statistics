@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-getting-started
 description: Get started with polars-statistics — install the package, understand the two API styles (expressions vs. PyModel classes), choose the right model with the decision matrix, and migrate from sklearn.
-version: "0.14.0"
+version: "0.14.1"
 user-invocable: false
 ---
 
@@ -61,7 +61,7 @@ import polars as pl
 **Version check:**
 
 ```python
-print(ps.__version__)  # "0.14.0"
+print(ps.__version__)  # "0.14.1"
 ```
 
 ### Version notes (0.14.0)
@@ -520,7 +520,7 @@ Since 0.10.0, `OLS().fit(X, y)` with NaN in `X` or `y` silently drops those rows
 The expression API is unaffected and keeps following `null_policy`.
 
 **Version string vs. frontmatter version**
-`ps.__version__` and this skill's frontmatter `version` both read `"0.14.0"`. If an
+`ps.__version__` and this skill's frontmatter `version` both read `"0.14.1"`. If an
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,

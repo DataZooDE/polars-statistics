@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-16
+
+### Fixed
+
+- `import polars_statistics` failed with `ModuleNotFoundError: numpy` when numpy was not
+  installed (since 0.11.0). numpy is an optional extra (`polars-statistics[numpy]`):
+  `wald_test` now imports it when called and says how to install it if it is missing.
+  CI now checks that the built wheel imports and runs without numpy.
+
 ## [0.14.0] - 2026-12-16
 
 0.12.0 and 0.13.0 were not published; their work ships in this release. The backing
@@ -1338,7 +1347,8 @@ because the new kwargs default to `None` / `"likelihood"`.
   - SIMD-optimized linear algebra via faer
   - Automatic parallelization for group operations
 
-[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/DataZooDE/polars-statistics/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/DataZooDE/polars-statistics/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.11.0...v0.14.0
 [0.11.0]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/DataZooDE/polars-statistics/compare/v0.10.0...v0.10.1

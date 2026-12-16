@@ -338,6 +338,23 @@ jobs:
           args: --release --out dist
           manylinux: auto
 
+      # numpy is an optional extra: the built wheel must import and run
+      # expressions in an environment with only the declared dependencies.
+      - name: Smoke-test wheel without numpy
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -m venv /tmp/nonumpy
+          /tmp/nonumpy/bin/pip install --quiet dist/*.whl
+          /tmp/nonumpy/bin/python -c "
+          import sys
+          import polars as pl
+          import polars_statistics as ps
+          df = pl.DataFrame({'y': [1.0, 2.0, 3.0, 4.0, 5.0, 7.0], 'x': [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]})
+          df.select(ps.ols('y', 'x'), ps.ttest_ind('y', 'x').alias('t'))
+          assert 'numpy' not in sys.modules, 'numpy was imported'
+          print('ok', ps.__version__)
+          "
+
       - name: Upload wheels
         uses: actions/upload-artifact@v4
         with:
