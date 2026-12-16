@@ -552,3 +552,70 @@ def test_embedding_drift_per_group_and_invalid_data():
         ps.embedding_distance_drift("emb", is_reference="ref", metric="hamming")
     with pytest.raises(ValueError):
         ps.embedding_mmd_drift("emb", "emb2", is_reference="ref")
+
+
+# ---------------------------------------------------------------------------
+# Argument validation, model-state handling and column bounds
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: ps.pca_transform(
+            [],
+            model={
+                "center": [0.0],
+                "sdev": [1.0],
+                "rotation": [[1.0]],
+                "explained_variance_ratio": [1.0],
+            },
+        ),
+        lambda: ps.pca_transform(["a"], model={"center": [0.0]}),
+        lambda: ps.calibrate("s", model={"x": [0.0]}),
+        lambda: ps.threshold_band("v", lower=float("nan")),
+        lambda: ps.threshold_band("v", method="iqr"),  # type: ignore[arg-type]
+        lambda: ps.realized_performance("s", "y", threshold=float("inf")),
+        lambda: ps.embedding_distance_drift([], ["b"]),
+        lambda: ps.embedding_distance_drift(["a"]),
+        lambda: ps.embedding_distance_drift(["a"], ["b"], threshold="auto"),
+        lambda: ps.embedding_distance_drift(["a"], ["b"], threshold="bootstrap", n_bootstrap=0),
+        lambda: ps.embedding_distance_drift(["a"], ["b"], threshold="bootstrap", quantile=1.5),
+        lambda: ps.embedding_distance_drift(["a"], ["b"], threshold=float("nan")),
+        lambda: ps.embedding_mmd_drift(["a"], ["b"], seed=-1),
+        lambda: ps.embedding_ratio_drift(["a"], ["b"], component_test="bogus"),
+        lambda: ps.embedding_ratio_drift(["a"], ["b"], component_threshold=float("inf")),
+        lambda: ps.embedding_ratio_drift(["a"], ["b"], threshold=float("nan")),
+    ],
+)
+def test_monitoring_argument_validation(build):
+    with pytest.raises(ValueError):
+        build()
+
+
+def test_model_argument_must_be_fitted_state():
+    with pytest.raises(TypeError):
+        ps.calibrate("s", model=42)
+
+
+def test_plain_converts_nested_state():
+    from polars_statistics.exprs.monitoring import _plain
+
+    sentinel = object()
+    out = _plain({"a": (np.float64(1.5), [np.arange(2)]), "b": sentinel})
+    assert out == {"a": [1.5, [[0, 1]]], "b": sentinel}
+
+
+def test_calibrate_with_a_cbpe_model():
+    s = NML[("cbpe_continuous", "ref_score")]
+    y = NML[("cbpe_continuous", "ref_label")]
+    model = ps.CBPE(calibration="platt").fit(s, y)
+    out = pl.DataFrame({"s": s[:50]}).select(ps.calibrate("s", model=model)).to_series()
+    assert out.null_count() == 0
+    assert out.min() >= 0.0 and out.max() <= 1.0
+
+
+def test_threshold_alert_with_column_bounds():
+    df = pl.DataFrame({"v": [0.5, 0.9, 1.2], "lo": [0.6, 0.6, 0.6], "hi": [1.0, 1.0, 1.0]})
+    got = df.select(ps.threshold_alert("v", lower="lo", upper="hi")).to_series().to_list()
+    assert got == [True, False, True]
