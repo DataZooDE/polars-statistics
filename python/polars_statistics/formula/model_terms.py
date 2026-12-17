@@ -297,9 +297,6 @@ class Terms:
                         f"term {t.name!r}: its main effect {name!r} is not in the model "
                         "(rms anova tests an interaction together with its main effects)"
                     )
-                parent = self._terms[k]
-                if parent.kind == "interaction":
-                    raise ValueError(f"term {t.name!r}: parent {name!r} is an interaction")
                 parents.append(k)
             a, b = (self._terms[k] for k in parents)
             expected = len(a.columns) * len(b.columns)

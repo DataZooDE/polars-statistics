@@ -38,6 +38,11 @@ def _as_terms(formula: str | Terms, what: str, *, need_response: bool) -> Terms:
     return t
 
 
+def _response(t: Terms) -> str:
+    assert t.response is not None  # checked by _as_terms(need_response=True)
+    return t.response
+
+
 def _check_model(model: str, what: str) -> str:
     m = str(model).lower()
     if m not in _MODELS:
@@ -101,7 +106,7 @@ def wald_anova(
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_wald_anova",
-        args=[pl.col(t.response).cast(pl.Float64), *t.exprs],
+        args=[pl.col(_response(t)).cast(pl.Float64), *t.exprs],
         kwargs=kwargs,
         returns_scalar=True,
     )
@@ -186,7 +191,7 @@ def fastbw(
     return register_plugin_function(
         plugin_path=LIB,
         function_name="pl_fastbw",
-        args=[pl.col(t.response).cast(pl.Float64), *t.exprs],
+        args=[pl.col(_response(t)).cast(pl.Float64), *t.exprs],
         kwargs=kwargs,
         returns_scalar=True,
     )
@@ -253,7 +258,9 @@ def wald_anova_from_fit(
     >>> m = ps.OLS().fit(t.design(df).to_numpy(), df["y"].to_numpy())
     >>> ps.wald_anova_from_fit([m.intercept, *m.coefficients], m.vcov(), t)
     """
-    from polars_statistics._polars_statistics import _wald_anova
+    from polars_statistics._polars_statistics import (  # type: ignore[attr-defined]
+        _wald_anova,
+    )
 
     what = "wald_anova_from_fit"
     t = _as_terms(terms, what, need_response=False)
@@ -331,7 +338,9 @@ def fastbw_from_fit(
         names), ``coefficients`` and ``vcov`` after deletion (same layout as
         the input; 0 for deleted columns).
     """
-    from polars_statistics._polars_statistics import _fastbw
+    from polars_statistics._polars_statistics import (  # type: ignore[attr-defined]
+        _fastbw,
+    )
 
     what = "fastbw_from_fit"
     t = _as_terms(terms, what, need_response=False)

@@ -105,9 +105,19 @@ def test_categorical_term_and_duplicates():
     ]
 
 
+def test_poly_factor_and_empty_terms():
+    t = ps.terms("y ~ poly(x, 2) * z +  + w")
+    assert t.names == ["x", "z", "x:z", "w"]
+    assert t["x:z"].nonlinear == (False, True)
+
+
 @pytest.mark.parametrize(
     "bad",
     [
+        "y ~ cat(1, c(1, 2))",
+        "y ~ cat(g, 3)",
+        "y ~ cat(g, c(a, b))",
+        "y ~ cat(g, c(1, 1))",
         "y ~ cat(g)",
         "y ~ cat(g, c(1))",
         "y ~ cat(g, c(1, 'a'))",
@@ -331,6 +341,17 @@ def test_fastbw_expression_runs_per_group_and_deletes_noise():
     yb = (df["y"] > df["y"].median()).cast(pl.Float64)
     lb = df.with_columns(y=yb).select(ps.fastbw(f, model="logistic", rule="p").alias("bw"))
     assert lb["bw"][0]["n_observations"] == n
+
+
+def test_argument_errors():
+    with pytest.raises(TypeError):
+        ps.wald_anova(42)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        ps.wald_anova(F_M4, test="G")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        ps.fastbw(F_BW, aics=float("nan"))
+    with pytest.raises(ValueError):
+        ps.wald_anova_from_fit(AN["BETA_M4"], _square(AN["VCOV_M4"]), F_M4, n_intercepts=-1)
 
 
 def test_fastbw_errors():
