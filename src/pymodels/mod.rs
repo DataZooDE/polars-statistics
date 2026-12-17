@@ -67,6 +67,7 @@ mod py_gls;
 mod py_mediation;
 mod py_multinomial_logistic;
 mod py_ordinal;
+pub(crate) mod py_rms;
 pub(crate) mod py_splines;
 
 // Monitoring models (calibrators, PCA, reconstruction drift, CBPE)

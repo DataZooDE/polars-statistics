@@ -28,6 +28,7 @@ mod posthoc;
 mod regression;
 mod regression_surface;
 mod resampling;
+mod rms;
 mod shrinkage;
 mod splines;
 mod survival;
@@ -84,6 +85,8 @@ pub use regression::*;
 pub use regression_surface::*;
 #[allow(unused_imports)]
 pub use resampling::*;
+#[allow(unused_imports)]
+pub use rms::*;
 #[allow(unused_imports)]
 pub use shrinkage::*;
 #[allow(unused_imports)]

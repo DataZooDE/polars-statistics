@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 
 from polars_statistics.formula.terms import (
+    CategoricalTerm,
     InteractionTerm,
     ParsedFormula,
     PolyTerm,
+    ProductTerm,
     SimpleTerm,
     SplineTerm,
     Term,
@@ -16,6 +18,9 @@ from polars_statistics.formula.terms import (
 
 SPLINE_FUNCTIONS = ("rcs", "lsp", "bs")
 _SPLINE_CALL = re.compile(r"\b(rcs|lsp|bs)\s*\(")
+_CAT_CALL = re.compile(r"^cat\s*\(")
+_CALL = re.compile(r"\b(rcs|lsp|bs|cat|poly|I)\s*\(")
+_NAME = re.compile(r"^[A-Za-z_]\w*$")
 _NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
 
@@ -71,6 +76,50 @@ def _closing_paren(s: str, open_idx: int) -> int:
             if depth == 0:
                 return i
     raise ValueError(f"unbalanced parentheses in {s!r}")
+
+
+def parse_categorical_term(term_str: str) -> CategoricalTerm | None:
+    """Parse ``cat(g, c(1, 2, 3))`` or ``cat(g, c("a", "b"))`` (also
+    ``levels=c(...)``) into a :class:`CategoricalTerm`; None if ``term_str`` is
+    not a single ``cat()`` call. The first level is the reference."""
+    m = _CAT_CALL.match(term_str)
+    if m is None:
+        return None
+    open_idx = m.end() - 1
+    if _closing_paren(term_str, open_idx) != len(term_str) - 1:
+        return None
+    where = f"cat() term {term_str!r}"
+    args = [a for a in _split_top_level(term_str[open_idx + 1 : -1]) if a]
+    if not args or not _NAME.match(args[0]):
+        raise ValueError(f"{where}: the first argument must be a column name")
+    rest = args[1:]
+    if len(rest) == 1:
+        km = re.match(r"^levels\s*=(?!=)\s*(.+)$", rest[0])
+        text = km.group(1) if km else rest[0]
+    else:
+        raise ValueError(
+            f"{where}: expected cat(x, c(levels)); the levels fix the design columns "
+            "before the data is seen"
+        )
+    t = text.strip()
+    if not ((t.startswith("c(") and t.endswith(")")) or (t.startswith("[") and t.endswith("]"))):
+        raise ValueError(f"{where}: the levels must be a list, e.g. c(1, 2, 3) or c('a', 'b')")
+    inner = t[2:-1] if t.startswith("c(") else t[1:-1]
+    levels: list = []
+    for v in (v for v in _split_top_level(inner) if v):
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+            levels.append(v[1:-1])
+        elif _NUMBER.match(v):
+            levels.append(float(v))
+        else:
+            raise ValueError(f"{where}: level {v!r} is neither a number nor a quoted string")
+    if len(levels) < 2:
+        raise ValueError(f"{where}: at least two levels are needed")
+    if len({type(v) for v in levels}) > 1:
+        raise ValueError(f"{where}: levels must be all numbers or all strings")
+    if len(set(levels)) != len(levels):
+        raise ValueError(f"{where}: duplicate levels")
+    return CategoricalTerm(variable=args[0], levels=levels)
 
 
 _SPLINE_KEYWORDS = {
@@ -210,10 +259,10 @@ class FormulaParser:
                 continue
 
             parsed = self._parse_single_term(term_str)
-            if isinstance(parsed, list):
-                terms.extend(parsed)
-            else:
-                terms.append(parsed)
+            for term in parsed if isinstance(parsed, list) else [parsed]:
+                # As in R, a term that appears twice (``a * b + a``) is kept once.
+                if term not in terms:
+                    terms.append(term)
 
         return terms
 
@@ -245,15 +294,15 @@ class FormulaParser:
         """Parse a single term string into a Term or list of Terms."""
         term_str = term_str.strip()
 
-        # Check for rcs() / lsp() / bs()
+        # Check for rcs() / lsp() / bs() / cat()
         spline = parse_spline_term(term_str)
         if spline is not None:
             return spline
-        if _SPLINE_CALL.search(term_str):
-            raise ValueError(
-                f"unsupported term {term_str!r}: spline terms (rcs/lsp/bs) cannot be "
-                "combined with ':' or '*' yet"
-            )
+        categorical = parse_categorical_term(term_str)
+        if categorical is not None:
+            return categorical
+        if "%ia%" in term_str or (_CALL.search(term_str) and _top_level_ops(term_str)):
+            return self._parse_product(term_str)
 
         # Check for poly()
         poly_match = self.POLY_PATTERN.match(term_str)
@@ -279,6 +328,48 @@ class FormulaParser:
         # Simple term
         return SimpleTerm(name=term_str)
 
+    def _parse_factor(self, text: str, where: str) -> Term:
+        """One factor of a ``*`` / ``:`` / ``%ia%`` interaction."""
+        text = text.strip()
+        for parse in (parse_spline_term, parse_categorical_term):
+            term = parse(text)
+            if term is not None:
+                return term
+        poly_match = self.POLY_PATTERN.fullmatch(text)
+        if poly_match:
+            var, degree, raw = poly_match.groups()
+            return PolyTerm(variable=var, degree=int(degree), raw=(raw == "True"))
+        if _NAME.match(text):
+            return SimpleTerm(name=text)
+        raise ValueError(
+            f"{where}: {text!r} cannot be part of an interaction (use a column name, "
+            "rcs(), lsp(), bs(), cat() or poly())"
+        )
+
+    def _parse_product(self, term_str: str) -> list[Term]:
+        """``A * B`` -> [A, B, A:B]; ``A:B`` -> [A:B]; ``A %ia% B`` -> [A %ia% B],
+        where at least one of A, B has several columns (a spline, ``cat()`` or
+        ``poly()`` term)."""
+        where = f"interaction {term_str!r}"
+        if "%ia%" in term_str:
+            parts = term_str.split("%ia%")
+            op = "%ia%"
+        else:
+            split = _split_operands(term_str)
+            if split is None:
+                raise ValueError(f"{where}: mixes '*' and ':'")
+            op, parts = split
+        if len(parts) != 2:
+            raise ValueError(
+                f"{where}: interactions with a spline, cat() or poly() term must have "
+                "exactly two factors"
+            )
+        left, right = (self._parse_factor(p, where) for p in parts)
+        if op == "%ia%" and not all(isinstance(t, SplineTerm) for t in (left, right)):
+            raise ValueError(f"{where}: %ia% needs two spline terms, e.g. rcs(x, 4) %ia% rcs(z, 3)")
+        product = ProductTerm(left=left, right=right, restricted=op == "%ia%")
+        return [left, right, product] if op == "*" else [product]
+
     def _expand_star(self, term_str: str) -> list[Term]:
         """Expand 'x1 * x2' to [x1, x2, x1:x2].
 
@@ -300,3 +391,40 @@ class FormulaParser:
                 terms.append(InteractionTerm(variables=list(combo)))
 
         return terms
+
+
+def _top_level_ops(term_str: str) -> set[str]:
+    """The ``*`` / ``:`` operators of a term outside parentheses."""
+    return _scan_operands(term_str)[0]
+
+
+def _split_operands(term_str: str) -> tuple[str, list[str]] | None:
+    """Split an interaction on its top-level ``*`` or ``:`` (outside calls).
+
+    Returns ``(op, parts)``; None when the term has no top-level operator or
+    mixes ``*`` and ``:``.
+    """
+    ops, parts = _scan_operands(term_str)
+    if len(ops) != 1:
+        return None
+    return next(iter(ops)), parts
+
+
+def _scan_operands(term_str: str) -> tuple[set[str], list[str]]:
+    parts: list[str] = []
+    ops: set[str] = set()
+    current: list[str] = []
+    depth = 0
+    for char in term_str:
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        if char in "*:" and depth == 0:
+            ops.add(char)
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    parts.append("".join(current))
+    return ops, [p.strip() for p in parts]

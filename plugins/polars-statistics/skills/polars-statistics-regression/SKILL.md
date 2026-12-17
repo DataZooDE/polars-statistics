@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure, rms anova Wald chunk tests per term (wald_anova) and fastbw backward step-down; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
 version: "0.14.1"
 user-invocable: false
 ---
@@ -1152,10 +1152,21 @@ ps.bspline(x, n_knots=5, degree=3, *, knots=None, knot_placement="uniform",
 ps.bspline_knots(x, n_knots=5, knot_placement="uniform")
 # formula terms in every *_formula builder: rcs(x, 4), rcs(x, c(1, 2, 3)), lsp(x, c(1, 2)),
 # bs(x, 5, 3) (bias column dropped by default); knots are placed per group in group_by/over
+# (0.15.0) interactions rcs(x, 4) * z, rcs(x, 4):z, rcs(x, 4) * rcs(z, 3), rms rcs(x, 4) %ia% rcs(z, 3);
+# categorical cat(g, c(1, 2, 3)) / cat(g, c("a", "b")) -> columns g=2, g=3 (first level = reference)
 ps.terms("y ~ rcs(age, 4) + sex")     # == ps.Terms.from_formula(...)
   .names, .column_names, .exprs, .nonlinear, ["age"].columns, ["age"].nonlinear_columns
   .anova_kwargs()                      # terms=/term_names= for ps.anova_table (one row per term)
+  .rms_kwargs()                        # term structure for wald_anova / fastbw (0.15.0)
   .design(df), .to_dicts()
+# rms term tests (0.15.0): formula with a response; model="ols" | "logistic"
+ps.wald_anova(formula, *, model="ols", test="F")  # rms::anova rows: label, kind, term, df,
+  # chi_square, f_statistic, p_value, partial_ss (lists); df_residual, error_ss, error_ms, n_observations
+ps.fastbw(formula, *, model="ols", rule="aic"|"p", type="residual"|"individual", sls=0.05,
+          aics=0.0, k_aic=2.0)          # deleted, chi_square, ..., aic (lists), kept, coefficients
+ps.wald_anova_from_fit(beta, vcov, terms, *, n_intercepts=1, df_residual=None, sigma2=None)  # pl.DataFrame
+ps.fastbw_from_fit(beta, vcov, terms, *, n_intercepts=1, rule="aic", ...)  # dict: deleted (DataFrame), kept,
+  # coefficients, vcov (any fit: robust / cluster / bootstrap covariance, ordinal with k - 1 intercepts)
 ps.box_cox(y, *x, lambdas=None, add_intercept=True, conf_level=0.95)
   # struct lambda, max_log_likelihood, ci_lower, ci_upper, lambdas[], log_likelihood[], n_observations
 ps.box_cox_transform(y, lambda_), ps.box_cox_inverse(z, lambda_)
@@ -2610,8 +2621,11 @@ back = a.inverse_y(a.linear_predictors[:5])               # back to the y scale
   spline, pass `knots=` (from `ps.rcs_knots` / `ps.bspline_knots`).
 - `ps.bspline` is scikit-learn's `SplineTransformer`, not R's `splines::bs`. The formula term
   `bs()` drops the bias column by default (the model has an intercept).
-- Spline terms can't be part of an interaction yet (`rcs(x, 4):z`, `%ia%`); the parser
-  raises. `ps.Terms` rejects duplicate term names.
+- (0.15.0) Spline terms can be part of two-way interactions (`rcs(x, 4) * z`, `%ia%`). A
+  repeated term is kept once, as in R; two different terms with one name raise.
+- (0.15.0) `wald_anova` / `fastbw` need every interaction's main effects in the formula. A
+  plain `x:z` next to `rcs(x, 4)` multiplies the raw `x` only and is rejected; write
+  `rcs(x, 4):z`. A `bs()` term has no linear column, so it gets no `Nonlinear` row.
 - `smearing_estimate` takes only named inverse transforms (log, box_cox, sqrt, identity), not
   a Python callable.
 

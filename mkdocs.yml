@@ -92,6 +92,7 @@ nav:
       - ALM: api/regression/alm.md
       - Formula Syntax: api/regression/formula.md
       - Regression Splines & Terms: api/regression/splines.md
+      - "Term Tests: Wald ANOVA & fastbw": api/regression/rms-anova.md
       - Response Transformations: api/regression/transform.md
       - Summary & Prediction: api/regression/summary-predict.md
       - Diagnostics: api/regression/diagnostics.md

@@ -122,9 +122,27 @@ Every `*_formula` builder accepts spline terms. See [Formula Syntax](formula.md)
 | `bs(x, 5)` / `bs(x, 5, 2)` | `ps.bspline(x, n_knots=5, degree=2, include_bias=False)` |
 | `bs(x, knots=c(0, 1, 2), extrapolation='linear')` | keyword arguments `n_knots`, `degree`, `knots`, `knot_placement`, `extrapolation`, `include_bias` |
 
-`bs()` drops the bias column by default because formula models have an intercept. A spline
-term cannot yet be part of an interaction (`rcs(x, 4):z`, `rcs(x, 4) * z`, rms `%ia%`); the
-parser raises a clear error.
+`bs()` drops the bias column by default because formula models have an intercept.
+
+### Interactions and categorical terms
+
+| Term | Columns |
+|------|---------|
+| `rcs(x, 4) * z` | `rcs(x, 4)`, `z` and their interaction `rcs(x, 4):z` |
+| `rcs(x, 4):z` | the interaction only: `x:z`, `x':z`, `x'':z` |
+| `rcs(x, 4) * rcs(z, 3)` | both main effects and the full tensor product (6 columns) |
+| `rcs(x, 4) %ia% rcs(z, 3)` | rms's restricted interaction, without the doubly nonlinear products (`x':z'`, ...) |
+| `cat(g, c(1, 2, 3))`, `cat(g, c("a", "b"))` | one 0 / 1 indicator per level after the first (the reference), named `g=2`, `g=3` |
+| `cat(g, c("a", "b")) * x` | the indicators, `x` and their products `g=b:x` |
+
+- An interaction with a spline, `cat()` or `poly()` term has exactly two factors. Plain
+  variables still combine freely (`a:b:c`, `a * b * c`).
+- The columns of an interaction are ordered as in anofox-regression's `TermMap`: the full
+  product with the first factor varying fastest; `%ia%` with the second factor varying
+  fastest.
+- `cat()` needs its levels, because the number of design columns must be known before the
+  data is seen. A null value gives null indicators (the row is dropped by the fit).
+- A term that appears twice (`rcs(x, 4) * z + rcs(x, 4) * w`) is kept once, as in R.
 
 ```python
 df.group_by("site").agg(
@@ -151,8 +169,9 @@ allowed.
 |--------|---------|
 | `response`, `names`, `column_names`, `n_columns`, `nonlinear` | Structure; positions are 0-based and exclude the intercept |
 | `exprs` | One expression per design column (aliased to `column_names`), the same ones every `*_formula` builder fits |
-| `t["age"]` | A `TermInfo` with `name`, `kind` (`linear`, `rcs`, `lsp`, `bs`, `poly`, `transform`, `interaction`), `variables`, `columns`, `column_names`, `nonlinear`, `nonlinear_columns`, `options` |
+| `t["age"]` | A `TermInfo` with `name`, `kind` (`linear`, `rcs`, `lsp`, `bs`, `poly`, `transform`, `categorical`, `interaction`), `variables`, `columns`, `column_names`, `nonlinear`, `nonlinear_columns`, `options` (spline options or categorical `levels`), `interaction_of` (parent term names), `restricted` (`%ia%`) |
 | `anova_kwargs()` | `{"terms": [[0, 1, 2], [3]], "term_names": ["age", "sex"]}` for `ps.anova_table` |
+| `rms_kwargs()` | The term structure for [`wald_anova` and `fastbw`](rms-anova.md); raises if an interaction's main effects are missing, it has more than two factors, or a plain `x:z` multiplies a spline's raw column |
 | `design(df)` | `df.select(t.exprs)` |
 | `to_dicts()` | Plain-data form (`name`, `kind`, `variables`, `columns`, `column_names`, `nonlinear`, `interaction_of`) |
 
@@ -164,4 +183,4 @@ t["age"].columns, t["age"].nonlinear_columns     # (0, 1, 2), (1, 2)
 df.select(ps.anova_table(t.response, *t.exprs, **t.anova_kwargs()).alias("anova"))
 ```
 
-Duplicate term names raise.
+Two different terms with the same name (`x + rcs(x, 4)`) raise.
