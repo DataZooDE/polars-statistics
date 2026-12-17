@@ -19,12 +19,14 @@ import polars as pl
 
 from polars_statistics.formula.expander import (
     _expand_single_term,
-    spline_nonlinear,
+    term_nonlinear,
 )
 from polars_statistics.formula.parser import FormulaParser
 from polars_statistics.formula.terms import (
+    CategoricalTerm,
     InteractionTerm,
     PolyTerm,
+    ProductTerm,
     SimpleTerm,
     SplineTerm,
     Term,
@@ -43,7 +45,7 @@ class TermInfo:
         interaction, ``"I(x^2)"`` for a transform).
     kind : str
         ``"linear"``, ``"rcs"``, ``"lsp"``, ``"bs"``, ``"poly"``,
-        ``"transform"`` or ``"interaction"``.
+        ``"transform"``, ``"categorical"`` or ``"interaction"``.
     variables : tuple of str
         Data columns the term is built from.
     columns : tuple of int
@@ -54,7 +56,14 @@ class TermInfo:
         Per column: part of the term's nonlinear component (the ``Nonlinear``
         sub-test of rms ``anova``).
     options : dict
-        Basis options of a spline term (``knots``, ``n_knots``, ...).
+        Basis options of a spline term (``knots``, ``n_knots``, ...), or the
+        ``levels`` of a categorical term (the first is the reference).
+    interaction_of : tuple of str
+        For an interaction: the names of the two (or more) terms it multiplies;
+        empty otherwise.
+    restricted : bool
+        For an interaction of two splines: the rms ``%ia%`` form without the
+        doubly nonlinear columns.
     """
 
     name: str
@@ -64,6 +73,8 @@ class TermInfo:
     column_names: tuple[str, ...]
     nonlinear: tuple[bool, ...]
     options: dict = field(default_factory=dict, compare=False)
+    interaction_of: tuple[str, ...] = ()
+    restricted: bool = False
 
     @property
     def nonlinear_columns(self) -> tuple[int, ...]:
@@ -85,7 +96,7 @@ class TermInfo:
             "columns": list(self.columns),
             "column_names": list(self.column_names),
             "nonlinear": list(self.nonlinear),
-            "interaction_of": list(self.variables) if self.kind == "interaction" else None,
+            "interaction_of": list(self.interaction_of) if self.kind == "interaction" else None,
         }
 
 
@@ -100,15 +111,32 @@ def _describe(term: Term) -> tuple[str, str, tuple[str, ...]]:
         return f"I({term.variable}^{term.power})", "transform", (term.variable,)
     if isinstance(term, SplineTerm):
         return term.variable, term.kind, (term.variable,)
+    if isinstance(term, CategoricalTerm):
+        return term.variable, "categorical", (term.variable,)
+    if isinstance(term, ProductTerm):
+        left, _, lv = _describe(term.left)
+        right, _, rv = _describe(term.right)
+        op = " %ia% " if term.restricted else ":"
+        variables = tuple(dict.fromkeys(lv + rv))
+        return f"{left}{op}{right}", "interaction", variables
     raise TypeError(f"Unknown term type: {type(term)}")
 
 
-def _nonlinear(term: Term, n: int) -> list[bool]:
+def _parents(term: Term) -> tuple[str, ...]:
+    if isinstance(term, InteractionTerm):
+        return tuple(term.variables)
+    if isinstance(term, ProductTerm):
+        return (_describe(term.left)[0], _describe(term.right)[0])
+    return ()
+
+
+def _options(term: Term) -> dict:
     if isinstance(term, SplineTerm):
-        return spline_nonlinear(term)
-    if isinstance(term, PolyTerm):
-        return [j > 0 for j in range(n)]
-    return [False] * n
+        return dict(term.options)
+    if isinstance(term, CategoricalTerm):
+        return {"levels": list(term.levels)}
+    return {}
+
 
 
 class Terms:
@@ -166,8 +194,10 @@ class Terms:
                     variables=variables,
                     columns=tuple(range(pos, pos + n)),
                     column_names=tuple(names),
-                    nonlinear=tuple(_nonlinear(term, n)),
-                    options=dict(term.options) if isinstance(term, SplineTerm) else {},
+                    nonlinear=tuple(term_nonlinear(term, n)),
+                    options=_options(term),
+                    interaction_of=_parents(term),
+                    restricted=isinstance(term, ProductTerm) and term.restricted,
                 )
             )
             exprs.extend(term_exprs)
@@ -236,6 +266,57 @@ class Terms:
         """``terms=`` / ``term_names=`` for :func:`polars_statistics.anova_table`
         (one row per term instead of per column)."""
         return {"terms": [list(t.columns) for t in self._terms], "term_names": self.names}
+
+    def rms_kwargs(self) -> dict:
+        """The term structure as plain kwargs for the rms consumers
+        (:func:`polars_statistics.wald_anova`, :func:`polars_statistics.fastbw`).
+
+        Interactions refer to their parent terms by position; each must be a
+        two-way interaction of main-effect terms that are in the model (as for
+        rms ``anova``).
+
+        Raises
+        ------
+        ValueError
+            An interaction whose parent is missing, is itself an interaction,
+            or (for a plain ``a:b`` product) has more than one column.
+        """
+        index = {t.name: k for k, t in enumerate(self._terms)}
+        interaction: list[list[int] | None] = []
+        for t in self._terms:
+            if t.kind != "interaction":
+                interaction.append(None)
+                continue
+            if len(t.interaction_of) != 2:
+                raise ValueError(f"term {t.name!r}: rms anova handles two-way interactions only")
+            parents = []
+            for name in t.interaction_of:
+                k = index.get(name)
+                if k is None:
+                    raise ValueError(
+                        f"term {t.name!r}: its main effect {name!r} is not in the model "
+                        "(rms anova tests an interaction together with its main effects)"
+                    )
+                parent = self._terms[k]
+                if parent.kind == "interaction":
+                    raise ValueError(f"term {t.name!r}: parent {name!r} is an interaction")
+                parents.append(k)
+            a, b = (self._terms[k] for k in parents)
+            expected = len(a.columns) * len(b.columns)
+            if not t.restricted and len(t.columns) != expected:
+                raise ValueError(
+                    f"term {t.name!r} multiplies the raw columns, but its main effects have "
+                    f"{len(a.columns)} and {len(b.columns)} columns; write the interaction "
+                    "with the same terms, e.g. rcs(x, 4):z or cat(g, c(...)):z"
+                )
+            interaction.append(parents)
+        return {
+            "term_names": self.names,
+            "term_columns": [list(t.columns) for t in self._terms],
+            "term_nonlinear": [list(t.nonlinear) for t in self._terms],
+            "term_interaction": interaction,
+            "term_restricted": [t.restricted for t in self._terms],
+        }
 
     def design(self, df: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame | pl.LazyFrame:
         """The design columns of ``df`` (spline knots placed on ``df``)."""

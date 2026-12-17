@@ -244,8 +244,7 @@ def test_formula_logistic_with_spline():
 @pytest.mark.parametrize(
     "bad",
     [
-        "y ~ rcs(age, 4):sex",
-        "y ~ rcs(age, 4) * sex",
+        "y ~ rcs(age, 4) * sex * bmi",
         "y ~ lsp(dose)",
         "y ~ rcs(age, foo=3)",
         "y ~ rcs(age, 4.5)",
@@ -281,8 +280,10 @@ def test_terms_poly_and_duplicates_and_one_sided():
     assert t.response is None
     assert t["age"].nonlinear == (False, True, True)
     assert t["I(age^2)"].kind == "transform"
+    # a repeated term is kept once (as in R); two terms with one name raise
+    assert ps.terms("y ~ a * b + a").names == ["a", "b", "a:b"]
     with pytest.raises(ValueError, match="duplicate"):
-        ps.terms("y ~ a * b + a")
+        ps.terms("y ~ x + rcs(x, 4)")
 
 
 def test_terms_design_and_anova_kwargs_with_anova_table():

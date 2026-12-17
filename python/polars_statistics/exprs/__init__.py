@@ -330,6 +330,12 @@ from polars_statistics.exprs.resampling import (
     bootstrap_ci,
     bootstrap_mean_ci,
 )
+from polars_statistics.exprs.rms import (
+    fastbw,
+    fastbw_from_fit,
+    wald_anova,
+    wald_anova_from_fit,
+)
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
@@ -553,6 +559,10 @@ __all__ = [
     "rcs",
     "rcs_knots",
     "rcs_restate",
+    "wald_anova",
+    "wald_anova_from_fit",
+    "fastbw",
+    "fastbw_from_fit",
     "lsp",
     "bspline",
     "bspline_knots",

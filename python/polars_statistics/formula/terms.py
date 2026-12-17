@@ -51,8 +51,40 @@ class SplineTerm:
     options: dict = field(default_factory=dict)
 
 
+@dataclass
+class CategoricalTerm:
+    """A categorical term ``cat(g, c(1, 2, 3))`` / ``cat(g, c("a", "b"))``.
+
+    Expands to one treatment-coded indicator per level after the first (the
+    reference level). The levels are fixed when the formula is parsed, so the
+    number of design columns is known before the data is seen.
+    """
+
+    variable: str
+    levels: list
+
+
+@dataclass
+class ProductTerm:
+    """Interaction of two terms with more than one column between them, e.g.
+    ``rcs(x, 4):z``, ``rcs(x, 4) * rcs(z, 3)`` or ``rcs(x, 4) %ia% rcs(z, 3)``.
+
+    The columns are products of one column of ``left`` and one of ``right``,
+    in the order of anofox-regression's ``TermMap``: the full tensor product
+    with ``left`` varying fastest, or, when ``restricted`` (rms ``%ia%``),
+    ``right`` varying fastest and stopping each run at the first pair of two
+    nonlinear columns.
+    """
+
+    left: Term
+    right: Term
+    restricted: bool = False
+
+
 # Union of all term types
-Term = Union[SimpleTerm, InteractionTerm, PolyTerm, TransformTerm, SplineTerm]
+Term = Union[
+    SimpleTerm, InteractionTerm, PolyTerm, TransformTerm, SplineTerm, CategoricalTerm, ProductTerm
+]
 
 
 @dataclass

@@ -5,7 +5,7 @@ copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
 ``tests/r_validation_quantile_predict_interval.rs``, ``tests/r_validation_210_part10.rs``,
 ``tests/issue205_na_exclude.rs`` and the generators
-``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs,
+``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs, anova, fastbw,
 transform and areg), pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
@@ -141,6 +141,15 @@ SHA256 = {
     ),
     "tests/r_scripts/generate_areg_validation.R": (
         "5eb589a931dd0fc1a21420d1283510f40c281cddb15c071260bd6ab20b057105"
+    ),
+    "tests/fixtures/fastbw_validation.rs": (
+        "4016edf012308d7d5f02bedf1e0a97609e0b00e6986a1fb6cc63b84fefe3b5ac"
+    ),
+    "tests/r_scripts/generate_anova_validation.R": (
+        "34384558d40364937854fb03bd72ddae3008c61771ab669f19278bcfa6307df2"
+    ),
+    "tests/r_scripts/generate_fastbw_validation.R": (
+        "dd1c587d13d687def468802406b9201228312392ebed8fba004bcd86d03a4192"
     ),
 }
 

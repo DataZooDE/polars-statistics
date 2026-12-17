@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### Term tests (rms)
+
+New page: [Term Tests: Wald ANOVA & fastbw](docs/api/regression/rms-anova.md).
+
+- **`wald_anova`**, as `rms::anova`: Wald chunk tests per term, including the
+  `Factor+Higher Order Factors`, `Nonlinear`, interaction and total rows. As an
+  expression it fits OLS (F tests and partial sums of squares) or a logistic model per
+  group; `wald_anova_from_fit` takes any fit's coefficients and covariance.
+- **`fastbw`**, as `rms::fastbw`: backward step-down on whole terms, by AIC or p-value,
+  residual or individual. Also as `fastbw_from_fit`, with any number of intercepts.
+- Validated against the upstream `anova_validation.rs` and `fastbw_validation.rs` fixtures
+  (rms 8.1.1).
+
+#### Formula terms
+
+- Spline interactions: `rcs(x, 4) * z`, `rcs(x, 4):z`, `rcs(x, 4) * rcs(z, 3)`, and rms's
+  restricted interaction `rcs(x, 4) %ia% rcs(z, 3)`. Columns follow anofox-regression's
+  `TermMap` order.
+- Categorical terms `cat(g, c(1, 2, 3))` / `cat(g, c("a", "b"))`: treatment-coded
+  indicators named `g=2`, `g=3`, with the first level as the reference.
+- `Terms.rms_kwargs()`, and the `TermInfo` fields `interaction_of` (parent term names) and
+  `restricted`.
+
+### Changed
+
+- A term that appears twice in a formula (`a * b + a`) is now kept once, as in R. Before,
+  `ps.terms` raised and the `*_formula` builders fitted the column twice.
+
 ## [0.14.1] - 2026-12-16
 
 ### Fixed

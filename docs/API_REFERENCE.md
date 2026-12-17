@@ -8,6 +8,19 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
+## New in 0.15.0 (unreleased)
+
+The rms toolkit, phase 2. See [Term Tests: Wald ANOVA & fastbw](api/regression/rms-anova.md).
+
+- **Term tests** — `wald_anova` (`rms::anova` Wald chunk tests per term, with nonlinear,
+  interaction and total rows) and `fastbw` (`rms::fastbw` backward step-down), as
+  expressions that fit OLS or logistic models per group, and as `wald_anova_from_fit` /
+  `fastbw_from_fit` on any fit's coefficients and covariance.
+- **Formula terms** — spline interactions `rcs(x, 4) * z`, `rcs(x, 4):rcs(z, 3)`, rms's
+  restricted `rcs(x, 4) %ia% rcs(z, 3)`, and categorical terms `cat(g, c(...))`; a repeated
+  term is kept once. `Terms.rms_kwargs()` and the `TermInfo` fields `interaction_of` and
+  `restricted`. See [Regression Splines & Terms](api/regression/splines.md).
+
 ## New in 0.14.0
 
 0.12.0 and 0.13.0 were not published; their additions ship in 0.14.0. Model evaluation,

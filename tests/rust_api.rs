@@ -5211,3 +5211,88 @@ fn monitoring_fits() {
     let b = embedding_mmd_bandwidth_fit(&pair, &ek).unwrap();
     assert!(field_f64(&b, "bandwidth") > 0.0);
 }
+
+/// v0.15.0 rms term tests: `wald_anova_fit` and `fastbw_fit` on a design with a
+/// spline-like term, a plain term and their interaction listed before a later
+/// main effect (formula order differs from the upstream `TermMap` order).
+#[test]
+fn v015_wald_anova_and_fastbw() {
+    let n = 120;
+    let x: Vec<f64> = (0..n).map(|i| ((i * 37) % 101) as f64 / 10.0).collect();
+    let x_sq: Vec<f64> = x.iter().map(|v| v * v).collect();
+    let z: Vec<f64> = (0..n).map(|i| ((i * 13) % 17) as f64 / 4.0).collect();
+    let w: Vec<f64> = (0..n).map(|i| ((i * 7) % 11) as f64).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| 1.0 + 0.5 * x[i] + 0.1 * x_sq[i] + 0.3 * x[i] * z[i] + ((i * 3) % 5) as f64)
+        .collect();
+    // design: x, x^2 (term "x"), z, x:z, x^2:z (term "x:z"), w
+    let xz: Vec<f64> = (0..n).map(|i| x[i] * z[i]).collect();
+    let x2z: Vec<f64> = (0..n).map(|i| x_sq[i] * z[i]).collect();
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("x2", &x_sq),
+        series_f64("z", &z),
+        series_f64("xz", &xz),
+        series_f64("x2z", &x2z),
+        series_f64("w", &w),
+    ];
+    let terms = RmsTermKwargs {
+        term_names: vec!["x".into(), "z".into(), "x:z".into(), "w".into()],
+        term_columns: vec![vec![0, 1], vec![2], vec![3, 4], vec![5]],
+        term_nonlinear: vec![
+            vec![false, true],
+            vec![false],
+            vec![false, true],
+            vec![false],
+        ],
+        term_interaction: vec![None, None, Some(vec![0, 1]), None],
+        term_restricted: vec![false; 4],
+    };
+    let out = wald_anova_fit(
+        &inputs,
+        &WaldAnovaKwargs {
+            terms: terms.clone(),
+            ..WaldAnovaKwargs::default()
+        },
+    )
+    .expect("wald_anova_fit");
+    let s = out.struct_().unwrap();
+    let labels = s.field_by_name("label").unwrap();
+    let labels = labels.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(
+        labels.str().unwrap().get(0),
+        Some("x  (Factor+Higher Order Factors)")
+    );
+    assert_eq!(labels.str().unwrap().get(labels.len() - 1), Some("TOTAL"));
+    assert_eq!(struct_f64_field(&out, "df_residual"), (n - 7) as f64);
+
+    let bw = fastbw_fit(
+        &inputs,
+        &FastbwKwargs {
+            rule: "p".into(),
+            terms,
+            ..FastbwKwargs::default()
+        },
+    )
+    .expect("fastbw_fit");
+    let s = bw.struct_().unwrap();
+    let deleted = s.field_by_name("deleted").unwrap();
+    let deleted = deleted.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(deleted.str().unwrap().get(0), Some("w"));
+    let coef = s.field_by_name("coefficients").unwrap();
+    assert_eq!(coef.list().unwrap().get_as_series(0).unwrap().len(), 7);
+
+    // a term structure that does not cover the design raises
+    let bad = WaldAnovaKwargs {
+        terms: RmsTermKwargs {
+            term_names: vec!["x".into()],
+            term_columns: vec![vec![0]],
+            term_nonlinear: vec![vec![false]],
+            term_interaction: vec![None],
+            term_restricted: vec![false],
+        },
+        ..WaldAnovaKwargs::default()
+    };
+    assert!(wald_anova_fit(&inputs, &bad).is_err());
+}
