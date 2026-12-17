@@ -11,15 +11,28 @@ Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regre
 
 ## Status
 
-- **v0.12.0 — done** (#75, #76; docs refresh in the v0.12.0 docs PR): R-F7 (ordinal,
+**Released:** 0.14.0 (2026-12-16) shipped the v0.12.0 and v0.13.0 milestones together with
+phase 1 of the v0.14.0 rms toolkit; 0.12.0 and 0.13.0 were never published separately.
+0.14.1 (2026-12-16) fixed `import polars_statistics` without numpy. Because 0.14.0 is
+taken, the rest of the rms toolkit moves to **0.15.0** and the plumbing milestone to
+**0.16.0** (see Milestones).
+
+- **v0.14.0 rms toolkit, phase 1 — released in 0.14.0** (#79): R-F10 (`rcs`, `lsp`,
+  `bspline`, knot helpers, formula spline terms, the `ps.Terms` structure, per-term
+  `anova_kwargs`) and R-F15 (Box–Cox, smearing, `areg` / `Areg`). Deferred to phase 2, per
+  `TERMS-DESIGN.md`: `Terms.with_knots` (frozen knots), categorical terms, spline terms in
+  interactions.
+- **v0.13.0 — released in 0.14.0** (#77, #78): S-E (univariate drift), S-F (embedding
+  drift), S-G (calibrators, PCA, reconstruction drift, threshold bands, CBPE).
+- **v0.12.0 — released in 0.14.0** (#75, #76; docs refresh in the v0.12.0 docs PR): R-F7 (ordinal,
   continuation-ratio, multinomial), R-F8 (GLS), R-F16 (mediation), R-F3 (accuracy indexes),
   S-B (classification scores, ROC / PR / calibration curves, AUC null tests; the
   `IsotonicCalibrator` / `PlattCalibrator` calibrators moved to S-G, v0.13) and S-C (metric
   suites). Left open, per the PR reports:
   - **Moved to a later milestone:** ordinal `penalty_matrix` (custom per-term penalties,
-    with the `ps.Terms` design in R-F10 / R-F12) and `pentrace` (R-F12, v0.14); the
+    with the `ps.Terms` design in R-F10 / R-F12) and `pentrace` (R-F12, v0.15); the
     `from_parts` / `from_information` / serde rebuild constructors of the new classes
-    (R-F18, v0.15); the calibrators (S-G, v0.13).
+    (R-F18, v0.16); the calibrators (S-G, v0.13).
   - **Missing upstream:** multinomial standard errors (upstream reports none); partial AUC
     (in neither crate; `partial_auc_reference.csv` holds partial correlations and AUC null
     quantiles).
@@ -27,7 +40,7 @@ Family IDs below are **S-A…S-G** for statistics and **R-F1…R-F20** for regre
   R-F2, R-F4, R-F6 (except `calibrate_cph`) and R-F17. The kappa naming issue below is
   resolved: `statistic` is now the z value and the SE moved to a new `se` field.
   Left open, per the PR reports:
-  - **Moved to a later milestone:** `calibrate_cph` (R-F9, v0.14 with validate/calibrate);
+  - **Moved to a later milestone:** `calibrate_cph` (R-F9, v0.15 with validate/calibrate);
     `kaplan_meier` extras (entry, weights, cluster, strata, robust SE).
   - **Upstream-only or missing upstream:** GLM partial residuals (upstream supports them
     for penalized-GLM fits only); `press` on GLMs (NaN upstream); PSpline `eval` /
@@ -62,15 +75,16 @@ Each milestone is one minor release and goes through the established process: on
 | **v0.11.0** | Complete what's already wrapped, plus survival | S-A (missing fields and options on existing tests), R-F1 (missing options/accessors on existing models), R-F2 (quantile inference), R-F17 (`na_action`), R-F4 (GLM cluster vcov, LR/score tests), S-D and R-F6 (Kaplan–Meier, log-rank / `survdiff`, Cox PH, `cox_zph`, AFT curves) | L |
 | **v0.12.0** | New model families and model evaluation | R-F7 (ordinal, continuation-ratio, multinomial), R-F8 (GLS), R-F16 (mediation), R-F3 (accuracy indexes), S-B and S-C (classification scores, ROC/PR/calibration curves, metric suites) | L |
 | **v0.13.0** | Drift and monitoring | S-E (univariate drift), S-F (embedding drift), S-G (calibrators, PCA, reconstruction drift, threshold bands, CBPE) | XL |
-| **v0.14.0** | rms toolkit | R-F10 (splines plus a `ps.Terms` term structure; **design spike first**), R-F11 (Wald anova.rms, fastbw, effects, nomogram), R-F9 (validate / calibrate / bootcov), R-F12 (pentrace, penalized OLS), R-F15 (Box–Cox, areg) | XL |
-| **v0.15.0** | Plumbing and completion | R-F5 (regularisation paths, CV, lowess), R-F14 (reduction: spearman2, varclus, redun, PCA, transcan), R-F13 (aregImpute and Rubin pooling), R-F18 (pickle persistence, **last** so it covers every class), R-F19 and R-F20 | L |
+| **v0.14.0** | rms toolkit, phase 1 (released) | R-F10 (splines plus a `ps.Terms` term structure), R-F15 (Box–Cox, areg) | L |
+| **v0.15.0** | rms toolkit, phase 2 | `Terms.with_knots` and categorical terms, then R-F11 (Wald anova.rms, fastbw, effects, nomogram), R-F12 (pentrace, penalized OLS, ordinal `penalty_matrix`), R-F9 (validate / calibrate / bootcov, `calibrate_cph`) | XL |
+| **v0.16.0** | Plumbing and completion | R-F5 (regularisation paths, CV, lowess), R-F14 (reduction: spearman2, varclus, redun, PCA, transcan), R-F13 (aregImpute and Rubin pooling), R-F18 (pickle persistence, **last** so it covers every class), R-F19 and R-F20 | L |
 
 The milestones are ordered so that each one can ship on its own and nothing depends on a later one:
 - v0.11 makes existing users' models complete.
 - v0.12 adds the model families most often asked for.
 - v0.13 is largely independent of the other milestones.
-- v0.14 needs a term-structure design that the earlier milestones don't.
-- v0.15 adds persistence once every model class exists.
+- v0.14 / v0.15 need a term-structure design that the earlier milestones don't.
+- v0.16 adds persistence once every model class exists.
 
 ## Design decisions to settle (in the milestone that needs them)
 

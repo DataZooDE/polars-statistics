@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.10.0
-milestone_name: Upstream Wave 3
-status: complete
-last_updated: "2026-12-14T12:00:00.000Z"
-last_activity: 2026-12-14
+milestone: v0.15.0
+milestone_name: rms toolkit, phase 2
+status: planning
+last_updated: "2026-12-17T09:00:00.000Z"
+last_activity: 2026-12-17
 progress:
   total_phases: 8
   completed_phases: 8
@@ -20,14 +20,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-11)
 
 **Core value:** Every public statistical capability in the backing `anofox-*` crates is exposed through the Polars/Python API — correctly, documented, tested, and shipped to PyPI.
-**Current focus:** v0.10.0 shipped (2026-12-14). Next: post-release fixes; then choose the next milestone (candidate: survival, FAM-01).
+**Current focus:** 0.14.1 on PyPI (2026-12-16). Next: v0.15.0, rms toolkit phase 2 (`Terms.with_knots`, categorical terms, R-F11, R-F12, R-F9). Milestones and status: `.planning/research/COVERAGE-ROADMAP.md`.
 
 ## Current Position
 
-Phase: 25 of 25 (all v0.10.0 phases complete)
-Plan: — (executed without GSD plans at the user's request)
-Status: Milestone complete — 0.10.0 on PyPI
-Last activity: 2026-12-14 — v0.10.0 released (PRs #58–#65)
+Phase: v0.15.0 not started (one PR per family, as in v0.11–v0.14)
+Plan: — (v0.11–v0.14 were executed without GSD plans, one PR per coverage family)
+Status: 0.14.1 on PyPI — 0.11.0 (#70–#74), 0.14.0 (#75–#81, includes the unpublished v0.12/v0.13 milestones), 0.14.1 (#82)
+Last activity: 2026-12-16 — v0.14.0 and v0.14.1 released
 
 Progress: [██████████] 100%
 
