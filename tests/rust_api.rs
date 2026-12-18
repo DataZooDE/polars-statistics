@@ -5495,3 +5495,42 @@ fn v015_rms_penalized_and_pentrace() {
     let df = t.struct_().unwrap().field_by_name("df").unwrap();
     assert_eq!(df.list().unwrap().get_as_series(0).unwrap().len(), 3);
 }
+
+/// v0.15.0 resampling validation: `rms_validate_fit`, `rms_calibrate_fit`
+/// and `rms_bootcov_fit` on a seeded bootstrap.
+#[test]
+fn v015_rms_validation() {
+    let n = 120;
+    let x: Vec<f64> = (0..n).map(|i| ((i * 37) % 101) as f64 / 10.0).collect();
+    let z: Vec<f64> = (0..n).map(|i| ((i * 13) % 17) as f64 / 4.0).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| 1.0 + 0.5 * x[i] + 0.3 * z[i] + ((i * 7) % 5) as f64)
+        .collect();
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("z", &z),
+    ];
+    let kw = RmsValidateKwargs {
+        resample: ResampleKwargs {
+            b: 20,
+            ..ResampleKwargs::default()
+        },
+        ..RmsValidateKwargs::default()
+    };
+    let v = rms_validate_fit(&inputs, &kw).expect("rms_validate_fit");
+    let idx = v.struct_().unwrap().field_by_name("index").unwrap();
+    assert_eq!(idx.list().unwrap().get_as_series(0).unwrap().len(), 5);
+    let c = rms_calibrate_fit(&inputs, &kw).expect("rms_calibrate_fit");
+    assert!(struct_f64_field(&c, "mean_abs_error").is_finite());
+    let b = rms_bootcov_fit(
+        &inputs,
+        &RmsBootcovKwargs {
+            b: 30,
+            ..RmsBootcovKwargs::default()
+        },
+    )
+    .expect("rms_bootcov_fit");
+    let se = b.struct_().unwrap().field_by_name("se").unwrap();
+    assert_eq!(se.list().unwrap().get_as_series(0).unwrap().len(), 3);
+}

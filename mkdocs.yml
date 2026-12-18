@@ -95,6 +95,7 @@ nav:
       - "Term Tests: Wald ANOVA & fastbw": api/regression/rms-anova.md
       - "Effects, Contrasts, Predict & Nomogram": api/regression/rms-effects.md
       - "Penalized Models & pentrace": api/regression/rms-penalty.md
+      - "Validation, Calibration & bootcov": api/regression/rms-validation.md
       - Response Transformations: api/regression/transform.md
       - Summary & Prediction: api/regression/summary-predict.md
       - Diagnostics: api/regression/diagnostics.md

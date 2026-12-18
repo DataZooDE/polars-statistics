@@ -345,6 +345,12 @@ from polars_statistics.exprs.rms_effects import (
     rms_predict,
     rms_summary,
 )
+from polars_statistics.exprs.rms_validation import (
+    rms_bootcov,
+    rms_calibrate,
+    rms_calibrate_cph,
+    rms_validate,
+)
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
@@ -574,6 +580,10 @@ __all__ = [
     "fastbw_from_fit",
     "rms_penalized",
     "pentrace",
+    "rms_bootcov",
+    "rms_calibrate",
+    "rms_calibrate_cph",
+    "rms_validate",
     "rms_summary",
     "rms_contrast",
     "rms_predict",
