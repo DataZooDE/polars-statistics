@@ -1,7 +1,7 @@
 ---
 name: polars-statistics-getting-started
 description: Get started with polars-statistics — install the package, understand the two API styles (expressions vs. PyModel classes), choose the right model with the decision matrix, and migrate from sklearn.
-version: "0.14.1"
+version: "0.15.0"
 user-invocable: false
 ---
 
@@ -61,8 +61,16 @@ import polars as pl
 **Version check:**
 
 ```python
-print(ps.__version__)  # "0.14.1"
+print(ps.__version__)  # "0.15.0"
 ```
+
+### Version notes (0.15.0)
+
+- **rms toolkit, phase 2** (see `polars-statistics-regression`, Group 11): `wald_anova`,
+  `fastbw`, `rms_summary`, `rms_contrast`, `rms_predict`, `rms_nomogram`, `rms_penalized`,
+  `pentrace`, `rms_validate`, `rms_calibrate`, `rms_calibrate_cph`, `rms_bootcov`, plus
+  formula terms `rcs(x, 4) * z`, `%ia%`, `cat(g, c(...))` and `Terms.with_knots`.
+- **Behaviour change:** a repeated formula term (`a * b + a`) is kept once, as in R.
 
 ### Version notes (0.14.0)
 
@@ -520,7 +528,7 @@ Since 0.10.0, `OLS().fit(X, y)` with NaN in `X` or `y` silently drops those rows
 The expression API is unaffected and keeps following `null_policy`.
 
 **Version string vs. frontmatter version**
-`ps.__version__` and this skill's frontmatter `version` both read `"0.14.1"`. If an
+`ps.__version__` and this skill's frontmatter `version` both read `"0.15.0"`. If an
 older version is installed, 0.8.0 additions such as `ps.augment`, `ps.tukey_hsd`,
 `PenalizedGLM`, and `AFT` are missing — upgrade with `pip install -U polars-statistics`.
 Likewise the 0.10.0 additions (`ps.ttest_1samp`, `ps.ljung_box`, `ps.breusch_pagan`,
