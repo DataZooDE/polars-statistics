@@ -263,3 +263,111 @@ def test_effects_type_errors(data):
         ps.rms_summary(3)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         ps.rms_contrast("yc ~ x1", [("x1", 1)], {"x1": 2})  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# nomogram
+# ---------------------------------------------------------------------------
+
+NOM = rs.load("nomogram_validation.rs")
+NOM_FORMULA = "y ~ rcs(age, 4) + cat(sex, c(0, 1)) + chol + grade"
+
+
+@pytest.fixture(scope="module")
+def nom_data():
+    return pl.DataFrame(
+        {"age": NOM["AGE"], "sex": NOM["SEX"], "chol": NOM["CHOL"], "grade": NOM["GRADE"]}
+    )
+
+
+def test_nomogram_fixture_is_pinned():
+    for name in [
+        "tests/fixtures/nomogram_validation.rs",
+        "tests/r_scripts/generate_nomogram_validation.R",
+    ]:
+        assert rs.sha256(name.split("/")[-1]) == rs.SHA256[name]
+
+
+def test_rms_nomogram_from_fit_matches_rms(nom_data):
+    out = ps.rms_nomogram_from_fit(
+        NOM["BETA"], NOM_FORMULA, nom_data, linear_predictors=NOM["LP"], fun="plogis"
+    )
+    axes = out["axes"]
+    for name in ["age", "sex", "chol", "grade"]:
+        a = axes.filter(pl.col("axis") == name)
+        key = name.upper()
+        _close(a["value"], NOM[f"{key}_VALUES"], 1e-12, f"{name} values")
+        _close(a["xbeta"], NOM[f"{key}_XBETA"], 1e-10, f"{name} xbeta")
+        _close(a["points"], NOM[f"{key}_POINTS"], 1e-10, f"{name} points")
+    assert axes.filter(pl.col("axis") == "sex")["level"].to_list() == ["0", "1"]
+    assert axes.filter(pl.col("axis") == "age")["level"].null_count() == 13
+    _close([out["scale"], out["intercept"]], NOM["SCALE_INTERCEPT"], 1e-10)
+    _close(out["total_points"], NOM["TOTAL_POINTS"], 1e-12)
+    _close(out["lp_at"], NOM["LP_AT"], 1e-12)
+    _close(out["lp_points"], NOM["LP_POINTS"], 1e-10)
+    _close(out["fun_at"], NOM["RISK_AT"], 1e-12)
+    _close(out["fun_points"], NOM["RISK_POINTS"], 1e-10)
+
+
+def test_rms_nomogram_from_fit_computes_linear_predictors(nom_data):
+    with_lp = ps.rms_nomogram_from_fit(
+        NOM["BETA"], NOM_FORMULA, nom_data, linear_predictors=NOM["LP"]
+    )
+    computed = ps.rms_nomogram_from_fit(NOM["BETA"], NOM_FORMULA, nom_data)
+    _close(computed["lp_points"], with_lp["lp_points"], 1e-9)
+    assert computed["fun_at"] == []
+    ticks = ps.rms_nomogram_from_fit(
+        NOM["BETA"], NOM_FORMULA, nom_data, values={"age": [30, 60], "sex": [1]}, fun="exp"
+    )
+    assert ticks["axes"].filter(pl.col("axis") == "age")["value"].to_list() == [30.0, 60.0]
+    assert ticks["axes"].filter(pl.col("axis") == "sex")["level"].to_list() == ["1"]
+    assert len(ticks["fun_at"]) > 0
+    with pytest.raises(ValueError, match="beta has"):
+        ps.rms_nomogram_from_fit(NOM["BETA"][:-1], NOM_FORMULA, nom_data)
+
+
+def test_rms_nomogram_expression_matches_from_fit():
+    rng = np.random.default_rng(11)
+    n = 400
+    df = pl.DataFrame(
+        {
+            "age": rng.normal(50, 10, n),
+            "sex": rng.integers(0, 2, n).astype(float),
+            "chol": rng.normal(200, 30, n),
+        }
+    )
+    lin = (
+        -6 + 0.08 * df["age"].to_numpy() + 0.6 * df["sex"].to_numpy() + 0.01 * df["chol"].to_numpy()
+    )
+    df = df.with_columns(y=pl.Series((rng.random(n) < 1 / (1 + np.exp(-lin))).astype(float)))
+    f = "y ~ rcs(age, 4) + cat(sex, c(0, 1)) + chol"
+    nom = df.select(ps.rms_nomogram(f, fun="plogis").alias("n"))["n"][0]
+    t = ps.terms(f)
+    m = ps.Logistic().fit(t.design(df).to_numpy(), df["y"].to_numpy())
+    ref = ps.rms_nomogram_from_fit([m.intercept, *m.coefficients], f, df, fun="plogis")
+    _close(nom["points"], ref["axes"]["points"], 1e-5)
+    _close(nom["lp_points"], ref["lp_points"], 1e-5)
+    assert nom["axis"] == ref["axes"]["axis"].to_list()
+    assert nom["n_observations"] == n
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: ps.rms_nomogram("y ~ rcs(x1, 4) * x2"),
+        lambda: ps.rms_nomogram("y ~ x1", fun="probit"),  # type: ignore[arg-type]
+        lambda: ps.rms_nomogram("y ~ x1", maxscale=0),
+        lambda: ps.rms_nomogram("y ~ x1", nint=0),
+        lambda: ps.rms_nomogram("y ~ x1", values={"x1": []}),
+    ],
+)
+def test_rms_nomogram_errors(build):
+    with pytest.raises(ValueError):
+        build()
+
+
+def test_rms_nomogram_type_errors(nom_data):
+    with pytest.raises(TypeError):
+        ps.rms_nomogram("y ~ x1", values=[1, 2])  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        ps.rms_nomogram_from_fit(NOM["BETA"], NOM_FORMULA, nom_data.to_dict())  # type: ignore[arg-type]

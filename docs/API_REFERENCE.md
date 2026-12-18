@@ -18,9 +18,10 @@ The rms toolkit, phase 2. See [Term Tests: Wald ANOVA & fastbw](api/regression/r
   `fastbw_from_fit` on any fit's coefficients and covariance.
 - **Effects** — `rms_summary` (`summary.rms` inter-quartile effects and odds ratios),
   `rms_contrast` (`contrast.rms`, single and double contrasts) and `rms_predict`
-  (`Predict` curves, pointwise or simultaneous bands), fitting OLS or logistic models per
-  group; `Terms.with_knots(df)` freezes spline knots. See
-  [Effects, Contrasts & Predict](api/regression/rms-effects.md).
+  (`Predict` curves, pointwise or simultaneous bands) and `rms_nomogram` (`nomogram`, with a
+  probability axis), fitting OLS or logistic models per group; `rms_nomogram_from_fit`
+  takes any fit's coefficients; `Terms.with_knots(df)` freezes spline knots. See
+  [Effects, Contrasts, Predict & Nomogram](api/regression/rms-effects.md).
 - **Formula terms** — spline interactions `rcs(x, 4) * z`, `rcs(x, 4):rcs(z, 3)`, rms's
   restricted `rcs(x, 4) %ia% rcs(z, 3)`, and categorical terms `cat(g, c(...))`; a repeated
   term is kept once. `Terms.rms_kwargs()` and the `TermInfo` fields `interaction_of` and

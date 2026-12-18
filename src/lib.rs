@@ -83,6 +83,7 @@ fn _polars_statistics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pymodels::py_splines::rcs_restate_fn, m)?)?;
     m.add_function(wrap_pyfunction!(pymodels::py_rms::wald_anova_fn, m)?)?;
     m.add_function(wrap_pyfunction!(pymodels::py_rms::fastbw_fn, m)?)?;
+    m.add_function(wrap_pyfunction!(pymodels::py_rms::rms_nomogram_fn, m)?)?;
     m.add_class::<pymodels::PyCoxPH>()?;
     m.add_class::<pymodels::PyOrdinal>()?;
     m.add_class::<pymodels::PyContinuationRatio>()?;

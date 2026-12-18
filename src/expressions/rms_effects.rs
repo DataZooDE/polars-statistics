@@ -58,6 +58,8 @@ pub struct EffectsFit {
     fit: ModelFit,
     /// Critical value distribution (t for OLS, normal otherwise).
     pub critical: Critical,
+    /// Linear predictors of the fit (intercept included), one per complete case.
+    pub linear_predictors: Vec<f64>,
 }
 
 impl EffectsFit {
@@ -91,13 +93,8 @@ fn mode_code(codes: &[f64], n_levels: usize) -> f64 {
     best as f64
 }
 
-/// Build the specification on the complete cases and fit the model.
-/// `inputs[0]` = y, `inputs[1..]` = one raw column per predictor.
-pub fn effects_fit(
-    inputs: &[Series],
-    spec: &EffectsSpecKwargs,
-    what: &str,
-) -> PolarsResult<Option<EffectsFit>> {
+/// Check the lengths of a specification; returns the number of predictors.
+fn check_spec(spec: &EffectsSpecKwargs, what: &str) -> PolarsResult<usize> {
     let err = |m: String| polars_err!(ComputeError: "{}: {}", what, m);
     let k = spec.predictor_names.len();
     if k == 0 {
@@ -115,22 +112,30 @@ pub fn effects_fit(
             return Err(err(format!("{name} has {len} entries for {k} predictors")));
         }
     }
-    if inputs.len() != k + 1 {
-        return Err(err(format!(
-            "expected y and {k} predictor columns, got {} inputs",
-            inputs.len()
-        )));
-    }
     if spec.interactions.len() != spec.interaction_restricted.len() {
         return Err(err(
             "interactions and interaction_restricted differ in length".into(),
         ));
     }
-    let (data, y) = super::rms::complete_cases(inputs)?;
-    let n = data.nrows();
-    let cols: Vec<Vec<f64>> = (0..k)
-        .map(|j| (0..n).map(|i| data[(i, j)]).collect())
-        .collect();
+    Ok(k)
+}
+
+/// Build the `ModelSpec` on one complete-case column per predictor (knots
+/// and `datadist` limits from the data). `None` when there are no rows.
+pub fn build_model_spec(
+    cols: &[Vec<f64>],
+    spec: &EffectsSpecKwargs,
+    what: &str,
+) -> PolarsResult<Option<ModelSpec>> {
+    let err = |m: String| polars_err!(ComputeError: "{}: {}", what, m);
+    let k = check_spec(spec, what)?;
+    if cols.len() != k {
+        return Err(err(format!(
+            "expected {k} predictor columns, got {}",
+            cols.len()
+        )));
+    }
+    let n = cols.first().map_or(0, Vec::len);
     let mut ms = ModelSpec::new();
     for j in 0..k {
         let name = &spec.predictor_names[j];
@@ -208,6 +213,32 @@ pub fn effects_fit(
             ms.interaction(*a, *b);
         }
     }
+    Ok(Some(ms))
+}
+
+/// Build the specification on the complete cases and fit the model.
+/// `inputs[0]` = y, `inputs[1..]` = one raw column per predictor.
+pub fn effects_fit(
+    inputs: &[Series],
+    spec: &EffectsSpecKwargs,
+    what: &str,
+) -> PolarsResult<Option<EffectsFit>> {
+    let err = |m: String| polars_err!(ComputeError: "{}: {}", what, m);
+    let k = check_spec(spec, what)?;
+    if inputs.len() != k + 1 {
+        return Err(err(format!(
+            "expected y and {k} predictor columns, got {} inputs",
+            inputs.len()
+        )));
+    }
+    let (data, y) = super::rms::complete_cases(inputs)?;
+    let n = data.nrows();
+    let cols: Vec<Vec<f64>> = (0..k)
+        .map(|j| (0..n).map(|i| data[(i, j)]).collect())
+        .collect();
+    let Some(ms) = build_model_spec(&cols, spec, what)? else {
+        return Ok(None);
+    };
     let slices: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
     let design = ms
         .design(&slices)
@@ -220,10 +251,12 @@ pub fn effects_fit(
         Some(d) => Critical::StudentT(d),
         None => Critical::Normal,
     };
+    let linear_predictors = linear_predictors(&x, &fit.beta);
     Ok(Some(EffectsFit {
         spec: ms,
         fit,
         critical,
+        linear_predictors,
     }))
 }
 
@@ -601,4 +634,223 @@ pub fn rms_predict_fit(inputs: &[Series], kwargs: &RmsPredictKwargs) -> PolarsRe
 #[polars_expr(output_type_func=rms_predict_output_dtype)]
 fn pl_rms_predict(inputs: &[Series], kwargs: RmsPredictKwargs) -> PolarsResult<Series> {
     rms_predict_fit(inputs, &kwargs)
+}
+
+/// `b0 + x b` for an intercept-first coefficient vector.
+pub fn linear_predictors(x: &Mat<f64>, beta: &Col<f64>) -> Vec<f64> {
+    (0..x.nrows())
+        .map(|i| beta[0] + (0..x.ncols()).map(|j| x[(i, j)] * beta[j + 1]).sum::<f64>())
+        .collect()
+}
+
+// ============================================================================
+// nomogram
+// ============================================================================
+
+/// Options of a nomogram.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct NomogramOptions {
+    /// Tick values per predictor (level codes for categorical ones); `None`
+    /// for rms's defaults.
+    pub values: Vec<Option<Vec<f64>>>,
+    /// Points of the widest axis.
+    pub maxscale: f64,
+    /// Approximate number of intervals of the default axes.
+    pub nint: usize,
+    /// Function axis: `"plogis"` (probability), `"exp"` (e.g. odds or
+    /// hazard ratio scale) or none.
+    pub fun: Option<String>,
+}
+
+impl Default for NomogramOptions {
+    fn default() -> Self {
+        Self {
+            values: Vec::new(),
+            maxscale: 100.0,
+            nint: 10,
+            fun: None,
+        }
+    }
+}
+
+/// A nomogram in long form: one entry per tick of every predictor axis.
+#[derive(Debug, Clone, Default)]
+pub struct NomogramTable {
+    /// Predictor of each tick.
+    pub axis: Vec<String>,
+    /// Tick value (level code for categorical predictors).
+    pub value: Vec<f64>,
+    /// Level label of a categorical tick.
+    pub level: Vec<Option<String>>,
+    /// The predictor's term of the linear predictor at the tick.
+    pub xbeta: Vec<f64>,
+    /// Points of the tick.
+    pub points: Vec<f64>,
+    /// Points per unit of the linear predictor.
+    pub scale: f64,
+    /// Linear predictor at zero total points.
+    pub intercept: f64,
+    /// Ticks of the total-points axis.
+    pub total_points: Vec<f64>,
+    /// Linear-predictor values of the `lp` axis.
+    pub lp_at: Vec<f64>,
+    /// Their positions in points.
+    pub lp_points: Vec<f64>,
+    /// Ticks of the function axis.
+    pub fun_at: Vec<f64>,
+    /// Their positions in points.
+    pub fun_points: Vec<f64>,
+}
+
+/// `rms::nomogram` of a main-effects model: `beta` intercept first, `lp` the
+/// fit's linear predictors.
+pub fn nomogram_table(
+    ms: &ModelSpec,
+    spec: &EffectsSpecKwargs,
+    beta: &Col<f64>,
+    lp: &[f64],
+    opts: &NomogramOptions,
+) -> Result<NomogramTable, String> {
+    if !(opts.maxscale.is_finite() && opts.maxscale > 0.0) {
+        return Err(format!("maxscale must be positive, got {}", opts.maxscale));
+    }
+    if opts.nint == 0 {
+        return Err("nint must be positive".into());
+    }
+    if lp.is_empty() {
+        return Err("no linear predictors".into());
+    }
+    let fun: Option<fn(f64) -> f64> = match opts.fun.as_deref() {
+        None => None,
+        Some("plogis") => Some(|x| 1.0 / (1.0 + (-x).exp())),
+        Some("exp") => Some(f64::exp),
+        Some(other) => {
+            return Err(format!(
+                "unknown fun '{other}' (expected 'plogis' or 'exp')"
+            ))
+        }
+    };
+    let nom = ms
+        .nomogram(beta, true, lp, &opts.values, opts.maxscale, opts.nint)
+        .map_err(|e| format!("{e:?}"))?;
+    let mut out = NomogramTable {
+        scale: nom.scale,
+        intercept: nom.intercept,
+        total_points: nom.total_points.clone(),
+        lp_at: nom.lp_at.clone(),
+        lp_points: nom.lp_points.clone(),
+        ..NomogramTable::default()
+    };
+    for (k, axis) in nom.axes.iter().enumerate() {
+        for i in 0..axis.values.len() {
+            out.axis.push(axis.name.clone());
+            out.value.push(axis.values[i]);
+            out.level.push(level_label(spec, k, axis.values[i]));
+            out.xbeta.push(axis.xbeta[i]);
+            out.points.push(axis.points[i]);
+        }
+    }
+    if let Some(f) = fun {
+        let (at, pts) = nom.function_axis(f, opts.nint);
+        out.fun_at = at;
+        out.fun_points = pts;
+    }
+    Ok(out)
+}
+
+/// Kwargs of `pl_rms_nomogram`.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct RmsNomogramKwargs {
+    /// Specification.
+    #[serde(flatten)]
+    pub spec: EffectsSpecKwargs,
+    /// Nomogram options.
+    #[serde(flatten)]
+    pub options: NomogramOptions,
+}
+
+/// Output dtype of `pl_rms_nomogram`.
+#[cfg(feature = "python")]
+fn rms_nomogram_output_dtype(_input_fields: &[Field]) -> PolarsResult<Field> {
+    let list = |t: DataType| DataType::List(Box::new(t));
+    Ok(Field::new(
+        "rms_nomogram".into(),
+        DataType::Struct(vec![
+            Field::new("axis".into(), list(DataType::String)),
+            Field::new("value".into(), list(DataType::Float64)),
+            Field::new("level".into(), list(DataType::String)),
+            Field::new("xbeta".into(), list(DataType::Float64)),
+            Field::new("points".into(), list(DataType::Float64)),
+            Field::new("scale".into(), DataType::Float64),
+            Field::new("intercept".into(), DataType::Float64),
+            Field::new("total_points".into(), list(DataType::Float64)),
+            Field::new("lp_at".into(), list(DataType::Float64)),
+            Field::new("lp_points".into(), list(DataType::Float64)),
+            Field::new("fun_at".into(), list(DataType::Float64)),
+            Field::new("fun_points".into(), list(DataType::Float64)),
+            Field::new("n_observations".into(), DataType::UInt32),
+        ]),
+    ))
+}
+
+/// Public Rust-callable variant of `ps.rms_nomogram`.
+///
+/// Input contract as [`rms_summary_fit`]; main effects only. Fits the model
+/// and returns the nomogram in long form (one entry per tick of every
+/// predictor axis) plus the points, linear-predictor and function axes. A
+/// failed fit gives empty lists.
+pub fn rms_nomogram_fit(inputs: &[Series], kwargs: &RmsNomogramKwargs) -> PolarsResult<Series> {
+    let what = "rms_nomogram";
+    if !kwargs.spec.interactions.is_empty() {
+        return Err(polars_err!(
+            ComputeError: "{}: a nomogram needs a main-effects model (no interactions)", what
+        ));
+    }
+    let fit = effects_fit(inputs, &kwargs.spec, what)?;
+    let table = match &fit {
+        Some(f) => Some(
+            nomogram_table(
+                &f.spec,
+                &kwargs.spec,
+                f.beta(),
+                &f.linear_predictors,
+                &kwargs.options,
+            )
+            .map_err(|e| polars_err!(ComputeError: "{}: {}", what, e))?,
+        ),
+        None => None,
+    };
+    let t = table.unwrap_or_else(|| NomogramTable {
+        scale: f64::NAN,
+        intercept: f64::NAN,
+        ..NomogramTable::default()
+    });
+    let fields = [
+        list_str("axis", t.axis),
+        list_f64("value", t.value),
+        Series::new("level".into(), [Series::new("item".into(), t.level)]),
+        list_f64("xbeta", t.xbeta),
+        list_f64("points", t.points),
+        Series::new("scale".into(), [t.scale]),
+        Series::new("intercept".into(), [t.intercept]),
+        list_f64("total_points", t.total_points),
+        list_f64("lp_at", t.lp_at),
+        list_f64("lp_points", t.lp_points),
+        list_f64("fun_at", t.fun_at),
+        list_f64("fun_points", t.fun_points),
+        Series::new(
+            "n_observations".into(),
+            [fit.as_ref().map(|f| f.n_observations() as u32)],
+        ),
+    ];
+    StructChunked::from_series("rms_nomogram".into(), 1, fields.iter()).map(|ca| ca.into_series())
+}
+
+/// rms nomogram. inputs[0] = y, inputs[1..] = predictor columns.
+#[cfg(feature = "python")]
+#[polars_expr(output_type_func=rms_nomogram_output_dtype)]
+fn pl_rms_nomogram(inputs: &[Series], kwargs: RmsNomogramKwargs) -> PolarsResult<Series> {
+    rms_nomogram_fit(inputs, &kwargs)
 }
