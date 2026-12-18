@@ -441,7 +441,7 @@ from polars_statistics.formula.model_terms import TermInfo, Terms, terms
 from polars_statistics.inference import wald_test
 from polars_statistics.results import struct_to_dict, unnest
 
-__version__ = "0.14.1"
+__version__ = "0.15.0"
 
 # Library path for plugin registration
 LIB = Path(__file__).parent

@@ -16,6 +16,21 @@ High-performance statistical testing and regression for [Polars](https://pola.rs
 - **Inference & Diagnostics** — Prediction standard errors, robust and cluster covariance, nested F-tests and ANOVA tables, Breusch-Pagan / White tests, condition number, exact separation detection, leave-one-out / PRESS
 - **High Performance** — Rust-powered with zero-copy data transfer and automatic parallelization
 
+## What's New in 0.15.0
+
+The rms toolkit, phase 2, on the formula's terms (splines, `cat()`, spline interactions and
+`%ia%`):
+
+- **Term tests:** `wald_anova` (`anova.rms` chunk tests) and `fastbw` backward step-down.
+- **Effects:** `rms_summary` (inter-quartile effects and odds ratios), `rms_contrast`,
+  `rms_predict` curves with simultaneous bands, and `rms_nomogram`.
+- **Penalized models:** `rms_penalized` (`ols` / `lrm` with `penalty =`) and `pentrace`.
+- **Validation:** `rms_validate`, `rms_calibrate`, `rms_calibrate_cph` and `rms_bootcov`.
+
+The release is additive apart from one fix in formula parsing — see
+[Upgrading from 0.14 to 0.15](migration.md#upgrading-from-014-to-015) and the
+[New in 0.15.0](API_REFERENCE.md#new-in-0150) index.
+
 ## What's New in 0.14.0
 
 - **Model evaluation:** ROC / PR / calibration curves, AUC with its random-classifier

@@ -8,7 +8,7 @@
 
 Complete API reference for polars-statistics. For quick start examples, see the [README](https://github.com/DataZooDE/polars-statistics#readme).
 
-## New in 0.15.0 (unreleased)
+## New in 0.15.0
 
 The rms toolkit, phase 2. See [Term Tests: Wald ANOVA & fastbw](api/regression/rms-anova.md).
 

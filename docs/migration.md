@@ -3,6 +3,16 @@
 This page documents API changes that require you to update existing code, with
 old-vs-new examples side by side.
 
+## Upgrading from 0.14 to 0.15
+
+0.15.0 adds API (the rms toolkit; see the [New in 0.15.0](API_REFERENCE.md#new-in-0150)
+index) and changes one behaviour:
+
+| Area | What changed | What to do |
+|------|--------------|------------|
+| Formulas with a repeated term | A term that appears twice (`a * b + a`) is now kept once, as in R. Before, `ps.terms` raised and the `*_formula` builders fitted the column twice (an aliased column). | Nothing, unless you relied on the duplicate column. |
+| Spline terms in interactions | `rcs(x, 4) * z`, `rcs(x, 4):z` and `%ia%` used to raise; they now expand to their product columns. | Nothing. |
+
 ## Upgrading from 0.11 to 0.14
 
 0.12.0 and 0.13.0 were not published; their work ships in 0.14.0. 0.14.0 is an additive
