@@ -171,6 +171,7 @@ allowed.
 | `exprs` | One expression per design column (aliased to `column_names`), the same ones every `*_formula` builder fits |
 | `t["age"]` | A `TermInfo` with `name`, `kind` (`linear`, `rcs`, `lsp`, `bs`, `poly`, `transform`, `categorical`, `interaction`), `variables`, `columns`, `column_names`, `nonlinear`, `nonlinear_columns`, `options` (spline options or categorical `levels`), `interaction_of` (parent term names), `restricted` (`%ia%`) |
 | `anova_kwargs()` | `{"terms": [[0, 1, 2], [3]], "term_names": ["age", "sex"]}` for `ps.anova_table` |
+| `with_knots(df)` | The same terms with data-driven spline knots placed on `df` and frozen, for new rows or one set of knots across groups (see [Effects](rms-effects.md#frozen-knots-termswith_knots)) |
 | `rms_kwargs()` | The term structure for [`wald_anova` and `fastbw`](rms-anova.md); raises if an interaction's main effects are missing, it has more than two factors, or a plain `x:z` multiplies a spline's raw column |
 | `design(df)` | `df.select(t.exprs)` |
 | `to_dicts()` | Plain-data form (`name`, `kind`, `variables`, `columns`, `column_names`, `nonlinear`, `interaction_of`) |

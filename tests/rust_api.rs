@@ -5296,3 +5296,81 @@ fn v015_wald_anova_and_fastbw() {
     };
     assert!(wald_anova_fit(&inputs, &bad).is_err());
 }
+
+/// v0.15.0 rms effects: `rms_summary_fit`, `rms_contrast_fit` and
+/// `rms_predict_fit` on a linear predictor, a 4-knot spline and a
+/// three-level categorical predictor (coded 0..2).
+#[test]
+fn v015_rms_effects() {
+    let n = 150;
+    let x: Vec<f64> = (0..n)
+        .map(|i| 20.0 + ((i * 37) % 101) as f64 / 2.0)
+        .collect();
+    let z: Vec<f64> = (0..n).map(|i| ((i * 13) % 17) as f64 / 4.0).collect();
+    let g: Vec<f64> = (0..n).map(|i| (i % 3) as f64).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| 1.0 + 0.02 * x[i] + 0.4 * z[i] + 0.5 * g[i] + ((i * 7) % 5) as f64 / 5.0)
+        .collect();
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("z", &z),
+        series_f64("g", &g),
+    ];
+    let spec = EffectsSpecKwargs {
+        predictor_names: vec!["x".into(), "z".into(), "g".into()],
+        predictor_kinds: vec!["rcs".into(), "linear".into(), "categorical".into()],
+        predictor_knots: vec![None, None, None],
+        predictor_n_knots: vec![Some(4), None, None],
+        predictor_norm: vec![Some(2), None, None],
+        predictor_fractied: vec![Some(0.05), None, None],
+        predictor_n_levels: vec![None, None, Some(3)],
+        predictor_level_labels: vec![None, None, Some(vec!["a".into(), "b".into(), "c".into()])],
+        interactions: vec![],
+        interaction_restricted: vec![],
+        model: "ols".into(),
+        level: 0.95,
+    };
+    let s = rms_summary_fit(&inputs, &spec).expect("rms_summary_fit");
+    let st = s.struct_().unwrap();
+    let pred = st.field_by_name("predictor").unwrap();
+    let pred = pred.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(pred.len(), 4); // x, z, and two levels of g
+    let z_effect = st.field_by_name("effect").unwrap();
+    let z_effect = z_effect.list().unwrap().get_as_series(0).unwrap();
+    let z_diff = st.field_by_name("diff").unwrap();
+    let z_diff = z_diff.list().unwrap().get_as_series(0).unwrap();
+    let ratio = z_effect.f64().unwrap().get(1).unwrap() / z_diff.f64().unwrap().get(1).unwrap();
+    assert!((ratio - 0.4).abs() < 0.05, "slope of z: {ratio}");
+
+    let c = rms_contrast_fit(
+        &inputs,
+        &RmsContrastKwargs {
+            spec: spec.clone(),
+            a: vec![(2, 2.0)],
+            b: vec![(2, 0.0)],
+            ..RmsContrastKwargs::default()
+        },
+    )
+    .expect("rms_contrast_fit");
+    assert!((struct_f64_field(&c, "estimate") - 1.0).abs() < 0.1);
+
+    let p = rms_predict_fit(
+        &inputs,
+        &RmsPredictKwargs {
+            spec: spec.clone(),
+            predictor: 2,
+            ..RmsPredictKwargs::default()
+        },
+    )
+    .expect("rms_predict_fit");
+    let lv = p.struct_().unwrap().field_by_name("level").unwrap();
+    let lv = lv.list().unwrap().get_as_series(0).unwrap();
+    assert_eq!(lv.str().unwrap().get(2), Some("c"));
+
+    let bad = EffectsSpecKwargs {
+        predictor_kinds: vec!["rcs".into(), "poly".into(), "categorical".into()],
+        ..spec
+    };
+    assert!(rms_summary_fit(&inputs, &bad).is_err());
+}

@@ -29,6 +29,7 @@ mod regression;
 mod regression_surface;
 mod resampling;
 mod rms;
+mod rms_effects;
 mod shrinkage;
 mod splines;
 mod survival;
@@ -87,6 +88,8 @@ pub use regression_surface::*;
 pub use resampling::*;
 #[allow(unused_imports)]
 pub use rms::*;
+#[allow(unused_imports)]
+pub use rms_effects::*;
 #[allow(unused_imports)]
 pub use shrinkage::*;
 #[allow(unused_imports)]

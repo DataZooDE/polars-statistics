@@ -122,6 +122,10 @@ def _describe(term: Term) -> tuple[str, str, tuple[str, ...]]:
     raise TypeError(f"Unknown term type: {type(term)}")
 
 
+def _spline_key(term: SplineTerm) -> str:
+    return repr((term.kind, term.variable, sorted(term.options.items())))
+
+
 def _parents(term: Term) -> tuple[str, ...]:
     if isinstance(term, InteractionTerm):
         return tuple(term.variables)
@@ -159,10 +163,17 @@ class Terms:
     >>> df.select(ps.anova_table(t.response, *t.exprs, **t.anova_kwargs()))
     """
 
-    def __init__(self, response: str | None, terms: list[TermInfo], exprs: list[pl.Expr]):
+    def __init__(
+        self,
+        response: str | None,
+        terms: list[TermInfo],
+        exprs: list[pl.Expr],
+        parsed: list[Term] | None = None,
+    ):
         self._response = response
         self._terms = tuple(terms)
         self._exprs = list(exprs)
+        self._parsed = list(parsed) if parsed is not None else None
         seen: set[str] = set()
         for t in self._terms:
             if t.name in seen:
@@ -180,10 +191,14 @@ class Terms:
         else:
             parsed = FormulaParser().parse(text)
             response = parsed.response
+        return cls._from_parsed(response, parsed.terms)
+
+    @classmethod
+    def _from_parsed(cls, response: str | None, parsed_terms: list[Term]) -> Terms:
         infos: list[TermInfo] = []
         exprs: list[pl.Expr] = []
         pos = 0
-        for term in parsed.terms:
+        for term in parsed_terms:
             term_exprs, names = _expand_single_term(term)
             name, kind, variables = _describe(term)
             n = len(names)
@@ -202,7 +217,73 @@ class Terms:
             )
             exprs.extend(term_exprs)
             pos += n
-        return cls(response, infos, exprs)
+        return cls(response, infos, exprs, parsed_terms)
+
+    def with_knots(self, df: pl.DataFrame | pl.LazyFrame) -> Terms:
+        """The same terms with the data-driven spline knots placed on ``df``
+        and frozen (``rcs(x, 4)`` becomes ``rcs(x, c(...))``).
+
+        Use it to evaluate the design of a training frame on new rows, or to
+        give every group the same knots (rms places knots once, on the
+        training data). Terms with explicit knots are unchanged.
+
+        Examples
+        --------
+        >>> t = ps.terms("y ~ rcs(age, 4) + sex").with_knots(train)
+        >>> t["age"].options["knots"]
+        >>> t.design(new_rows)        # the training basis on new data
+        """
+        if self._parsed is None:
+            raise ValueError("with_knots needs Terms built from a formula")
+        from polars_statistics.exprs.splines import bspline_knots, rcs_knots
+
+        frame = df.lazy() if isinstance(df, pl.DataFrame) else df
+        jobs: dict[str, pl.Expr] = {}
+
+        def visit(term: Term) -> None:
+            if isinstance(term, ProductTerm):
+                visit(term.left)
+                visit(term.right)
+            elif (
+                isinstance(term, SplineTerm)
+                and "knots" not in term.options
+                and _spline_key(term) not in jobs
+            ):
+                key = f"__knots_{len(jobs)}"
+                opts = term.options
+                if term.kind == "rcs":
+                    expr = rcs_knots(
+                        term.variable,
+                        int(opts.get("n_knots", 5)),
+                        fractied=float(opts.get("fractied", 0.05)),
+                    )
+                else:
+                    expr = bspline_knots(
+                        term.variable,
+                        int(opts.get("n_knots", 5)),
+                        knot_placement=opts.get("knot_placement", "uniform"),
+                    )
+                jobs[_spline_key(term)] = expr.alias(key)
+
+        for term in self._parsed:
+            visit(term)
+        if not jobs:
+            return self
+        row = frame.select(list(jobs.values())).collect()
+        knots = {
+            k: [float(v) for v in row[e.meta.output_name()][0]] for k, e in jobs.items()
+        }
+
+        def freeze(term: Term) -> Term:
+            if isinstance(term, ProductTerm):
+                return ProductTerm(freeze(term.left), freeze(term.right), term.restricted)
+            if isinstance(term, SplineTerm) and "knots" not in term.options:
+                opts = {k: v for k, v in term.options.items() if k != "n_knots"}
+                opts["knots"] = knots[_spline_key(term)]
+                return SplineTerm(kind=term.kind, variable=term.variable, options=opts)
+            return term
+
+        return Terms._from_parsed(self._response, [freeze(t) for t in self._parsed])
 
     @property
     def response(self) -> str | None:

@@ -422,16 +422,16 @@ pub fn fastbw_steps(
 
 /// A fit's coefficients (intercept first) and covariance, plus the residual
 /// degrees of freedom and mean square of an OLS fit.
-struct ModelFit {
-    beta: Col<f64>,
-    vcov: Mat<f64>,
-    df_residual: Option<f64>,
-    sigma2: Option<f64>,
-    n: usize,
+pub(crate) struct ModelFit {
+    pub(crate) beta: Col<f64>,
+    pub(crate) vcov: Mat<f64>,
+    pub(crate) df_residual: Option<f64>,
+    pub(crate) sigma2: Option<f64>,
+    pub(crate) n: usize,
 }
 
 /// Complete-case design: `y` from `inputs[0]`, x columns from `inputs[1..]`.
-fn complete_cases(inputs: &[Series]) -> PolarsResult<(Mat<f64>, Col<f64>)> {
+pub(crate) fn complete_cases(inputs: &[Series]) -> PolarsResult<(Mat<f64>, Col<f64>)> {
     let y = super::inputs::as_f64(&inputs[0])?;
     let xs: Vec<Float64Chunked> = inputs[1..]
         .iter()
@@ -455,6 +455,17 @@ fn fit_model(inputs: &[Series], model: &str, what: &str) -> PolarsResult<Option<
         return Err(polars_err!(ComputeError: "{}: expected y and at least one x column", what));
     }
     let (x, y) = complete_cases(inputs)?;
+    fit_xy(&x, &y, model, what)
+}
+
+/// Fit `model` (`"ols"` or `"logistic"`) with an intercept on the design `x`.
+/// `None` when the fit fails or has too few rows.
+pub(crate) fn fit_xy(
+    x: &Mat<f64>,
+    y: &Col<f64>,
+    model: &str,
+    what: &str,
+) -> PolarsResult<Option<ModelFit>> {
     let n = x.nrows();
     let p = x.ncols();
     if n <= p + 1 {
@@ -475,7 +486,7 @@ fn fit_model(inputs: &[Series], model: &str, what: &str) -> PolarsResult<Option<
                 .with_intercept(true)
                 .compute_inference(true)
                 .build()
-                .fit(&x, &y)
+                .fit(x, y)
             else {
                 return Ok(None);
             };
@@ -501,7 +512,7 @@ fn fit_model(inputs: &[Series], model: &str, what: &str) -> PolarsResult<Option<
                 .with_intercept(true)
                 .compute_inference(true)
                 .build()
-                .fit(&x, &y)
+                .fit(x, y)
             else {
                 return Ok(None);
             };
