@@ -31,6 +31,7 @@ mod resampling;
 mod rms;
 mod rms_effects;
 mod rms_penalty;
+mod rms_validation;
 mod shrinkage;
 mod splines;
 mod survival;
@@ -93,6 +94,8 @@ pub use rms::*;
 pub use rms_effects::*;
 #[allow(unused_imports)]
 pub use rms_penalty::*;
+#[allow(unused_imports)]
+pub use rms_validation::*;
 #[allow(unused_imports)]
 pub use shrinkage::*;
 #[allow(unused_imports)]

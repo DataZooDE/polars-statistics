@@ -26,6 +26,10 @@ The rms toolkit, phase 2. See [Term Tests: Wald ANOVA & fastbw](api/regression/r
   simple, nonlinear, interaction and nonlinear-interaction strengths; sandwich SEs and
   effective d.f. per term) and `pentrace` (grid of penalties by corrected AIC, AIC or BIC).
   See [Penalized Models & pentrace](api/regression/rms-penalty.md).
+- **Validation** — `rms_validate` (`validate`: optimism-corrected Dxy, R², slope, ... by
+  bootstrap, cross-validation or .632), `rms_calibrate` (`calibrate`), `rms_calibrate_cph`
+  (`calibrate.cph`, KM method) and `rms_bootcov` (`bootcov`, ordinary or cluster). See
+  [Validation, Calibration & bootcov](api/regression/rms-validation.md).
 - **Formula terms** — spline interactions `rcs(x, 4) * z`, `rcs(x, 4):rcs(z, 3)`, rms's
   restricted `rcs(x, 4) %ia% rcs(z, 3)`, and categorical terms `cat(g, c(...))`; a repeated
   term is kept once. `Terms.rms_kwargs()` and the `TermInfo` fields `interaction_of` and

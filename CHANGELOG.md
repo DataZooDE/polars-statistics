@@ -57,6 +57,23 @@ New page: [Penalized Models & pentrace](docs/api/regression/rms-penalty.md).
   best row by the chosen criterion.
 - Validated against the upstream `pentrace_validation.rs` fixture (rms 8.1.1).
 
+#### Validation (rms)
+
+New page: [Validation, Calibration & bootcov](docs/api/regression/rms-validation.md).
+
+- **`rms_validate`**, as `validate`: optimism-corrected performance indexes (logistic: Dxy,
+  R², intercept, slope, Emax, D, U, Q, B, g, gp; OLS: R², MSE, g, intercept, slope) by the
+  optimism bootstrap, cross-validation or the .632 bootstrap.
+- **`rms_calibrate`**, as `calibrate`: apparent and optimism-corrected calibration curves
+  with their error summaries.
+- **`rms_calibrate_cph`**, as `calibrate.cph(cmethod = "KM")`: calibration of a Cox model's
+  predicted survival at a time point.
+- **`rms_bootcov`**, as `bootcov`: bootstrap covariance and percentile intervals of the
+  coefficients, resampling rows or whole clusters.
+- Resamples come from a seed or from explicit row indices; the upstream
+  `validate_validation.rs`, `calibrate_cph_validation.rs` and `bootcov_validation.rs`
+  fixtures (rms 8.1.1) are replayed exactly.
+
 #### Formula terms
 
 - Spline interactions: `rcs(x, 4) * z`, `rcs(x, 4):z`, `rcs(x, 4) * rcs(z, 3)`, and rms's

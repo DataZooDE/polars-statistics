@@ -5,7 +5,7 @@ copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
 ``tests/r_validation_quantile_predict_interval.rs``, ``tests/r_validation_210_part10.rs``,
 ``tests/issue205_na_exclude.rs`` and the generators
-``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs, anova, fastbw, effects, simultaneous, nomogram, pentrace,
+``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs, anova, fastbw, effects, simultaneous, nomogram, pentrace, validate, bootcov, calibrate_cph,
 transform and areg), pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
@@ -174,6 +174,24 @@ SHA256 = {
     ),
     "tests/r_scripts/generate_pentrace_validation.R": (
         "b5b426f5ddce48c55a7b00694cec8e39a6795656aa8e2fca4808e9924c24a988"
+    ),
+    "tests/fixtures/validate_validation.rs": (
+        "37385ae864fac45a88f20fa1a8d78a456cc36507ac52923ff52cc1fef7981cd5"
+    ),
+    "tests/r_scripts/generate_validate_validation.R": (
+        "1e8c5f6868ef57c17f903b2e2ad4fcb68cf82519299077109aa468618daa7b69"
+    ),
+    "tests/fixtures/bootcov_validation.rs": (
+        "ef8d6aeb886a7de63c283b390dd225a5e50a711560eded64f56be027315681a9"
+    ),
+    "tests/r_scripts/generate_bootcov_validation.R": (
+        "aa2a16ce831b92fef43f87568f2b66f3390868663742b88dd616e4d10a5c2494"
+    ),
+    "tests/fixtures/calibrate_cph_validation.rs": (
+        "21e03be79005b6f62291e95579c46bc8bf53f2844e3be8061464adf7332bc6b9"
+    ),
+    "tests/r_scripts/generate_calibrate_cph_validation.R": (
+        "495f454d20117052178dac4ca61e56f199cc8ba14d6827b94063094f85ebfd43"
     ),
 }
 
