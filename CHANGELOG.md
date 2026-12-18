@@ -22,6 +22,23 @@ New page: [Term Tests: Wald ANOVA & fastbw](docs/api/regression/rms-anova.md).
 - Validated against the upstream `anova_validation.rs` and `fastbw_validation.rs` fixtures
   (rms 8.1.1).
 
+#### Effects (rms)
+
+New page: [Effects, Contrasts & Predict](docs/api/regression/rms-effects.md).
+
+- **`rms_summary`**, as `summary.rms`: inter-quartile-range effects of numeric predictors
+  and level effects of categorical ones at the `datadist` limits, with odds ratios for
+  logistic models.
+- **`rms_contrast`**, as `contrast.rms`: the difference of the linear predictor between
+  two settings, or a double difference across an interacting predictor.
+- **`rms_predict`**, as `Predict`: partial-effect curves with pointwise or simultaneous
+  confidence bands.
+- Each fits OLS or a logistic model per group, with linear, `rcs()`, `lsp()` and `cat()`
+  predictors and their two-way interactions (including `%ia%`). Validated against the
+  upstream `effects_validation.rs` fixture (rms 8.1.1).
+- `Terms.with_knots(df)` freezes data-driven spline knots, for new rows or one set of knots
+  across groups.
+
 #### Formula terms
 
 - Spline interactions: `rcs(x, 4) * z`, `rcs(x, 4):z`, `rcs(x, 4) * rcs(z, 3)`, and rms's

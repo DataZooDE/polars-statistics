@@ -1,6 +1,6 @@
 ---
 name: polars-statistics-regression
-description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure, rms anova Wald chunk tests per term (wald_anova) and fastbw backward step-down; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
+description: Use polars-statistics regression — fit OLS, Ridge, Lasso, Elastic Net, WLS, RLS, BLS, NNLS, Quantile, Huber, PLS, ALM, or any GLM (logistic, Poisson, Negative Binomial, Tweedie, Probit, Cloglog, penalized GLM with priors and offsets), AFT survival regression with censoring, Cox proportional hazards (coxph, cox_zph, CoxPH with residuals and survfit curves), ordinal regression (proportional odds / cumulative link rms::orm and MASS::polr, continuation-ratio), multinomial logistic regression, GLS for longitudinal data (nlme::gls AR(1)/compound-symmetry/unstructured correlation), causal mediation analysis (mediate: ACME/ADE), or GLMM mixed models (including Negative Binomial/Gamma/Tweedie families with an offset), as Polars expressions or as PyModel classes; use R-style formulas with interactions, polynomial and regression-spline terms (rms rcs/lsp, B-splines) and the Terms term structure, rms anova Wald chunk tests per term (wald_anova), fastbw backward step-down, and summary.rms effects, contrast.rms and Predict curves; Box-Cox profile, smearing back-transformation and areg optimal transformations; get standard errors and p-values for Huber/RANSAC robust fits and GLMM fixed effects, or leverage/variance diagnostics for OLS/WLS/Ridge; get broom::augment-style per-observation diagnostics (augment) for any supported model, a model_info summary of what was fit, or empirical-Bayes shrinkage (eb_shrink) of noisy per-group estimates; get prediction standard errors (predict_se, se=True), robust HC and one/multi-way cluster covariance, nested F tests and Type I/II ANOVA tables, Breusch-Pagan/White heteroskedasticity tests, exact logistic separation detection, leave-one-out fits and PRESS, and partial-residual/added-variable diagnostics; GLM likelihood-ratio/score/Wald tests and profile-likelihood CIs, quantile-regression inference (nid/iid/boot SEs, rq process), na_action missing-value handling and variance-decomposition collinearity diagnostics.
 version: "0.14.1"
 user-invocable: false
 ---
@@ -1167,6 +1167,14 @@ ps.fastbw(formula, *, model="ols", rule="aic"|"p", type="residual"|"individual",
 ps.wald_anova_from_fit(beta, vcov, terms, *, n_intercepts=1, df_residual=None, sigma2=None)  # pl.DataFrame
 ps.fastbw_from_fit(beta, vcov, terms, *, n_intercepts=1, rule="aic", ...)  # dict: deleted (DataFrame), kept,
   # coefficients, vcov (any fit: robust / cluster / bootstrap covariance, ordinal with k - 1 intercepts)
+# rms effects (0.15.0): fit OLS / logistic per group; predictors = linear, rcs(), lsp(), cat() main effects
+ps.rms_summary(formula, *, model="ols", level=0.95)   # summary.rms: predictor, low, high, diff, low_level,
+  # high_level, effect, se, lower, upper, ratio, ratio_lower, ratio_upper (odds ratios; logistic only)
+ps.rms_contrast(formula, a={"age": 60}, b={"age": 45}, *, a2=None, b2=None, model="ols", level=0.95)
+  # contrast.rms: estimate, se, lower, upper, statistic, p_value (double contrast with a2 / b2)
+ps.rms_predict(formula, "age", *, values=None, model="ols", level=0.95, simultaneous=False)
+  # Predict: value, level, estimate, se, lower, upper (lists), critical — linear-predictor scale
+ps.terms(formula).with_knots(train)   # freeze data-driven spline knots (new rows, one knot set per model)
 ps.box_cox(y, *x, lambdas=None, add_intercept=True, conf_level=0.95)
   # struct lambda, max_log_likelihood, ci_lower, ci_upper, lambdas[], log_likelihood[], n_observations
 ps.box_cox_transform(y, lambda_), ps.box_cox_inverse(z, lambda_)
@@ -2626,6 +2634,10 @@ back = a.inverse_y(a.linear_predictors[:5])               # back to the y scale
 - (0.15.0) `wald_anova` / `fastbw` need every interaction's main effects in the formula. A
   plain `x:z` next to `rcs(x, 4)` multiplies the raw `x` only and is rejected; write
   `rcs(x, 4):z`. A `bs()` term has no linear column, so it gets no `Nonlinear` row.
+- (0.15.0) `rms_summary` / `rms_contrast` / `rms_predict` place spline knots and `datadist`
+  limits on each group's data; freeze knots with `Terms.with_knots(train)`. Logistic effects
+  are on the log-odds scale (`ratio` gives odds ratios). `poly()` / `bs()` / `I()` terms are
+  not supported there.
 - `smearing_estimate` takes only named inverse transforms (log, box_cox, sqrt, identity), not
   a Python callable.
 

@@ -336,6 +336,11 @@ from polars_statistics.exprs.rms import (
     wald_anova,
     wald_anova_from_fit,
 )
+from polars_statistics.exprs.rms_effects import (
+    rms_contrast,
+    rms_predict,
+    rms_summary,
+)
 from polars_statistics.exprs.shrinkage import (
     eb_shrink,
 )
@@ -563,6 +568,9 @@ __all__ = [
     "wald_anova_from_fit",
     "fastbw",
     "fastbw_from_fit",
+    "rms_summary",
+    "rms_contrast",
+    "rms_predict",
     "lsp",
     "bspline",
     "bspline_knots",
