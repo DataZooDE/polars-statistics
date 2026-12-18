@@ -338,6 +338,8 @@ from polars_statistics.exprs.rms import (
 )
 from polars_statistics.exprs.rms_effects import (
     rms_contrast,
+    rms_nomogram,
+    rms_nomogram_from_fit,
     rms_predict,
     rms_summary,
 )
@@ -571,6 +573,8 @@ __all__ = [
     "rms_summary",
     "rms_contrast",
     "rms_predict",
+    "rms_nomogram",
+    "rms_nomogram_from_fit",
     "lsp",
     "bspline",
     "bspline_knots",

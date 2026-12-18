@@ -8,7 +8,10 @@ use pyo3::types::PyDict;
 
 use anofox_regression::inference::WaldDistribution;
 
-use crate::expressions::{fastbw_rule, fastbw_steps, wald_anova_rows, RmsTermKwargs};
+use crate::expressions::{
+    build_model_spec, fastbw_rule, fastbw_steps, linear_predictors as linear_predictors_of,
+    nomogram_table, wald_anova_rows, EffectsSpecKwargs, NomogramOptions, RmsTermKwargs,
+};
 
 fn to_col(v: &[f64]) -> Col<f64> {
     Col::from_fn(v.len(), |i| v[i])
@@ -204,5 +207,100 @@ pub(crate) fn fastbw_fn<'py>(
         .map(|i| (0..m).map(|j| r.vcov[(i, j)]).collect())
         .collect();
     d.set_item("vcov", vcov_rows)?;
+    Ok(d)
+}
+
+/// One field of a specification dict.
+fn field<'py, T: for<'a> FromPyObject<'a, 'py, Error = PyErr>>(
+    d: &Bound<'py, PyDict>,
+    key: &str,
+) -> PyResult<T> {
+    d.get_item(key)?
+        .ok_or_else(|| PyValueError::new_err(format!("spec is missing '{key}'")))?
+        .extract()
+}
+
+/// The effects specification from the dict the Python wrappers build.
+fn effects_spec(d: &Bound<'_, PyDict>) -> PyResult<EffectsSpecKwargs> {
+    Ok(EffectsSpecKwargs {
+        predictor_names: field(d, "predictor_names")?,
+        predictor_kinds: field(d, "predictor_kinds")?,
+        predictor_knots: field(d, "predictor_knots")?,
+        predictor_n_knots: field(d, "predictor_n_knots")?,
+        predictor_norm: field(d, "predictor_norm")?,
+        predictor_fractied: field(d, "predictor_fractied")?,
+        predictor_n_levels: field(d, "predictor_n_levels")?,
+        predictor_level_labels: field(d, "predictor_level_labels")?,
+        interactions: field(d, "interactions")?,
+        interaction_restricted: field(d, "interaction_restricted")?,
+        model: field(d, "model")?,
+        level: field(d, "level")?,
+    })
+}
+
+/// rms `nomogram` from a fit's coefficients (intercept first, then the
+/// slopes in the design order of the specification: main effects in
+/// predictor order) and the complete-case predictor columns the fit used.
+#[pyfunction]
+#[pyo3(
+    name = "_rms_nomogram",
+    signature = (beta, columns, spec, linear_predictors=None, values=None, maxscale=100.0,
+                 nint=10, fun=None)
+)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rms_nomogram_fn<'py>(
+    py: Python<'py>,
+    beta: Vec<f64>,
+    columns: Vec<Vec<f64>>,
+    spec: &Bound<'py, PyDict>,
+    linear_predictors: Option<Vec<f64>>,
+    values: Option<Vec<Option<Vec<f64>>>>,
+    maxscale: f64,
+    nint: usize,
+    fun: Option<String>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let what = "rms_nomogram_from_fit";
+    let spec = effects_spec(spec)?;
+    let err = |e: String| PyValueError::new_err(format!("{what}: {e}"));
+    let ms = build_model_spec(&columns, &spec, what)
+        .map_err(|e| err(e.to_string()))?
+        .ok_or_else(|| err("no complete rows".into()))?;
+    let b = to_col(&beta);
+    let lp = match linear_predictors {
+        Some(lp) => lp,
+        None => {
+            let slices: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+            let design = ms.design(&slices).map_err(|e| err(format!("{e:?}")))?;
+            let x = design.matrix();
+            if x.ncols() + 1 != b.nrows() {
+                return Err(err(format!(
+                    "beta has {} entries, the design needs {} (intercept first)",
+                    b.nrows(),
+                    x.ncols() + 1
+                )));
+            }
+            linear_predictors_of(&x, &b)
+        }
+    };
+    let opts = NomogramOptions {
+        values: values.unwrap_or_default(),
+        maxscale,
+        nint,
+        fun,
+    };
+    let t = nomogram_table(&ms, &spec, &b, &lp, &opts).map_err(err)?;
+    let d = PyDict::new(py);
+    d.set_item("axis", t.axis)?;
+    d.set_item("value", t.value)?;
+    d.set_item("level", t.level)?;
+    d.set_item("xbeta", t.xbeta)?;
+    d.set_item("points", t.points)?;
+    d.set_item("scale", t.scale)?;
+    d.set_item("intercept", t.intercept)?;
+    d.set_item("total_points", t.total_points)?;
+    d.set_item("lp_at", t.lp_at)?;
+    d.set_item("lp_points", t.lp_points)?;
+    d.set_item("fun_at", t.fun_at)?;
+    d.set_item("fun_points", t.fun_points)?;
     Ok(d)
 }

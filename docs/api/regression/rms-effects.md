@@ -1,10 +1,10 @@
-# Effects, Contrasts & Predict
+# Effects, Contrasts, Predict & Nomogram
 
 rms-style interpretation of a fitted model on its own scale: inter-quartile-range effects
-(`summary.rms`), contrasts between settings (`contrast.rms`) and partial-effect curves
-(`Predict`). New in 0.15.0. They wrap `anofox-regression` 0.12.2 (`effects::ModelSpec`) and
-are validated against rms 8.1.1 `datadist`, `summary`, `contrast` and `Predict` on the
-upstream fixtures.
+(`summary.rms`), contrasts between settings (`contrast.rms`), partial-effect curves
+(`Predict`) and nomograms (`nomogram`). New in 0.15.0. They wrap `anofox-regression` 0.12.2 (`effects::ModelSpec`) and
+are validated against rms 8.1.1 `datadist`, `summary`, `contrast`, `Predict` and
+`nomogram` on the upstream fixtures.
 
 Each expression fits an OLS or logistic model per group with the formula's terms, so it
 works in `select`, `group_by().agg()` and `over()`. The **predictors** are the formula's main
@@ -106,6 +106,52 @@ p.select(pl.col("p").struct.field("value", "estimate", "lower", "upper")).explod
 
 ---
 
+## `rms_nomogram`
+
+```text
+ps.rms_nomogram(formula, *, model="logistic", fun=None, values=None, maxscale=100.0,
+                nint=10) -> pl.Expr
+```
+
+A nomogram of a **main-effects** model, as `rms::nomogram`. Every predictor's contribution
+to the linear predictor becomes an axis of points, 0 at its least favourable value; the
+widest axis spans `maxscale` points. A patient's total points map to the linear predictor
+and, with `fun`, to a probability (`"plogis"`) or an exp scale (`"exp"`, e.g. odds).
+
+Default ticks are a categorical predictor's levels, a numeric predictor's distinct values
+when at most 10, or `pretty(range, nint)`; `values={"age": [30, 50, 70]}` overrides them.
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `axis`, `value`, `level`, `xbeta`, `points` | lists | the predictor axes in long form: one entry per tick (`level` is the categorical label; `xbeta` the predictor's term of the linear predictor) |
+| `scale` | `Float64` | points per unit of the linear predictor |
+| `intercept` | `Float64` | linear predictor at 0 total points |
+| `total_points` | `List(Float64)` | ticks of the total-points axis |
+| `lp_at`, `lp_points` | `List(Float64)` | linear-predictor axis: values and their positions in points |
+| `fun_at`, `fun_points` | `List(Float64)` | function axis (empty without `fun`) |
+| `n_observations` | `UInt32` | complete cases used |
+
+```python
+f = "y ~ rcs(age, 4) + cat(sex, c(0, 1)) + chol + grade"
+nom = df.select(ps.rms_nomogram(f, fun="plogis").alias("n"))["n"][0]
+axes = pl.DataFrame({k: nom[k] for k in ("axis", "value", "level", "points")})
+risk = pl.DataFrame({"risk": nom["fun_at"], "points": nom["fun_points"]})
+```
+
+### `rms_nomogram_from_fit`
+
+```text
+ps.rms_nomogram_from_fit(beta, terms, data, *, linear_predictors=None, fun=None,
+                         values=None, maxscale=100.0, nint=10) -> dict
+```
+
+The same nomogram from a fit made elsewhere: `beta` intercept first (0 for a model without
+one, such as Cox), then the slopes in the design order of `terms`; `data` is the fitting
+data (knots and default ticks come from it). `linear_predictors` defaults to `b0 + X b` on
+`data`. Returns `axes` (a `pl.DataFrame`) and the scalar and axis fields above.
+
+---
+
 ## Frozen knots: `Terms.with_knots`
 
 rms places spline knots once, on the training data. The expressions above place them on each
@@ -123,5 +169,6 @@ t.design(new_rows)                 # the training basis on new data
 
 - A categorical value that is not one of the `cat()` levels is treated as missing (the row
   is dropped).
-- Not yet available: effects from a fit's coefficients (`*_from_fit`, e.g. hazard ratios of
-  a Cox model), the nomogram, and `Predict` on the response scale (`fun=`).
+- A nomogram needs a main-effects model: interactions raise.
+- Not yet available: summary, contrast and `Predict` from a fit's coefficients (e.g. hazard
+  ratios of a Cox model), and `Predict` on the response scale (`fun=`).

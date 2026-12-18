@@ -24,7 +24,7 @@ New page: [Term Tests: Wald ANOVA & fastbw](docs/api/regression/rms-anova.md).
 
 #### Effects (rms)
 
-New page: [Effects, Contrasts & Predict](docs/api/regression/rms-effects.md).
+New page: [Effects, Contrasts, Predict & Nomogram](docs/api/regression/rms-effects.md).
 
 - **`rms_summary`**, as `summary.rms`: inter-quartile-range effects of numeric predictors
   and level effects of categorical ones at the `datadist` limits, with odds ratios for
@@ -33,6 +33,10 @@ New page: [Effects, Contrasts & Predict](docs/api/regression/rms-effects.md).
   two settings, or a double difference across an interacting predictor.
 - **`rms_predict`**, as `Predict`: partial-effect curves with pointwise or simultaneous
   confidence bands.
+- **`rms_nomogram`**, as `nomogram`: points axes, the total-points and linear-predictor
+  axes, and a probability (`fun="plogis"`) or exp axis, in long form; also
+  `rms_nomogram_from_fit` for any fit's coefficients. Main-effects models only. Validated
+  against the upstream `nomogram_validation.rs` fixture.
 - Each fits OLS or a logistic model per group, with linear, `rcs()`, `lsp()` and `cat()`
   predictors and their two-way interactions (including `%ia%`). Validated against the
   upstream `effects_validation.rs` fixture (rms 8.1.1).

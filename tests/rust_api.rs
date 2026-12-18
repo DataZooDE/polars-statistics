@@ -5374,3 +5374,72 @@ fn v015_rms_effects() {
     };
     assert!(rms_summary_fit(&inputs, &bad).is_err());
 }
+
+/// v0.15.0 nomogram: `rms_nomogram_fit` on a logistic main-effects model;
+/// interactions are rejected.
+#[test]
+fn v015_rms_nomogram() {
+    let n = 200;
+    let x: Vec<f64> = (0..n)
+        .map(|i| 20.0 + ((i * 37) % 101) as f64 / 2.0)
+        .collect();
+    let g: Vec<f64> = (0..n).map(|i| (i % 2) as f64).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| {
+            if (x[i] - 40.0) / 10.0 + g[i] + ((i * 7) % 5) as f64 / 2.0 > 2.0 {
+                1.0
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("g", &g),
+    ];
+    let spec = EffectsSpecKwargs {
+        predictor_names: vec!["x".into(), "g".into()],
+        predictor_kinds: vec!["linear".into(), "categorical".into()],
+        predictor_knots: vec![None, None],
+        predictor_n_knots: vec![None, None],
+        predictor_norm: vec![None, None],
+        predictor_fractied: vec![None, None],
+        predictor_n_levels: vec![None, Some(2)],
+        predictor_level_labels: vec![None, Some(vec!["f".into(), "m".into()])],
+        interactions: vec![],
+        interaction_restricted: vec![],
+        model: "logistic".into(),
+        level: 0.95,
+    };
+    let out = rms_nomogram_fit(
+        &inputs,
+        &RmsNomogramKwargs {
+            spec: spec.clone(),
+            options: NomogramOptions {
+                fun: Some("plogis".into()),
+                ..NomogramOptions::default()
+            },
+        },
+    )
+    .expect("rms_nomogram_fit");
+    let s = out.struct_().unwrap();
+    let points = s.field_by_name("points").unwrap();
+    let points = points.list().unwrap().get_as_series(0).unwrap();
+    let max = points.f64().unwrap().max().unwrap();
+    assert!(
+        (max - 100.0).abs() < 1e-9,
+        "widest axis spans maxscale: {max}"
+    );
+    let fun = s.field_by_name("fun_at").unwrap();
+    assert!(!fun.list().unwrap().get_as_series(0).unwrap().is_empty());
+    let with_ia = RmsNomogramKwargs {
+        spec: EffectsSpecKwargs {
+            interactions: vec![vec![0, 1]],
+            interaction_restricted: vec![false],
+            ..spec
+        },
+        options: NomogramOptions::default(),
+    };
+    assert!(rms_nomogram_fit(&inputs, &with_ia).is_err());
+}

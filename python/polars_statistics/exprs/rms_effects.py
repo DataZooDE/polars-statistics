@@ -31,11 +31,19 @@ _KINDS = ("linear", "rcs", "lsp", "categorical")
 class _Spec:
     """The predictors of a formula, as kwargs and input expressions."""
 
-    def __init__(self, formula: str | Terms, model: str, level: float, what: str):
+    def __init__(
+        self,
+        formula: str | Terms,
+        model: str,
+        level: float,
+        what: str,
+        *,
+        need_response: bool = True,
+    ):
         t = Terms.from_formula(formula) if isinstance(formula, str) else formula
         if not isinstance(t, Terms):
             raise TypeError(f"{what}: expected a formula string or ps.Terms, got {type(formula)!r}")
-        if t.response is None:
+        if need_response and t.response is None:
             raise ValueError(f"{what}: the formula needs a response, e.g. 'y ~ rcs(x, 4) + z'")
         m = str(model).lower()
         if m not in ("ols", "logistic"):
@@ -92,7 +100,12 @@ class _Spec:
         return None if knots is None else [float(k) for k in knots]
 
     def inputs(self) -> list[pl.Expr]:
-        exprs = [pl.col(self.response).cast(pl.Float64)]
+        assert self.response is not None
+        return [pl.col(self.response).cast(pl.Float64), *self.predictor_inputs()]
+
+    def predictor_inputs(self) -> list[pl.Expr]:
+        """One Float64 column per predictor (level codes for categorical)."""
+        exprs = []
         for ti in self.mains:
             var = ti.variables[0]
             if ti.kind == "categorical":
@@ -307,3 +320,169 @@ def rms_predict(
             raise ValueError("rms_predict: values must not be empty")
         kwargs["values"] = vals
     return _plugin("pl_rms_predict", spec, kwargs)
+
+
+def _nomogram_kwargs(
+    spec: _Spec,
+    values: Mapping[str, Sequence[Any]] | None,
+    fun: str | None,
+    maxscale: float,
+    nint: int,
+) -> dict[str, Any]:
+    what = spec.what
+    if spec.interactions:
+        raise ValueError(f"{what}: a nomogram needs a main-effects model (no interactions)")
+    if fun not in (None, "plogis", "exp"):
+        raise ValueError(f"{what}: fun must be None, 'plogis' or 'exp', got {fun!r}")
+    if not (maxscale > 0):
+        raise ValueError(f"{what}: maxscale must be positive, got {maxscale}")
+    if int(nint) < 1:
+        raise ValueError(f"{what}: nint must be >= 1, got {nint}")
+    ticks: list[list[float] | None] = [None] * len(spec.mains)
+    if values is not None:
+        if not isinstance(values, Mapping):
+            raise TypeError(f"{what}: values must be a dict {{predictor: [values]}}")
+        for name, vals in values.items():
+            k = spec.position(name)
+            ticks[k] = [spec.code(k, v) for v in vals]
+            if not ticks[k]:
+                raise ValueError(f"{what}: values for {name!r} must not be empty")
+    return {"values": ticks, "maxscale": float(maxscale), "nint": int(nint), "fun": fun}
+
+
+def rms_nomogram(
+    formula: str | Terms,
+    *,
+    model: Literal["ols", "logistic"] = "logistic",
+    fun: Literal["plogis", "exp"] | None = None,
+    values: Mapping[str, Sequence[Any]] | None = None,
+    maxscale: float = 100.0,
+    nint: int = 10,
+) -> pl.Expr:
+    """Nomogram of a main-effects model, as ``rms::nomogram``.
+
+    Fits ``model`` and lays every predictor's contribution to the linear
+    predictor out as points: each axis runs from 0 at the predictor's least
+    favourable value, and the widest axis spans ``maxscale`` points. Adding
+    the points of a patient's values gives the total points, which map to the
+    linear predictor (``lp_at`` / ``lp_points``) and, with ``fun``, to a
+    probability (``"plogis"``) or a ratio scale (``"exp"``).
+
+    Parameters
+    ----------
+    formula : str or Terms
+        Formula with a response and main effects only (linear, ``rcs()``,
+        ``lsp()``, ``cat()``).
+    model : {"ols", "logistic"}, default "logistic"
+    fun : {"plogis", "exp"}, optional
+        Function axis: ``"plogis"`` gives predicted probabilities (``fun =
+        plogis``), ``"exp"`` odds (or any exp scale).
+    values : dict, optional
+        Tick values per predictor, ``{predictor: [values]}`` (levels for a
+        categorical predictor). Default: the levels, the distinct values when
+        at most 10, or ``pretty(range, nint)``.
+    maxscale : float, default 100.0
+        Points of the widest axis.
+    nint : int, default 10
+        Approximate number of intervals of the default axes.
+
+    Returns
+    -------
+    pl.Expr
+        Struct: the predictor axes in long form — parallel lists ``axis``
+        (predictor), ``value``, ``level`` (categorical label, null otherwise),
+        ``xbeta`` (the predictor's term of the linear predictor) and
+        ``points`` — plus ``scale`` (points per unit of the linear predictor),
+        ``intercept`` (linear predictor at 0 points), ``total_points``,
+        ``lp_at`` / ``lp_points``, ``fun_at`` / ``fun_points`` (empty without
+        ``fun``) and ``n_observations``.
+
+    Examples
+    --------
+    >>> f = "y ~ rcs(age, 4) + cat(sex, c(0, 1)) + chol"
+    >>> nom = df.select(ps.rms_nomogram(f, fun="plogis").alias("n"))["n"][0]
+    >>> pl.DataFrame({k: nom[k] for k in ("axis", "value", "points")})
+    """
+    spec = _Spec(formula, model, 0.95, "rms_nomogram")
+    return _plugin("pl_rms_nomogram", spec, _nomogram_kwargs(spec, values, fun, maxscale, nint))
+
+
+def rms_nomogram_from_fit(
+    beta: Sequence[float],
+    terms: str | Terms,
+    data: pl.DataFrame,
+    *,
+    linear_predictors: Sequence[float] | None = None,
+    fun: Literal["plogis", "exp"] | None = None,
+    values: Mapping[str, Sequence[Any]] | None = None,
+    maxscale: float = 100.0,
+    nint: int = 10,
+) -> dict:
+    """``rms::nomogram`` from a fit's coefficients, e.g. a model fitted
+    elsewhere (a Cox or AFT model's linear predictor works the same way).
+
+    Parameters
+    ----------
+    beta : array-like
+        Intercept first (use 0 for a model without one, e.g. Cox), then the
+        slopes of the main effects in formula order (the design of
+        ``terms``: ``Terms.column_names``).
+    terms : str or Terms
+        The formula (a response is not needed); main effects only.
+    data : pl.DataFrame
+        The data the model was fitted on: spline knots (unless frozen in
+        ``terms``) and the default axes come from it. Rows with a missing
+        predictor are dropped.
+    linear_predictors : array-like, optional
+        The fit's linear predictors (for the ``lp`` axis); default ``b0 + X b``
+        on ``data``.
+    fun, values, maxscale, nint
+        As in :func:`rms_nomogram`.
+
+    Returns
+    -------
+    dict
+        ``axes`` (pl.DataFrame: ``axis``, ``value``, ``level``, ``xbeta``,
+        ``points``), ``scale``, ``intercept``, ``total_points``, ``lp_at``,
+        ``lp_points``, ``fun_at``, ``fun_points``.
+    """
+    from polars_statistics._polars_statistics import (  # type: ignore[attr-defined]
+        _rms_nomogram,
+    )
+
+    what = "rms_nomogram_from_fit"
+    spec = _Spec(terms, "ols", 0.95, what, need_response=False)
+    opts = _nomogram_kwargs(spec, values, fun, maxscale, nint)
+    if not isinstance(data, pl.DataFrame):
+        raise TypeError(f"{what}: data must be a polars DataFrame")
+    names = [f"__p{k}" for k in range(len(spec.mains))]
+    frame = data.select([e.alias(n) for e, n in zip(spec.predictor_inputs(), names)]).filter(
+        pl.all_horizontal(pl.all().is_not_null() & pl.all().is_finite())
+    )
+    columns = [frame[n].to_list() for n in names]
+    b = [float(x) for x in (beta.tolist() if hasattr(beta, "tolist") else beta)]
+    lp = None
+    if linear_predictors is not None:
+        src = linear_predictors
+        lp = [float(x) for x in (src.tolist() if hasattr(src, "tolist") else src)]
+    out = _rms_nomogram(
+        b,
+        columns,
+        spec.kwargs,
+        linear_predictors=lp,
+        values=opts["values"],
+        maxscale=opts["maxscale"],
+        nint=opts["nint"],
+        fun=opts["fun"],
+    )
+    axes = pl.DataFrame(
+        {k: out.pop(k) for k in ("axis", "value", "level", "xbeta", "points")},
+        schema={
+            "axis": pl.String,
+            "value": pl.Float64,
+            "level": pl.String,
+            "xbeta": pl.Float64,
+            "points": pl.Float64,
+        },
+    )
+    return {"axes": axes, **out}
