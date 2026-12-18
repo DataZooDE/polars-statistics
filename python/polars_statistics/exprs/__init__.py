@@ -333,6 +333,8 @@ from polars_statistics.exprs.resampling import (
 from polars_statistics.exprs.rms import (
     fastbw,
     fastbw_from_fit,
+    pentrace,
+    rms_penalized,
     wald_anova,
     wald_anova_from_fit,
 )
@@ -570,6 +572,8 @@ __all__ = [
     "wald_anova_from_fit",
     "fastbw",
     "fastbw_from_fit",
+    "rms_penalized",
+    "pentrace",
     "rms_summary",
     "rms_contrast",
     "rms_predict",

@@ -5443,3 +5443,55 @@ fn v015_rms_nomogram() {
     };
     assert!(rms_nomogram_fit(&inputs, &with_ia).is_err());
 }
+
+/// v0.15.0 penalized fits: `rms_penalized_fit` (zero penalty equals the
+/// ordinary fit's degrees of freedom; a penalty shrinks them) and
+/// `pentrace_fit` over a uniform grid.
+#[test]
+fn v015_rms_penalized_and_pentrace() {
+    let n = 120;
+    let x: Vec<f64> = (0..n).map(|i| ((i * 37) % 101) as f64 / 10.0).collect();
+    let x2: Vec<f64> = x.iter().map(|v| v * v / 10.0).collect();
+    let z: Vec<f64> = (0..n).map(|i| ((i * 13) % 17) as f64 / 4.0).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| 1.0 + 0.5 * x[i] - 0.4 * x2[i] + 0.3 * z[i] + ((i * 7) % 5) as f64 / 3.0)
+        .collect();
+    let inputs = vec![
+        series_f64("y", &y),
+        series_f64("x", &x),
+        series_f64("x2", &x2),
+        series_f64("z", &z),
+    ];
+    let terms = RmsTermKwargs {
+        term_names: vec!["x".into(), "z".into()],
+        term_columns: vec![vec![0, 1], vec![2]],
+        term_nonlinear: vec![vec![false, true], vec![false]],
+        term_interaction: vec![None, None],
+        term_restricted: vec![false, false],
+    };
+    let fit = |simple: f64| {
+        rms_penalized_fit(
+            &inputs,
+            &RmsPenalizedKwargs {
+                simple,
+                terms: terms.clone(),
+                ..RmsPenalizedKwargs::default()
+            },
+        )
+        .expect("rms_penalized_fit")
+    };
+    assert!((struct_f64_field(&fit(0.0), "effective_df") - 3.0).abs() < 1e-8);
+    assert!(struct_f64_field(&fit(50.0), "effective_df") < 3.0);
+
+    let t = pentrace_fit(
+        &inputs,
+        &PentraceKwargs {
+            simple: vec![0.0, 1.0, 10.0],
+            terms,
+            ..PentraceKwargs::default()
+        },
+    )
+    .expect("pentrace_fit");
+    let df = t.struct_().unwrap().field_by_name("df").unwrap();
+    assert_eq!(df.list().unwrap().get_as_series(0).unwrap().len(), 3);
+}

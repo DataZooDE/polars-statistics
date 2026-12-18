@@ -22,6 +22,10 @@ The rms toolkit, phase 2. See [Term Tests: Wald ANOVA & fastbw](api/regression/r
   probability axis), fitting OLS or logistic models per group; `rms_nomogram_from_fit`
   takes any fit's coefficients; `Terms.with_knots(df)` freezes spline knots. See
   [Effects, Contrasts, Predict & Nomogram](api/regression/rms-effects.md).
+- **Penalized models** — `rms_penalized` (`ols` / `lrm` with rms's term-aware penalty:
+  simple, nonlinear, interaction and nonlinear-interaction strengths; sandwich SEs and
+  effective d.f. per term) and `pentrace` (grid of penalties by corrected AIC, AIC or BIC).
+  See [Penalized Models & pentrace](api/regression/rms-penalty.md).
 - **Formula terms** — spline interactions `rcs(x, 4) * z`, `rcs(x, 4):rcs(z, 3)`, rms's
   restricted `rcs(x, 4) %ia% rcs(z, 3)`, and categorical terms `cat(g, c(...))`; a repeated
   term is kept once. `Terms.rms_kwargs()` and the `TermInfo` fields `interaction_of` and
