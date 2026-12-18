@@ -1,0 +1,4226 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="High-performance statistical testing and regression for Polars DataFrames, powered by Rust.">
+      
+      
+      
+        <link rel="canonical" href="https://datazoode.github.io/polars-statistics/api/classes/glm/">
+      
+      
+        <link rel="prev" href="../linear/">
+      
+      
+        <link rel="next" href="../survival/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>GLM - polars-statistics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#glm-model-classes" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="polars-statistics" class="md-header__button md-logo" aria-label="polars-statistics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            polars-statistics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              GLM
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/DataZooDE/polars-statistics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    DataZooDE/polars-statistics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../model-selection/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../examples/hypothesis-testing/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../conventions/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API Conventions
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tests/parametric/" class="md-tabs__link">
+          
+  
+  
+  Statistical Tests
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../regression/linear/" class="md-tabs__link">
+          
+  
+  
+  Regression
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../linear/" class="md-tabs__link">
+          
+  
+  
+  Model Classes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../validation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  R Validation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../outputs/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="polars-statistics" class="md-nav__button md-logo" aria-label="polars-statistics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    polars-statistics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/DataZooDE/polars-statistics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    DataZooDE/polars-statistics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../model-selection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Selection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../sklearn-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coming from scikit-learn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/hypothesis-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hypothesis Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/anova/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis of Variance (ANOVA)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/regression-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Regression Workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/regularized-regression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Regularized & Specialized Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/robust-regression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Robust & Sparse Regression
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/glm-models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Generalized Linear Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/glm-smoothers-streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLMs, Smoothers & Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/group-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Group-wise Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/ab-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A/B Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/equivalence-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Equivalence Testing (TOST)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/categorical-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categorical Data Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/forecast-comparison/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Forecast Model Comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/advanced-correlation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Correlation & Reliability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../examples/special-models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Special Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistical Tests
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Statistical Tests
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/parametric/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Parametric Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/nonparametric/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Non-Parametric Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/posthoc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-hoc & Multiple Comparisons
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/distributional/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Distributional Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/correlation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Correlation Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/forecast/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Forecast Comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/timeseries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time-Series Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/survival/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Survival Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/drift/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Drift
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/categorical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categorical Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/tost/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TOST Equivalence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tests/effect-sizes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Effect Sizes & Bootstrap CIs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Regression
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Regression
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/linear/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linear Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/glm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/penalized-glm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Penalized GLM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/survival/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Survival (AFT, Cox PH)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/ordinal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ordinal & Multi-class
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/gls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLS (Longitudinal)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/mediation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Causal Mediation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/alm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ALM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/formula/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Formula Syntax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/splines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Regression Splines & Terms
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/rms-anova/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Term Tests: Wald ANOVA & fastbw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/rms-effects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Effects, Contrasts, Predict & Nomogram
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/rms-penalty/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Penalized Models & pentrace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/rms-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation, Calibration & bootcov
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/transform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Response Transformations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/summary-predict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Summary & Prediction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/inference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Comparison & Heteroskedasticity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/shrinkage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Empirical-Bayes Shrinkage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/dynamic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dynamic Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../regression/aid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demand Classification (AID)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Classes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model Classes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../linear/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Linear
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLM
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#common-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Interface
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Common Interface">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prediction-standard-errors-predict_se" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prediction standard errors (predict_se)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prior-weights-and-quasi-poisson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prior weights and quasi-Poisson
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cluster-robust-covariance-and-likelihood-inference-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cluster-robust covariance and likelihood inference (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-values-na_action-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing values (na_action, 0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#offsets-prior-weights-covariance-and-residuals-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Offsets, prior weights, covariance and residuals (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logistic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logistic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logisticregression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LogisticRegression
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#poisson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Poisson
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#negativebinomial" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NegativeBinomial
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tweedie" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tweedie
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#probit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Probit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cloglog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cloglog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gamma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gamma
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#penalizedglm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PenalizedGLM
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="PenalizedGLM">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fit-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fit statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#covariance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Covariance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#separation-and-fitted-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Separation and fitted values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#diagnostics-and-prediction-ses-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnostics and prediction SEs (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glmm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GLMM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pspline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PSpline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Class Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../survival/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Survival (AFT, Cox PH)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ordinal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ordinal & Multi-class
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GLS & Mediation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../alm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ALM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../aid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dynamic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dynamic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bootstrap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    R Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../outputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output Structures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#common-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Interface
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Common Interface">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prediction-standard-errors-predict_se" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prediction standard errors (predict_se)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prior-weights-and-quasi-poisson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prior weights and quasi-Poisson
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cluster-robust-covariance-and-likelihood-inference-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cluster-robust covariance and likelihood inference (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-values-na_action-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing values (na_action, 0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#offsets-prior-weights-covariance-and-residuals-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Offsets, prior weights, covariance and residuals (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logistic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logistic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logisticregression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LogisticRegression
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#poisson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Poisson
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#negativebinomial" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NegativeBinomial
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tweedie" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tweedie
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#probit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Probit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cloglog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cloglog
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gamma" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gamma
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#penalizedglm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PenalizedGLM
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="PenalizedGLM">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fit-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fit statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#covariance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Covariance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#separation-and-fitted-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Separation and fitted values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#diagnostics-and-prediction-ses-0110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnostics and prediction SEs (0.11.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#glmm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GLMM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pspline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PSpline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Class Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="glm-model-classes">GLM Model Classes<a class="headerlink" href="#glm-model-classes" title="Permanent link">&para;</a></h1>
+<p>Direct GLM model access outside of Polars expressions.</p>
+<p>All GLM classes (<code>Logistic</code>, <code>Poisson</code>, <code>NegativeBinomial</code>, <code>Tweedie</code>, <code>Probit</code>, <code>Cloglog</code>) accept a <code>lambda_=0.0</code> kwarg for L2 (ridge) penalty applied inside the IRLS update. The sklearn-style <a href="#logisticregression"><code>LogisticRegression</code></a> class exposes the same penalty via <code>C = 1 / lambda_</code> and an explicit <code>penalty</code> choice.</p>
+<h2 id="common-interface">Common Interface<a class="headerlink" href="#common-interface" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Logistic</span><span class="p">,</span> <span class="n">Poisson</span><span class="p">,</span> <span class="n">NegativeBinomial</span><span class="p">,</span> <span class="n">Tweedie</span><span class="p">,</span> <span class="n">Probit</span><span class="p">,</span> <span class="n">Cloglog</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Logistic</span><span class="p">(</span><span class="n">with_intercept</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># Properties</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span>      <span class="c1"># np.ndarray</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept</span>         <span class="c1"># float or None</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">model</span><span class="o">.</span><span class="n">deviance</span>          <span class="c1"># float</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">model</span><span class="o">.</span><span class="n">null_deviance</span>     <span class="c1"># float</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">model</span><span class="o">.</span><span class="n">aic</span>               <span class="c1"># float</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">model</span><span class="o">.</span><span class="n">bic</span>               <span class="c1"># float</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="n">model</span><span class="o">.</span><span class="n">model_info</span>         <span class="c1"># dict — {"model_type": str, "family": str | None, "link": str}</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="c1"># Predict</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="n">probs</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>  <span class="c1"># For classification models</span>
+</code></pre></div>
+<p><strong>Inference getters (every GLM class):</strong> <code>std_errors</code>, <code>t_statistics</code> (Wald z, normal
+reference for <code>Logistic</code>/<code>Probit</code>/<code>Cloglog</code>/<code>LogisticRegression</code>; t on the residual df for
+<code>Poisson</code>/<code>NegativeBinomial</code>/<code>Tweedie</code>/<code>Gamma</code>, matching R's <code>summary.glm</code>), <code>p_values</code>,
+<code>conf_interval_lower</code>, <code>conf_interval_upper</code> (feature coefficients), plus
+<code>intercept_std_error</code>, <code>intercept_t_statistic</code>, <code>intercept_p_value</code>, <code>intercept_conf_interval</code>
+for the intercept term — read directly from upstream's <code>GlmInferenceResult</code>, never
+recomputed locally. Every getter is <code>None</code> unless <code>compute_inference=True</code> (and the
+<code>intercept_*</code> getters are additionally <code>None</code> without an intercept). <code>confidence_level</code>
+(default <code>0.95</code>) controls the width of every <code>conf_interval_*</code>/<code>intercept_conf_interval</code>.
+R equivalent: <code>summary.glm</code>'s coefficient table / <code>confint.default</code>.</p>
+<p><strong><code>compute_inference</code>/<code>confidence_level</code> constructor kwargs:</strong> available on <code>Logistic</code>,
+<code>Poisson</code>, <code>Probit</code>, <code>Cloglog</code>, <code>NegativeBinomial</code>, <code>Tweedie</code>, <code>Gamma</code>, <code>LogisticRegression</code>,
+and <code>PenalizedGLM</code> (not <code>GLMM</code>/<code>PSpline</code>, which have no such kwarg).
+<code>compute_inference=False</code> skips the inference computation entirely (every getter above
+returns <code>None</code>), which is faster when only <code>coefficients</code>/<code>predict</code> are needed.
+Probit/Cloglog/NegativeBinomial/Tweedie/Gamma gained these two kwargs in 0.8.0 (Logistic,
+Poisson, and LogisticRegression already had them).</p>
+<p><strong><code>.augment(x, y, residual_type=None)</code>:</strong> <code>Logistic</code>, <code>Poisson</code>, <code>Probit</code>, <code>Cloglog</code>,
+<code>LogisticRegression</code>, <code>NegativeBinomial</code>, <code>Tweedie</code>, <code>Gamma</code> and (0.11.0) <code>PenalizedGLM</code>
+(not <code>GLMM</code> or <code>PSpline</code>) expose R <code>broom::augment</code>-style per-observation diagnostics (<code>fitted</code>,
+<code>residual</code>, <code>std_residual</code>, <code>stud_residual</code>, <code>leverage</code>, <code>cooks_d</code>, <code>dffits</code>, plus a trailing
+<code>resid_type</code> key) as a <code>dict</code> of numpy arrays — see
+<a href="../../regression/diagnostics/#augment-per-observation-diagnostics"><code>ps.augment</code></a> for the full
+field semantics and R equivalence. The instance's own fitted parameters (link, <code>theta</code>,
+<code>var_power</code>, etc.) are always used, so <code>.augment()</code> always describes exactly what that
+instance was fit with.</p>
+<h3 id="prediction-standard-errors-predict_se">Prediction standard errors (<code>predict_se</code>)<a class="headerlink" href="#prediction-standard-errors-predict_se" title="Permanent link">&para;</a></h3>
+<p><code>Logistic</code>, <code>Probit</code>, <code>Cloglog</code>, <code>Poisson</code>, <code>NegativeBinomial</code>, <code>Tweedie</code> and <code>Gamma</code>
+(like <code>OLS</code>/<code>WLS</code>/<code>Ridge</code>) have</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">out</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_se</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">interval</span><span class="o">=</span><span class="s2">"confidence"</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="s2">"response"</span><span class="p">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1"># dict: fit, se_fit, lower, upper (arrays), df (inf), residual_scale (None),</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1">#       level, interval, scale</span>
+</code></pre></div>
+<p>R <code>predict.glm(newdata, se.fit = TRUE, type = ...)</code>: on the link scale <code>se_fit</code> is
+<code>sqrt(x0' V x0)</code> (V includes the dispersion where it is estimated); on the response scale
+it is the delta-method <code>|dμ/dη| · se_link</code>. The interval is built on the link scale with
+the normal quantile and mapped through the inverse link (<code>linkinv(η ∓ z·se_link)</code>, so it
+stays inside the range of the mean). <code>interval="prediction"</code> raises <code>ValueError</code> (not
+defined for GLMs). Needs <code>compute_inference=True</code> (the default). Validated against R
+<code>predict.glm</code> to 1e-6 (binomial, Poisson, Gamma, Tweedie) and <code>MASS::glm.nb</code> to 1e-5.
+The <code>*_predict</code> expressions take <code>se=True</code> for the same standard error as a trailing
+<code>{name}_se</code> field (see <a href="../../regression/summary-predict/">Summary &amp; Prediction</a>).</p>
+<h3 id="prior-weights-and-quasi-poisson">Prior weights and quasi-Poisson<a class="headerlink" href="#prior-weights-and-quasi-poisson" title="Permanent link">&para;</a></h3>
+<p><code>Poisson</code>, <code>Gamma</code> and <code>Tweedie</code> take optional prior weights in <code>fit(x, y, weights=None)</code>
+(R <code>glm(weights = )</code>; non-negative, weight-0 rows do not contribute). <code>Poisson</code> also takes
+<code>estimate_dispersion=False</code>: <code>True</code> estimates the dispersion as Pearson χ²/df and scales
+the covariance — R <code>glm(family = quasipoisson)</code> (same coefficients); the value used is
+the <code>dispersion</code> getter (1 by default). Validated against R <code>glm</code> to 1e-6.</p>
+<h3 id="cluster-robust-covariance-and-likelihood-inference-0110">Cluster-robust covariance and likelihood inference (0.11.0)<a class="headerlink" href="#cluster-robust-covariance-and-likelihood-inference-0110" title="Permanent link">&para;</a></h3>
+<p>Every classic GLM class (<code>Logistic</code>, <code>Probit</code>, <code>Cloglog</code>, <code>Poisson</code>, <code>NegativeBinomial</code>,
+<code>Gamma</code>, <code>Tweedie</code>) has:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">model</span><span class="o">.</span><span class="n">cluster_vcov</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">clusters</span><span class="p">,</span> <span class="n">cluster_type</span><span class="o">=</span><span class="s2">"hc0"</span><span class="p">,</span> <span class="n">cadjust</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># (p+1, p+1) sandwich::vcovCL(glm, cluster = , type = ) — clusters 1-D, or 2-D (n, d) for</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># multi-way clustering; "hc0" (vcovCL's GLM default) or "hc1"</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">full</span><span class="o">.</span><span class="n">lr_test</span><span class="p">(</span><span class="n">reduced</span><span class="p">)</span>        <span class="c1"># {statistic, df, p_value} — anova(reduced, full, test = "LRT")</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">model</span><span class="o">.</span><span class="n">model_lr_test</span><span class="p">()</span>        <span class="c1"># vs the intercept-only model ("Model L.R.")</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">model</span><span class="o">.</span><span class="n">profile_confint</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>   <span class="c1"># (p+1, 2) — confint(glm), R &gt;= 4.4</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">model</span><span class="o">.</span><span class="n">score_test</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">X_add</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># {statistic, df, p_value, z} — anova(fit, fit + X_add, test = "Rao"); z = statmod::glm.scoretest</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">model</span><span class="o">.</span><span class="n">wald_test</span><span class="p">(</span><span class="n">C</span><span class="p">,</span> <span class="n">rhs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">vcov</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># Wald χ² of C β = r on (intercept, coefficients); vcov= e.g. a cluster_vcov</span>
+</code></pre></div>
+<p>The LR statistic is <code>(D_reduced − D_full)/φ</code> (φ = 1 for binomial / Poisson; the full
+fit's Pearson dispersion for Gamma / Tweedie; <code>−2 log L</code> difference for
+<code>NegativeBinomial</code>). <code>profile_confint</code> and <code>score_test</code> refit the unpenalized GLM of the
+same family and link on <code>X</code> / <code>y</code> (pass the fit's <code>offset</code>; prior weights are taken from
+the fit; <code>NegativeBinomial</code> holds <code>theta</code> at its estimate). <code>PenalizedGLM.cluster_vcov(X,
+y, clusters, ...)</code> gives the sandwich of the (penalized) estimating equation and
+<code>AFT.cluster_vcov(X, time, event, clusters, cluster_type="hc0", cadjust=False)</code>
+reproduces <code>survreg(..., cluster = id)</code>; <code>AFT</code> also has <code>lr_test</code> / <code>model_lr_test</code>. For
+data-free tests see <a href="../../regression/inference/#wald_test"><code>ps.wald_test</code></a> and the
+expressions <a href="../../regression/inference/#lr_test"><code>ps.lr_test</code>, <code>ps.glm_score_test</code>, <code>ps.profile_confint</code></a>.
+Validated against upstream <code>r_validation_cluster</code> (vcovCL, survreg) and
+<code>r_validation_likelihood</code> (anova LRT / Rao, glm.scoretest, confint).</p>
+<h3 id="missing-values-na_action-0110">Missing values (<code>na_action</code>, 0.11.0)<a class="headerlink" href="#missing-values-na_action-0110" title="Permanent link">&para;</a></h3>
+<p>Every classic GLM class takes <code>na_action=</code> (<code>"omit"</code> default, <code>"exclude"</code>, <code>"fail"</code>,
+<code>"pass"</code>; R <code>na.action</code>) and has <code>na_action</code>, <code>n_na_removed</code>, <code>residuals</code> (response) and
+<code>fitted_values</code> getters; under <code>"exclude"</code> the residual accessors are NaN-padded to the
+input rows. See <a href="../linear/#missing-values-na_action-0110">Missing values: <code>na_action</code></a>.</p>
+<h3 id="offsets-prior-weights-covariance-and-residuals-0110">Offsets, prior weights, covariance and residuals (0.11.0)<a class="headerlink" href="#offsets-prior-weights-covariance-and-residuals-0110" title="Permanent link">&para;</a></h3>
+<p>Every classic GLM class (<code>Logistic</code>, <code>Probit</code>, <code>Cloglog</code>, <code>Poisson</code>, <code>NegativeBinomial</code>,
+<code>Gamma</code>, <code>Tweedie</code>) accepts a per-row <strong>offset</strong> on the linear predictor,
+<code>η = Xβ + offset</code> (R <code>glm(y ~ x + offset(o))</code>; e.g. <code>log(exposure)</code> for rates), and the
+binomial classes now also accept <strong>prior weights</strong> (<code>weights</code> = numbers of trials with <code>y</code>
+a proportion is R <code>glm(cbind(s, f) ~ x)</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>   <span class="c1"># NegativeBinomial: fit(X, y, offset=None)</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">X_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="n">new_offset</span><span class="p">)</span>      <span class="c1"># mean; offset omitted means 0</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">model</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=...</span><span class="p">)</span>       <span class="c1"># Logistic / Probit / Cloglog</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">model</span><span class="o">.</span><span class="n">predict_linear</span><span class="p">(</span><span class="n">X_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=...</span><span class="p">)</span>      <span class="c1"># Xβ + offset (Logistic/Probit/Cloglog/Poisson/NegativeBinomial)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">model</span><span class="o">.</span><span class="n">predict_eta</span><span class="p">(</span><span class="n">X_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=...</span><span class="p">)</span>         <span class="c1"># Gamma / Tweedie</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">model</span><span class="o">.</span><span class="n">vcov</span><span class="p">()</span>              <span class="c1"># (p+1, p+1) φ̂ (XᵀWX)⁻¹, intercept first — R vcov(glm); None without inference</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">model</span><span class="o">.</span><span class="n">family</span>              <span class="c1"># {"name": ..., "link": ..., + theta / var_power / link_power}</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">model</span><span class="o">.</span><span class="n">prior_weights</span>       <span class="c1"># np.ndarray | None (not NegativeBinomial)</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">model</span><span class="o">.</span><span class="n">converged</span>           <span class="c1"># bool</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">model</span><span class="o">.</span><span class="n">pearson_residuals</span>   <span class="c1"># √w (y − μ)/√V(μ)  — R residuals(type = "pearson")</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">model</span><span class="o">.</span><span class="n">deviance_residuals</span>  <span class="c1"># R residuals(type = "deviance")</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">model</span><span class="o">.</span><span class="n">working_residuals</span>   <span class="c1"># (y − μ) g'(μ)     — R residuals(type = "working")</span>
+</code></pre></div>
+<p><code>LogisticRegression</code> also has <code>vcov()</code>. New constructor options:</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>all seven</td>
+<td><code>error_on_non_convergence=True</code></td>
+<td><code>False</code> keeps the last IRLS iterate and sets <code>converged=False</code> instead of raising</td>
+</tr>
+<tr>
+<td><code>Poisson</code></td>
+<td><code>link="log"</code></td>
+<td><code>"identity"</code> / <code>"sqrt"</code> (R <code>poisson(link = )</code>)</td>
+</tr>
+<tr>
+<td><code>Gamma</code></td>
+<td><code>link_power=None</code></td>
+<td>power link <code>η = μ^q</code>: <code>0</code> log (default), <code>-1</code> inverse (canonical), <code>1</code> identity</td>
+</tr>
+<tr>
+<td><code>NegativeBinomial</code></td>
+<td><code>theta_max_iter=None</code>, <code>theta_tolerance=None</code></td>
+<td>θ-estimation controls (upstream defaults 25, 1e-6)</td>
+</tr>
+</tbody>
+</table>
+<p><code>NegativeBinomial</code> also has <code>overdispersion_ratio</code> (<code>1 + μ̄/θ</code>). Validated against R
+<code>glm</code> / <code>MASS::glm.nb</code> / <code>statmod::tweedie</code> (offset + weights, every link) to 1e-6
+(<code>glm.nb</code> 1e-5) and against upstream <code>r_validation_glm_vcov</code> for <code>vcov()</code>.</p>
+<p><strong><code>model_info</code> (0.8.0):</strong> every class on this page (<code>Logistic</code>, <code>Poisson</code>, <code>Probit</code>, <code>Cloglog</code>,
+<code>NegativeBinomial</code>, <code>Tweedie</code>, <code>Gamma</code>, <code>LogisticRegression</code>, <code>PenalizedGLM</code>, <code>GLMM</code>, <code>PSpline</code>)
+exposes <code>model_info -&gt; dict</code> — <code>{"model_type": str, "family": str | None, "link": str}</code>. The
+<code>model_type</code> distinguishes classes that share a family/link — e.g. <code>Logistic</code>/<code>Probit</code>/
+<code>Cloglog</code> all report <code>family="binomial"</code> but <code>model_type</code> <code>"binomial"</code> with <code>link</code> <code>"logit"</code>/
+<code>"probit"</code>/<code>"cloglog"</code> respectively, while <code>LogisticRegression</code> reports <code>model_type="logistic"</code>
+(the separate sklearn-style solver). See <a href="../linear/#model_info">Linear Model Classes</a> for the
+full cross-family <code>model_type</code> table.</p>
+<hr />
+<h2 id="logistic">Logistic<a class="headerlink" href="#logistic" title="Permanent link">&para;</a></h2>
+<p>Logistic regression for binary classification.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Logistic</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Logistic</span><span class="p">(</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>  <span class="c1"># L2 regularization</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">)</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>  <span class="c1"># y: binary (0/1)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>      <span class="c1"># Class predictions</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">probabilities</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>  <span class="c1"># Probability estimates</span>
+</code></pre></div>
+<hr />
+<h2 id="logisticregression">LogisticRegression<a class="headerlink" href="#logisticregression" title="Permanent link">&para;</a></h2>
+<p>Sklearn-style logistic regression. Distinct from <a href="#logistic"><code>Logistic</code></a>: uses inverse-strength regularization <code>C = 1 / lambda_</code> and an explicit <code>penalty</code> choice.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">LogisticRegression</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">LogisticRegression</span><span class="p">(</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">penalty</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"l2"</span><span class="p">,</span>                <span class="c1"># "l2" or "none"</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">C</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>                     <span class="c1"># Inverse of regularization strength</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.5</span><span class="p">,</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="p">)</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>                         <span class="c1"># y: binary (0/1)</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="c1"># Methods</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="n">classes</span>      <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>             <span class="c1"># 0/1 predictions</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="n">probs</span>        <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>       <span class="c1"># Probability estimates</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="n">scores</span>       <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">decision_function</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>   <span class="c1"># Linear scores (log-odds)</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="n">accuracy</span>     <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">score</span><span class="p">(</span><span class="n">X_new</span><span class="p">,</span> <span class="n">y_new</span><span class="p">)</span>        <span class="c1"># Mean accuracy</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="c1"># Properties</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span>    <span class="c1"># np.ndarray</span>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept</span>       <span class="c1"># float or None</span>
+<a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="n">model</span><span class="o">.</span><span class="n">n_iter</span>          <span class="c1"># int — IRLS iterations until convergence</span>
+</code></pre></div>
+<hr />
+<h2 id="poisson">Poisson<a class="headerlink" href="#poisson" title="Permanent link">&para;</a></h2>
+<p>Poisson regression for count data.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Poisson</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Poisson</span><span class="p">(</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">estimate_dispersion</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>   <span class="c1"># True: quasi-Poisson</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">)</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># y: non-negative counts</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">model</span><span class="o">.</span><span class="n">dispersion</span>               <span class="c1"># 1, or Pearson χ²/df with estimate_dispersion=True</span>
+</code></pre></div>
+<hr />
+<h2 id="negativebinomial">NegativeBinomial<a class="headerlink" href="#negativebinomial" title="Permanent link">&para;</a></h2>
+<p>Negative Binomial regression for overdispersed count data.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">NegativeBinomial</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">NegativeBinomial</span><span class="p">(</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">theta</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>  <span class="c1"># Dispersion; None = estimate</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">estimate_theta</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>           <span class="c1"># R glm.control epsilon (was 1e-6 before 0.10)</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>    <span class="n">estimate_dispersion</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="p">)</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="c1"># Additional properties</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="n">model</span><span class="o">.</span><span class="n">theta_estimated</span>  <span class="c1"># Estimated dispersion parameter (theta)</span>
+<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="n">model</span><span class="o">.</span><span class="n">dispersion</span>       <span class="c1"># float — SE-scaling dispersion factor (see below)</span>
+</code></pre></div>
+<p><strong><code>compute_inference</code>/<code>confidence_level</code> (0.8.0):</strong> see <a href="#common-interface">Common Interface</a> above.</p>
+<p><strong><code>estimate_dispersion</code></strong> (default <code>False</code>): controls the dispersion factor used to
+scale the coefficient standard errors — <strong>not</strong> the negative-binomial <code>theta</code>
+(overdispersion) parameter, which is always estimated/used as usual via
+<code>theta</code>/<code>estimate_theta</code>. With the default <code>estimate_dispersion=False</code>,
+<code>model.dispersion == 1.0</code> and <code>std_errors</code> match R <code>summary.glm</code> / <code>MASS::glm.nb</code>'s
+default (dispersion fixed at 1). With <code>estimate_dispersion=True</code>, <code>dispersion</code> is
+the Pearson chi2/df estimate and <code>std_errors</code> are scaled by its square root —
+validated against <code>MASS::glm.nb</code> 7.3.65 (dispersion <code>0.8951608253323096</code>); the
+coefficient point estimates are unaffected either way.</p>
+<p><strong>Behaviour change (anofox-regression 0.5.15 #49):</strong> before this release, standard
+errors were always scaled by the Pearson dispersion when it exceeded 1 — now the
+default (<code>estimate_dispersion=False</code>) always uses dispersion 1, matching R's own
+default and requiring the explicit opt-in for the previous behaviour.</p>
+<p><strong>Also changed (0.5.14 #42):</strong> <code>log_likelihood</code>/<code>aic</code> now match R's <code>glm</code>/<code>glm.nb</code>
+values (the full negative-binomial log-likelihood, not a Gaussian approximation);
+<code>aic</code> counts <code>theta</code> as an estimated parameter only when <code>estimate_theta=True</code>.</p>
+<hr />
+<h2 id="tweedie">Tweedie<a class="headerlink" href="#tweedie" title="Permanent link">&para;</a></h2>
+<p>Tweedie GLM for flexible variance structures.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tweedie</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Tweedie</span><span class="p">(</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">var_power</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.5</span><span class="p">,</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">link_power</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>  <span class="c1"># None = canonical link (1 - var_power)</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>           <span class="c1"># R glm.control epsilon (was 1e-6 before 0.10)</span>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="p">)</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="n">model</span><span class="o">.</span><span class="n">std_errors</span>  <span class="c1"># np.ndarray | None — Pearson-dispersion SEs</span>
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="n">model</span><span class="o">.</span><span class="n">p_values</span>     <span class="c1"># np.ndarray | None</span>
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="n">model</span><span class="o">.</span><span class="n">aic</span>          <span class="c1"># float | None — see note below</span>
+<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="n">model</span><span class="o">.</span><span class="n">bic</span>          <span class="c1"># float | None</span>
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept_std_error</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">intercept_t_statistic</span>   <span class="c1"># float | None</span>
+<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept_p_value</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">intercept_conf_interval</span>   <span class="c1"># float | None, tuple[float, float] | None</span>
+</code></pre></div>
+<p><strong><code>link_power</code>/<code>compute_inference</code>/<code>confidence_level</code> (0.8.0):</strong> <code>link_power=None</code> (default)
+uses the canonical link <code>1 - var_power</code>; pass an explicit value (e.g. <code>0.0</code> for the log link)
+to override it — this is the same <code>link_power</code> kwarg <code>ps.augment(model="tweedie", ...)</code> uses
+to reproduce a specific fit. <code>compute_inference</code>/<code>confidence_level</code> — see
+<a href="#common-interface">Common Interface</a> above. <code>Tweedie</code> also exposes <code>.gamma()</code>,
+<code>.gaussian()</code>, <code>.inverse_gaussian()</code> builder methods that return a new <code>Tweedie</code> fixed to
+<code>var_power</code> <code>2.0</code>/<code>0.0</code>/<code>3.0</code> respectively, with the same <code>with_intercept</code>/<code>max_iter</code>/<code>tol</code>/
+<code>lambda_</code>/<code>compute_inference</code>/<code>confidence_level</code> kwargs.</p>
+<p><strong><code>aic</code>/<code>bic</code> are <code>NaN</code> for non-closed-form <code>var_power</code>.</strong> A closed-form Tweedie
+density (hence a well-defined likelihood and <code>aic</code>/<code>bic</code>) exists only for
+<code>var_power</code> in <code>{0.0, 1.0, 2.0, 3.0}</code> (Gaussian, Poisson, Gamma, Inverse Gaussian).
+The default <code>var_power=1.5</code> (compound Poisson-Gamma) has <strong>no</strong> closed-form
+density, so <code>aic</code>/<code>bic</code> are <code>NaN</code> by design — not a bug. <code>std_errors</code>/<code>p_values</code>
+use the Pearson-dispersion estimate and are populated regardless of <code>var_power</code>.</p>
+<p><strong><code>p_values</code> since 0.8.0 (anofox-regression 0.5.20 #66):</strong> every Wald <code>p_value</code>
+(Tweedie and Gamma included) is a t-statistic on the residual df, exactly as R's
+<code>summary.glm</code>, computed via the survival function so it never underflows to
+exactly 0. Previously Tweedie/Gamma <code>p_values</code> could be <code>None</code>/<code>NaN</code>.</p>
+<hr />
+<h2 id="probit">Probit<a class="headerlink" href="#probit" title="Permanent link">&para;</a></h2>
+<p>Probit regression for binary classification.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Probit</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Probit</span><span class="p">(</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>         <span class="c1"># R glm.control epsilon (was 1e-6 before 0.10)</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="p">)</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>  <span class="c1"># y: binary (0/1)</span>
+</code></pre></div>
+<p><strong><code>compute_inference</code>/<code>confidence_level</code> (0.8.0):</strong> see
+<a href="#common-interface">Common Interface</a> above — <code>std_errors</code>/<code>t_statistics</code>/<code>p_values</code>/
+<code>conf_interval_lower</code>/<code>conf_interval_upper</code>/<code>intercept_std_error</code>/<code>intercept_t_statistic</code>/
+<code>intercept_p_value</code>/<code>intercept_conf_interval</code> are populated by default.</p>
+<p><strong>Standard error precision since 0.8.0 (anofox-regression 0.5.20 #66):</strong> the probit
+link now uses <code>statrs</code>'s <code>erfc</code>/<code>erfc_inv</code> instead of an Abramowitz-Stegun
+approximation, so <code>std_errors</code> (and the derived <code>t_statistics</code>/<code>p_values</code>) match
+R's <code>summary.glm(binomial(link = "probit"))</code> to full precision — previously off in
+the 5th digit.</p>
+<hr />
+<h2 id="cloglog">Cloglog<a class="headerlink" href="#cloglog" title="Permanent link">&para;</a></h2>
+<p>Complementary log-log regression for binary classification.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cloglog</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Cloglog</span><span class="p">(</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>         <span class="c1"># R glm.control epsilon (was 1e-6 before 0.10)</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="p">)</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>  <span class="c1"># y: binary (0/1)</span>
+</code></pre></div>
+<p><strong><code>compute_inference</code>/<code>confidence_level</code> (0.8.0):</strong> see <a href="#common-interface">Common Interface</a> above.</p>
+<hr />
+<h2 id="gamma">Gamma<a class="headerlink" href="#gamma" title="Permanent link">&para;</a></h2>
+<p>Gamma GLM (log link) for positive, right-skewed response data. Suitable for cost, duration,
+or concentration data where variance scales with the mean squared.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gamma</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Gamma</span><span class="p">(</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>        <span class="c1"># L2 regularization</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">compute_inference</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>    <span class="n">confidence_level</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="p">)</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>   <span class="c1"># y: strictly positive</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="c1"># Properties</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span>      <span class="c1"># np.ndarray</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept</span>         <span class="c1"># float or None</span>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="n">model</span><span class="o">.</span><span class="n">converged</span>         <span class="c1"># bool</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="n">model</span><span class="o">.</span><span class="n">std_errors</span>        <span class="c1"># np.ndarray | None — Pearson-dispersion SEs (matching R summary.glm)</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="n">model</span><span class="o">.</span><span class="n">p_values</span>           <span class="c1"># np.ndarray | None</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="n">model</span><span class="o">.</span><span class="n">aic</span>               <span class="c1"># float | None — always closed-form for Gamma (var_power is fixed at 2)</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="n">model</span><span class="o">.</span><span class="n">bic</span>               <span class="c1"># float | None</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept_std_error</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">intercept_t_statistic</span>   <span class="c1"># float | None (0.8.0)</span>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept_p_value</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">intercept_conf_interval</span>   <span class="c1"># float | None, tuple[float, float] | None (0.8.0)</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a>
+<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="c1"># Predict</span>
+<a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>      <span class="c1"># Predicted means (exp(X @ coef + intercept))</span>
+<a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a><span class="n">eta</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_eta</span><span class="p">(</span><span class="n">X_new</span><span class="p">)</span>           <span class="c1"># Linear predictor (log scale)</span>
+</code></pre></div>
+<p><strong>Pearson-dispersion standard errors (anofox-regression 0.5.14 #43):</strong> <code>std_errors</code>
+now match R <code>summary.glm(family = Gamma)</code>'s Pearson chi2/df dispersion estimate
+(previously a different scaling). Unlike the generic <code>Tweedie</code> class, <code>Gamma</code> has
+no <code>var_power</code> parameter — its variance function is fixed at the Gamma case
+(<code>var_power = 2</code>), so <code>aic</code>/<code>bic</code> are always well-defined (never <code>NaN</code>).</p>
+<p><strong>Example:</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gamma</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">200</span><span class="p">)])</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mi">200</span><span class="p">))</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="n">model</span> <span class="o">=</span> <span class="n">Gamma</span><span class="p">()</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"AIC: </span><span class="si">{</span><span class="n">model</span><span class="o">.</span><span class="n">aic</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">, std_errors: </span><span class="si">{</span><span class="n">model</span><span class="o">.</span><span class="n">std_errors</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div></p>
+<hr />
+<h2 id="penalizedglm">PenalizedGLM<a class="headerlink" href="#penalizedglm" title="Permanent link">&para;</a></h2>
+<p>Family-generic penalized GLM (IRLS with explicit priors) — one engine shared by Poisson,
+Binomial, Logistic, Negative Binomial, Gamma and Tweedie. Without priors and with
+<code>lambda_ = 0.0</code> this is a plain maximum-likelihood GLM matching R's <code>glm</code> / <code>MASS::glm.nb</code>;
+with Gaussian priors it returns the posterior mode (as <code>arm::bayesglm</code> with fixed prior
+scales). See <a href="../../regression/penalized-glm/">Penalized GLM</a> for the full families/links,
+dispersion, priors, and covariance-type semantics.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">PenalizedGLM</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">PenalizedGLM</span><span class="p">(</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="n">family</span><span class="o">=</span><span class="s2">"poisson"</span><span class="p">,</span>             <span class="c1"># "poisson", "binomial", "logistic", "negative_binomial", "gamma", "tweedie"</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="n">link</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>                    <span class="c1"># defaults to the family's canonical link</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>    <span class="n">theta</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>                   <span class="c1"># Negative Binomial dispersion; None = estimated</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>    <span class="n">power</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>                   <span class="c1"># Tweedie variance power in [1, 2]; default 1.5</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>    <span class="n">threshold</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>                <span class="c1"># Logistic classification threshold</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>    <span class="n">lambda_</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>                  <span class="c1"># Uniform L2 ridge penalty</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>    <span class="n">estimate_dispersion</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>    <span class="c1"># Poisson-only quasipoisson scaling</span>
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a>    <span class="n">priors</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>                  <span class="c1"># per-coefficient priors (flat / normal / laplace)</span>
+<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a>    <span class="n">vcov_type</span><span class="o">=</span><span class="s2">"laplace"</span><span class="p">,</span>          <span class="c1"># "laplace", "sandwich", "naive"</span>
+<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a>    <span class="n">add_intercept</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a>    <span class="n">max_iter</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a>    <span class="n">tol</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">,</span>
+<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a>    <span class="n">compute_inference</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a>    <span class="n">confidence_level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
+<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a><span class="p">)</span>
+<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>   <span class="c1"># response scale</span>
+<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a><span class="n">eta</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_linear</span><span class="p">(</span><span class="n">x_new</span><span class="p">)</span>                 <span class="c1"># linear predictor</span>
+</code></pre></div>
+<h3 id="fit-statistics">Fit statistics<a class="headerlink" href="#fit-statistics" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>model.coefficients      # np.ndarray — NaN for columns dropped as constant/aliased
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>model.intercept         # float | None
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>model.family            # str — lower-case family name
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>model.link              # str — lower-case link name
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>model.deviance           # float
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>model.null_deviance      # float
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>model.pseudo_r_squared   # float — 1 - deviance / null_deviance
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>model.log_likelihood     # float
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a>model.aic                # float
+<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a>model.bic                # float
+<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a>model.dispersion         # float — see Dispersion below
+<a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a>model.theta              # float | None — Negative Binomial only
+<a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a>model.accuracy           # float | None — Logistic only
+<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a>model.iterations         # int
+<a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a>model.converged          # bool
+<a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a>model.n_observations     # int — rows with a non-finite y/x/offset are dropped
+</code></pre></div>
+<h3 id="inference">Inference<a class="headerlink" href="#inference" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>model.std_errors, model.z_values, model.p_values              # np.ndarray | None — feature coefficients
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>model.conf_interval_lower, model.conf_interval_upper            # np.ndarray | None
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>model.intercept_std_error, model.intercept_z_value              # float | None — read directly
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>model.intercept_p_value, model.intercept_conf_interval          # from upstream's GlmInferenceResult,
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>                                                                  # never recomputed
+</code></pre></div>
+<p>Every inference getter is <code>None</code> unless <code>compute_inference=True</code> (and the <code>intercept_*</code>
+getters are additionally <code>None</code> without an intercept).</p>
+<h3 id="covariance">Covariance<a class="headerlink" href="#covariance" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>model.vcov                # np.ndarray | None — scaled so sqrt(diag(vcov)) == std_errors (like R's vcov(glm))
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>model.information          # np.ndarray | None — upstream's unscaled penalized observed information
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>model.matrix_parameters    # list[int | None] | None — None = intercept row/column, int = feature index
+</code></pre></div>
+<p><code>vcov</code> is scaled by <code>dispersion</code> for every family except Negative Binomial (whose <code>dispersion</code>
+getter reports <code>theta</code>, not a covariance scale, so no scaling is applied there).</p>
+<h3 id="separation-and-fitted-values">Separation and fitted values<a class="headerlink" href="#separation-and-fitted-values" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>model.has_separation         # bool — family="binomial"/"logistic" only; always False otherwise
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>model.separated_predictors   # list[int] — 0-based feature indices involved
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>model.separation_warning     # str | None
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>model.fitted_values           # np.ndarray — fitted means over the rows used
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>model.valid_rows               # list[int] — indices into the original rows that were used
+</code></pre></div>
+<h3 id="diagnostics-and-prediction-ses-0110">Diagnostics and prediction SEs (0.11.0)<a class="headerlink" href="#diagnostics-and-prediction-ses-0110" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">model</span><span class="o">.</span><span class="n">augment</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">residual_type</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>      <span class="c1"># broom::augment dict, as the GLM classes</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">model</span><span class="o">.</span><span class="n">predict_se</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">interval</span><span class="o">=</span><span class="s2">"confidence"</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="s2">"response"</span><span class="p">)</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="n">model</span><span class="o">.</span><span class="n">partial_residuals</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>                <span class="c1"># R residuals(glm, type = "partial")</span>
+</code></pre></div>
+<p><code>augment</code> needs an unpenalized fit (<code>lambda_=0</code>, flat priors); <code>predict_se</code> uses the
+<code>vcov_type</code> covariance and needs <code>compute_inference=True</code>. Validated against R
+<code>glm</code> (<code>rstandard</code>, <code>rstudent</code>, <code>hatvalues</code>, <code>cooks.distance</code>, <code>predict.glm(se.fit = TRUE)</code>
+with an offset, <code>residuals(type = "partial")</code> for Poisson+offset, binomial, Gamma and
+<code>MASS::glm.nb</code>).</p>
+<h3 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">PenalizedGLM</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">seed</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="n">n</span> <span class="o">=</span> <span class="mi">80</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="n">x1</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="n">x2</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="n">mu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.3</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">x1</span> <span class="o">-</span> <span class="mf">0.2</span> <span class="o">*</span> <span class="n">x2</span><span class="p">)</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">])</span>
+<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>
+<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a><span class="n">model</span> <span class="o">=</span> <span class="n">PenalizedGLM</span><span class="p">(</span><span class="n">family</span><span class="o">=</span><span class="s2">"poisson"</span><span class="p">,</span> <span class="n">estimate_dispersion</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">intercept</span><span class="p">)</span>
+<a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">dispersion</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">aic</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">bic</span><span class="p">)</span>
+<a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">matrix_parameters</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">vcov</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</code></pre></div>
+<p><strong>Validated against R <code>glm</code> / <code>MASS::glm.nb</code> / <code>negative.binomial(theta)</code></strong> on the
+<code>anofox-regression</code> 0.5.22 R reference fixture.</p>
+<p><strong>See Also:</strong> <a href="../survival/">Survival (AFT)</a> · <a href="../../regression/penalized-glm/">Penalized GLM expressions</a></p>
+<hr />
+<h2 id="glmm">GLMM<a class="headerlink" href="#glmm" title="Permanent link">&para;</a></h2>
+<p>Generalized Linear Mixed Model — extends GLM with random effects for grouped/clustered data.
+<code>GLMM</code> cannot be constructed directly; use one of the six family factory methods below, each
+of which returns a new (unfitted) <code>GLMM</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">GLMM</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">GLMM</span><span class="o">.</span><span class="n">gaussian</span><span class="p">(</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>    <span class="n">with_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>    <span class="n">reml</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>              <span class="c1"># REML vs ML; default differs per family — see below</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>    <span class="n">max_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>    <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">,</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>    <span class="n">random_intercept</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>    <span class="n">random_slopes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>          <span class="c1"># feature indices with a random slope</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a>    <span class="n">random_slopes_per_factor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>    <span class="c1"># per-factor random slopes (crossed fits)</span>
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a>    <span class="n">theta_max</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1000.0</span><span class="p">,</span>       <span class="c1"># upper bound for the variance-component search</span>
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a>    <span class="n">satterthwaite</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>     <span class="c1"># gaussian() only: lmerTest Satterthwaite df</span>
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a>    <span class="n">n_agq</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>                  <span class="c1"># non-Gaussian: lme4 nAGQ (0, 1, or &gt;1 quadrature nodes)</span>
+<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="p">)</span>
+<a id="__codelineno-20-15" name="__codelineno-20-15" href="#__codelineno-20-15"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>              <span class="c1"># group: 1D array of group labels (int or str)</span>
+<a id="__codelineno-20-16" name="__codelineno-20-16" href="#__codelineno-20-16"></a><span class="n">model</span><span class="o">.</span><span class="n">fit_crossed</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>      <span class="c1"># groups: list of 1D arrays, one per factor</span>
+<a id="__codelineno-20-17" name="__codelineno-20-17" href="#__codelineno-20-17"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_fixed</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>  <span class="c1"># fixed-effects-only prediction</span>
+<a id="__codelineno-20-18" name="__codelineno-20-18" href="#__codelineno-20-18"></a>
+<a id="__codelineno-20-19" name="__codelineno-20-19" href="#__codelineno-20-19"></a><span class="c1"># Properties</span>
+<a id="__codelineno-20-20" name="__codelineno-20-20" href="#__codelineno-20-20"></a><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span>          <span class="c1"># np.ndarray — fixed effects (alias: fixed_effects)</span>
+<a id="__codelineno-20-21" name="__codelineno-20-21" href="#__codelineno-20-21"></a><span class="n">model</span><span class="o">.</span><span class="n">intercept</span>             <span class="c1"># float or None</span>
+<a id="__codelineno-20-22" name="__codelineno-20-22" href="#__codelineno-20-22"></a><span class="n">model</span><span class="o">.</span><span class="n">random_effects</span>        <span class="c1"># dict — per-group random intercept estimates</span>
+<a id="__codelineno-20-23" name="__codelineno-20-23" href="#__codelineno-20-23"></a><span class="n">model</span><span class="o">.</span><span class="n">n_observations</span>        <span class="c1"># int</span>
+<a id="__codelineno-20-24" name="__codelineno-20-24" href="#__codelineno-20-24"></a><span class="n">model</span><span class="o">.</span><span class="n">n_groups</span>              <span class="c1"># int</span>
+<a id="__codelineno-20-25" name="__codelineno-20-25" href="#__codelineno-20-25"></a><span class="n">model</span><span class="o">.</span><span class="n">model_info</span>            <span class="c1"># dict — {"model_type": "glmm", "family": str, "link": str}</span>
+<a id="__codelineno-20-26" name="__codelineno-20-26" href="#__codelineno-20-26"></a>
+<a id="__codelineno-20-27" name="__codelineno-20-27" href="#__codelineno-20-27"></a><span class="c1"># Wald inference</span>
+<a id="__codelineno-20-28" name="__codelineno-20-28" href="#__codelineno-20-28"></a><span class="n">model</span><span class="o">.</span><span class="n">z_values</span>               <span class="c1"># np.ndarray — fixed_effects / std_errors</span>
+<a id="__codelineno-20-29" name="__codelineno-20-29" href="#__codelineno-20-29"></a><span class="n">model</span><span class="o">.</span><span class="n">p_values</span>                <span class="c1"># np.ndarray — 2 * (1 - Phi(|z|))</span>
+<a id="__codelineno-20-30" name="__codelineno-20-30" href="#__codelineno-20-30"></a><span class="n">model</span><span class="o">.</span><span class="n">conf_int</span><span class="p">(</span><span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">)</span>   <span class="c1"># tuple[np.ndarray, np.ndarray] — (lower, upper)</span>
+<a id="__codelineno-20-31" name="__codelineno-20-31" href="#__codelineno-20-31"></a>
+<a id="__codelineno-20-32" name="__codelineno-20-32" href="#__codelineno-20-32"></a><span class="c1"># Covariance, Satterthwaite and random-effect SEs</span>
+<a id="__codelineno-20-33" name="__codelineno-20-33" href="#__codelineno-20-33"></a><span class="n">model</span><span class="o">.</span><span class="n">vcov</span>                       <span class="c1"># (p, p) fixed-effect covariance (lme4 vcov())</span>
+<a id="__codelineno-20-34" name="__codelineno-20-34" href="#__codelineno-20-34"></a><span class="n">model</span><span class="o">.</span><span class="n">satterthwaite_df</span>           <span class="c1"># np.ndarray | None — GLMM.gaussian(satterthwaite=True)</span>
+<a id="__codelineno-20-35" name="__codelineno-20-35" href="#__codelineno-20-35"></a><span class="n">model</span><span class="o">.</span><span class="n">inference</span><span class="p">(</span><span class="n">ddf</span><span class="o">=</span><span class="s2">"wald"</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">)</span>   <span class="c1"># dict: std_errors, statistics, df, p_values,</span>
+<a id="__codelineno-20-36" name="__codelineno-20-36" href="#__codelineno-20-36"></a>                                          <span class="c1">#       conf_low, conf_high</span>
+<a id="__codelineno-20-37" name="__codelineno-20-37" href="#__codelineno-20-37"></a><span class="n">model</span><span class="o">.</span><span class="n">random_effects_se</span>          <span class="c1"># conditional SE of each random-intercept BLUP</span>
+<a id="__codelineno-20-38" name="__codelineno-20-38" href="#__codelineno-20-38"></a>
+<a id="__codelineno-20-39" name="__codelineno-20-39" href="#__codelineno-20-39"></a><span class="c1"># Fit criteria, fitted values and residuals (0.11.0)</span>
+<a id="__codelineno-20-40" name="__codelineno-20-40" href="#__codelineno-20-40"></a><span class="n">model</span><span class="o">.</span><span class="n">aic</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">bic</span>             <span class="c1"># R AIC() / BIC() of the lme4 fit</span>
+<a id="__codelineno-20-41" name="__codelineno-20-41" href="#__codelineno-20-41"></a><span class="n">model</span><span class="o">.</span><span class="n">n_parameters</span>               <span class="c1"># df of lme4's logLik</span>
+<a id="__codelineno-20-42" name="__codelineno-20-42" href="#__codelineno-20-42"></a><span class="n">model</span><span class="o">.</span><span class="n">n_observations</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">df_residual</span>
+<a id="__codelineno-20-43" name="__codelineno-20-43" href="#__codelineno-20-43"></a><span class="n">model</span><span class="o">.</span><span class="n">sd_random</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">var_random</span>            <span class="c1"># random-intercept SD / variance</span>
+<a id="__codelineno-20-44" name="__codelineno-20-44" href="#__codelineno-20-44"></a><span class="n">model</span><span class="o">.</span><span class="n">fitted_values</span>              <span class="c1"># conditional, g⁻¹(x'β + z'b + offset) — lme4 fitted()</span>
+<a id="__codelineno-20-45" name="__codelineno-20-45" href="#__codelineno-20-45"></a><span class="n">model</span><span class="o">.</span><span class="n">fitted_population</span>          <span class="c1"># g⁻¹(x'β + offset), random effects at 0</span>
+<a id="__codelineno-20-46" name="__codelineno-20-46" href="#__codelineno-20-46"></a><span class="n">model</span><span class="o">.</span><span class="n">residuals</span>                  <span class="c1"># y − fitted — residuals(type = "response")</span>
+<a id="__codelineno-20-47" name="__codelineno-20-47" href="#__codelineno-20-47"></a><span class="n">model</span><span class="o">.</span><span class="n">pearson_residuals</span>          <span class="c1"># (y − μ)/√V(μ) (not divided by σ)</span>
+<a id="__codelineno-20-48" name="__codelineno-20-48" href="#__codelineno-20-48"></a><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">random_effects_conf_int</span><span class="p">(</span><span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">)</span>       <span class="c1"># (n_groups, q) BLUP intervals</span>
+<a id="__codelineno-20-49" name="__codelineno-20-49" href="#__codelineno-20-49"></a><span class="n">model</span><span class="o">.</span><span class="n">factor_random_effects_conf_int</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">)</span>      <span class="c1"># crossed fits; None otherwise</span>
+<a id="__codelineno-20-50" name="__codelineno-20-50" href="#__codelineno-20-50"></a><span class="n">model</span><span class="o">.</span><span class="n">factor_random_effects_se_matrix</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+<a id="__codelineno-20-51" name="__codelineno-20-51" href="#__codelineno-20-51"></a><span class="n">model</span><span class="o">.</span><span class="n">random_effects_se_matrix</span>   <span class="c1"># (n_groups, q) conditional SEs of all BLUPs</span>
+</code></pre></div>
+<p><strong>Satterthwaite inference:</strong> <code>GLMM.gaussian(satterthwaite=True)</code> computes Satterthwaite
+degrees of freedom for the fixed effects (intercept first); <code>inference(ddf="satterthwaite")</code>
+gives t statistics, t p-values and t intervals, as <code>lmerTest</code>'s
+<code>summary(lmer(...), ddf = "Satterthwaite")</code> (validated against lmerTest 3.2: df to 1e-3,
+SEs / t to 1e-5). <code>ddf="wald"</code> (any family) gives lme4's z inference. The Satterthwaite
+option is ignored by the non-Gaussian families. <code>random_effects_se</code> is lme4's
+<code>ranef(condVar = TRUE)</code> conditional SD (<code>sqrt(postVar)</code>, validated to 1e-5).</p>
+<p><strong>Family factories:</strong> <code>GLMM.gaussian(...)</code> (<code>reml=True</code> default), <code>GLMM.poisson(...)</code>,
+<code>GLMM.binomial(...)</code>, <code>GLMM.gamma(...)</code> (log link), <code>GLMM.tweedie(power=1.5, ...)</code> (log link),
+<code>GLMM.negative_binomial(nb_theta=None, ...)</code> (log link; <code>nb_theta=None</code> estimates it, matching
+<code>glmer.nb</code>) — all <code>reml=False</code> by default except <code>gaussian</code>. Each accepts the same
+<code>with_intercept</code>/<code>max_iter</code>/<code>tol</code>/<code>random_intercept</code>/<code>random_slopes</code>/
+<code>random_slopes_per_factor</code>/<code>theta_max</code> structural kwargs, validated by one shared internal
+constructor (mutual exclusivity of <code>random_slopes</code>/<code>random_slopes_per_factor</code>, no-intercept-
+no-slope, <code>theta_max</code> bounds — invalid combinations raise <code>ValueError</code>, never panic).</p>
+<p><strong><code>offset</code> (0.8.0):</strong> <code>fit</code>/<code>fit_crossed</code>/<code>predict_fixed</code> all accept <code>offset=None</code> — a known
+per-observation quantity added to the linear predictor on the link scale (coefficient fixed at
+<code>1</code>), matching <code>offset()</code> in an <code>lme4</code> formula for every family.</p>
+<p><strong><code>random_slopes_per_factor</code> (0.8.0):</strong> gives each crossed factor (from <code>fit_crossed</code>) its own
+independent random slopes, matching <code>lme4</code>'s <code>(x | a) + (1 | b)</code> syntax. It is a list of
+per-factor feature-index lists, positionally aligned with <code>fit_crossed</code>'s <code>groups</code> argument —
+e.g. <code>random_slopes_per_factor=[[0], []]</code> with <code>groups=[factor_a, factor_b]</code> gives <code>factor_a</code>
+a random slope on feature <code>0</code> while <code>factor_b</code> keeps only a random intercept. A single-factor
+fit has no "per factor" distinction, so the factor accessors below return <code>None</code>.</p>
+<p><strong>lme4-validated getters (0.8.0):</strong> <code>nb_theta</code> (vs. the common <code>theta</code> dispersion getter —
+<code>nb_theta</code> is <code>None</code> for every non-negative-binomial family), <code>random_cov</code> (the
+random-effects covariance matrix), <code>random_effects_matrix</code> (BLUPs, one row per group/factor
+level), <code>random_corr</code> (correlation matrix derived from <code>random_cov</code>), <code>n_random_effects</code>,
+<code>n_factors</code> (<code>1</code> for a single-factor <code>fit</code>, more for <code>fit_crossed</code>), <code>is_reml</code>.</p>
+<p><strong>Per-factor accessors (0.8.0, crossed fits only):</strong> <code>factor_random_cov(f)</code>,
+<code>factor_random_sd(f)</code>, <code>factor_random_effects_matrix(f)</code> — each takes a 0-based factor index
+<code>f</code> and returns <code>None</code> for a single-factor fit or an out-of-range index. <code>factors()</code> lists
+each factor's metadata as <code>list[dict]</code>.</p>
+<p><strong>Wald inference</strong> matches <code>lme4</code>'s standard inference (validated against <code>lme4</code>
+2.0.1): <code>z_values == fixed_effects / std_errors</code>; <code>conf_int(level)</code>'s midpoint
+equals <code>fixed_effects</code> and its half-width equals <code>z_(1-alpha/2) * std_errors</code>
+(e.g. <code>1.959963984540054 * std_errors</code> for the default <code>level=0.95</code>). Invalid
+<code>level</code> values (<code>0.0</code>, <code>1.0</code>, outside <code>(0, 1)</code>, or <code>NaN</code>) give all-<code>NaN</code> bounds.
+<code>log_likelihood</code> for non-Gaussian families (<code>poisson</code>, <code>binomial</code>) now includes
+the saturated-model term, matching <code>lme4</code>'s reported log-likelihood exactly.</p>
+<p><strong>Validated against <code>lme4</code> 2.0.1</strong> on <code>anofox-regression</code> 0.5.22's
+<code>glmm_families_validation.rs</code> fixture: <code>negative_binomial</code>/<code>gamma</code>/<code>tweedie</code> families
+(<code>glmer.nb</code>, <code>glmer(family=MASS::negative.binomial(theta))</code>, <code>glmer(Gamma(log))</code>,
+<code>glmer(statmod::tweedie(power))</code>), <code>offset()</code>, and <code>random_slopes_per_factor</code> (<code>(x|a)+(1|b)</code>).</p>
+<p><strong>Example — binomial family:</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">GLMM</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="n">groups</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">10</span><span class="p">),</span> <span class="mi">20</span><span class="p">)</span>   <span class="c1"># 10 groups, 20 obs each</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="n">y</span> <span class="o">=</span> <span class="p">(</span><span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">200</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">model</span> <span class="o">=</span> <span class="n">GLMM</span><span class="o">.</span><span class="n">binomial</span><span class="p">()</span>
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">groups</span><span class="p">)</span>
+</code></pre></div></p>
+<p><strong>Example — negative binomial with offset and crossed factors with per-factor slopes:</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">GLMM</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="n">n</span> <span class="o">=</span> <span class="mi">200</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="n">factor_a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">10</span><span class="p">),</span> <span class="mi">20</span><span class="p">)</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="n">factor_b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span> <span class="mi">50</span><span class="p">)</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="n">offset</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="n">mu</span> <span class="o">=</span> <span class="n">offset</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.3</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span>
+<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">negative_binomial</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span> <span class="o">/</span> <span class="p">(</span><span class="mi">5</span> <span class="o">+</span> <span class="n">mu</span><span class="p">))</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a>
+<a id="__codelineno-22-12" name="__codelineno-22-12" href="#__codelineno-22-12"></a><span class="n">model</span> <span class="o">=</span> <span class="n">GLMM</span><span class="o">.</span><span class="n">negative_binomial</span><span class="p">(</span><span class="n">random_slopes_per_factor</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">],</span> <span class="p">[]])</span>
+<a id="__codelineno-22-13" name="__codelineno-22-13" href="#__codelineno-22-13"></a><span class="n">model</span><span class="o">.</span><span class="n">fit_crossed</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="p">[</span><span class="n">factor_a</span><span class="p">,</span> <span class="n">factor_b</span><span class="p">],</span> <span class="n">offset</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">offset</span><span class="p">))</span>
+<a id="__codelineno-22-14" name="__codelineno-22-14" href="#__codelineno-22-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">nb_theta</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">n_factors</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">factor_random_sd</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+</code></pre></div></p>
+<hr />
+<h2 id="pspline">PSpline<a class="headerlink" href="#pspline" title="Permanent link">&para;</a></h2>
+<p>Penalized spline (P-spline) regression — fits a smooth function of one variable using
+B-spline basis functions with a difference-based roughness penalty.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">PSpline</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">PSpline</span><span class="p">(</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>    <span class="n">n_basis</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>             <span class="c1"># Number of B-spline basis functions; 0 = automatic (≈ n/4, in [6, 40])</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>    <span class="n">penalty_order</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2</span><span class="p">,</span>       <span class="c1"># Order of the difference penalty (2 = mgcv default)</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>    <span class="n">lambda_</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="c1"># Smoothing parameter; None = GCV selection</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="p">)</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>   <span class="c1"># x: 1-D array (n,) or 2-D array with exactly one column (n, 1); y: 1-D</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a>
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="c1"># Properties</span>
+<a id="__codelineno-23-11" name="__codelineno-23-11" href="#__codelineno-23-11"></a><span class="n">model</span><span class="o">.</span><span class="n">coefficients</span>      <span class="c1"># np.ndarray — B-spline coefficients</span>
+<a id="__codelineno-23-12" name="__codelineno-23-12" href="#__codelineno-23-12"></a><span class="n">model</span><span class="o">.</span><span class="n">lambda_</span>           <span class="c1"># float — smoothing parameter used (GCV-selected or given)</span>
+<a id="__codelineno-23-13" name="__codelineno-23-13" href="#__codelineno-23-13"></a><span class="n">model</span><span class="o">.</span><span class="n">edf</span>               <span class="c1"># float — effective degrees of freedom</span>
+<a id="__codelineno-23-14" name="__codelineno-23-14" href="#__codelineno-23-14"></a><span class="n">model</span><span class="o">.</span><span class="n">r_squared</span>         <span class="c1"># float</span>
+<a id="__codelineno-23-15" name="__codelineno-23-15" href="#__codelineno-23-15"></a><span class="n">model</span><span class="o">.</span><span class="n">rmse</span>              <span class="c1"># float</span>
+<a id="__codelineno-23-16" name="__codelineno-23-16" href="#__codelineno-23-16"></a><span class="n">model</span><span class="o">.</span><span class="n">sigma2</span>            <span class="c1"># float — residual variance</span>
+<a id="__codelineno-23-17" name="__codelineno-23-17" href="#__codelineno-23-17"></a><span class="n">model</span><span class="o">.</span><span class="n">knots</span>             <span class="c1"># np.ndarray — B-spline knot vector, length n_basis + 4 (0.11.0)</span>
+<a id="__codelineno-23-18" name="__codelineno-23-18" href="#__codelineno-23-18"></a><span class="n">model</span><span class="o">.</span><span class="n">covariance</span>        <span class="c1"># np.ndarray — (n_basis, n_basis) Bayesian posterior covariance (0.11.0)</span>
+<a id="__codelineno-23-19" name="__codelineno-23-19" href="#__codelineno-23-19"></a>
+<a id="__codelineno-23-20" name="__codelineno-23-20" href="#__codelineno-23-20"></a><span class="c1"># Predict</span>
+<a id="__codelineno-23-21" name="__codelineno-23-21" href="#__codelineno-23-21"></a><span class="n">smooth</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">x_new</span><span class="p">)</span>
+<a id="__codelineno-23-22" name="__codelineno-23-22" href="#__codelineno-23-22"></a><span class="n">band</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict_interval</span><span class="p">(</span><span class="n">x_new</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">interval</span><span class="o">=</span><span class="s2">"confidence"</span><span class="p">)</span>  <span class="c1"># 0.11.0</span>
+<a id="__codelineno-23-23" name="__codelineno-23-23" href="#__codelineno-23-23"></a><span class="c1"># dict: fit, se, lower, upper — interval="prediction" adds sigma2 to the variance</span>
+<a id="__codelineno-23-24" name="__codelineno-23-24" href="#__codelineno-23-24"></a>
+<a id="__codelineno-23-25" name="__codelineno-23-25" href="#__codelineno-23-25"></a><span class="c1"># Rebuild a fitted spline from stored parts (0.11.0, static method)</span>
+<a id="__codelineno-23-26" name="__codelineno-23-26" href="#__codelineno-23-26"></a><span class="n">restored</span> <span class="o">=</span> <span class="n">PSpline</span><span class="o">.</span><span class="n">from_parts</span><span class="p">(</span><span class="n">knots</span><span class="p">,</span> <span class="n">coefficients</span><span class="p">,</span> <span class="n">covariance</span><span class="p">,</span> <span class="n">sigma2</span><span class="p">,</span> <span class="n">edf</span><span class="p">,</span> <span class="n">n_observations</span><span class="p">)</span>
+</code></pre></div>
+<p><strong><code>predict_interval</code> (0.11.0):</strong> <code>se</code> is the Bayesian posterior standard error of the mean
+(mgcv <code>predict.gam(se.fit = TRUE)</code>); <code>"prediction"</code> adds <code>sigma2</code>. The limits use a t
+quantile with <code>n - edf</code> degrees of freedom.</p>
+<p><strong><code>PSpline.from_parts</code> (0.11.0):</strong> rebuilds a fitted spline (anofox-regression
+<code>FittedPSpline::from_parts</code>) from <code>knots</code> (<code>p + 4</code> strictly increasing values),
+<code>coefficients</code> (<code>p &gt;= 4</code>), the positive definite <code>p x p</code> <code>covariance</code>, <code>sigma2 &gt; 0</code> and
+<code>0 &lt; edf &lt; n_observations</code>. Predictions and intervals match the original fit; the fit
+statistics (R², log-likelihood, <code>lambda_</code>) of the result are NaN.</p>
+<p><strong><code>lambda_</code> getter:</strong> after <code>fit</code>, <code>model.lambda_</code> is the smoothing parameter actually
+used — the GCV-selected value when constructed with <code>lambda_=None</code>, which matches mgcv's
+<code>sp</code> of <code>gam(y ~ s(x, bs = "ps", k, m = c(2, m2)), method = "GCV.Cp")</code> (validated to
+1e-3 on anofox-regression's mgcv fixture), or the given value.</p>
+<p><strong>Example:</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">polars_statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">PSpline</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">ravel</span><span class="p">())</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>
+<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="n">model</span> <span class="o">=</span> <span class="n">PSpline</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>       <span class="c1"># lambda_ chosen by GCV</span>
+<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">lambda_</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">edf</span><span class="p">)</span>
+<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="n">smooth</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a>
+<a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="n">fixed</span> <span class="o">=</span> <span class="n">PSpline</span><span class="p">(</span><span class="n">n_basis</span><span class="o">=</span><span class="mi">15</span><span class="p">,</span> <span class="n">lambda_</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>   <span class="c1"># fixed basis size and penalty</span>
+</code></pre></div></p>
+<hr />
+<h2 id="class-summary">Class Summary<a class="headerlink" href="#class-summary" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Parameters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Logistic</code></td>
+<td><code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>LogisticRegression</code></td>
+<td><code>penalty</code>, <code>C</code>, <code>threshold</code>, <code>with_intercept</code>, <code>max_iter</code>, <code>tol</code>, <code>compute_inference</code>, <code>confidence_level</code></td>
+</tr>
+<tr>
+<td><code>Poisson</code></td>
+<td><code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>NegativeBinomial</code></td>
+<td><code>theta</code>, <code>estimate_theta</code>, <code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>Tweedie</code></td>
+<td><code>var_power</code>, <code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>Probit</code></td>
+<td><code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>Cloglog</code></td>
+<td><code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>Gamma</code></td>
+<td><code>lambda_</code>, <code>with_intercept</code></td>
+</tr>
+<tr>
+<td><code>PenalizedGLM</code></td>
+<td><code>family</code>, <code>link</code>, <code>theta</code>, <code>power</code>, <code>threshold</code>, <code>lambda_</code>, <code>estimate_dispersion</code>, <code>priors</code>, <code>vcov_type</code>, <code>add_intercept</code>, <code>max_iter</code>, <code>tol</code>, <code>compute_inference</code>, <code>confidence_level</code></td>
+</tr>
+<tr>
+<td><code>GLMM</code></td>
+<td><code>family</code>, <code>link</code>, <code>with_intercept</code>, <code>max_iter</code>, <code>tol</code></td>
+</tr>
+<tr>
+<td><code>PSpline</code></td>
+<td><code>n_basis</code>, <code>penalty_order</code>, <code>lambda_</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../linear/">Linear Model Classes</a></li>
+<li><a href="../alm/">ALM Class</a></li>
+<li><a href="../survival/">Survival (AFT) Model Classes</a></li>
+<li><a href="../../regression/penalized-glm/">Penalized GLM expressions</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.code.copy", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
