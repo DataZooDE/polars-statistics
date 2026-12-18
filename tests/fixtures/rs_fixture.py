@@ -5,7 +5,7 @@ copies of ``anofox-regression`` tag ``v0.12.2`` (``tests/fixtures/<name>.rs``,
 plus ``tests/r_validation_pspline.rs``, ``tests/r_validation_210_part15.rs``,
 ``tests/r_validation_quantile_predict_interval.rs``, ``tests/r_validation_210_part10.rs``,
 ``tests/issue205_na_exclude.rs`` and the generators
-``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs, anova, fastbw, effects, simultaneous, nomogram,
+``tests/r_scripts/generate_<name>_validation.R`` for na_exclude, accuracy, rcs, anova, fastbw, effects, simultaneous, nomogram, pentrace,
 transform and areg), pinned by the SHA-256 digests in
 :data:`SHA256`. :func:`load` parses their ``const NAME: [T; N] = [...]``,
 ``const NAME: T = ...`` and tuple-slice (``&[(..), ..]``) constants into
@@ -168,6 +168,12 @@ SHA256 = {
     ),
     "tests/r_scripts/generate_nomogram_validation.R": (
         "75ab7123569fb6903b875089ca0dcc95a6d337f0bb068e908a561543f2158932"
+    ),
+    "tests/fixtures/pentrace_validation.rs": (
+        "2a5adde13323cb624ef86bbb23a0796f933b4c9d5d3a5b405cea0b68568e1395"
+    ),
+    "tests/r_scripts/generate_pentrace_validation.R": (
+        "b5b426f5ddce48c55a7b00694cec8e39a6795656aa8e2fca4808e9924c24a988"
     ),
 }
 

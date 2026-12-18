@@ -94,6 +94,7 @@ nav:
       - Regression Splines & Terms: api/regression/splines.md
       - "Term Tests: Wald ANOVA & fastbw": api/regression/rms-anova.md
       - "Effects, Contrasts, Predict & Nomogram": api/regression/rms-effects.md
+      - "Penalized Models & pentrace": api/regression/rms-penalty.md
       - Response Transformations: api/regression/transform.md
       - Summary & Prediction: api/regression/summary-predict.md
       - Diagnostics: api/regression/diagnostics.md

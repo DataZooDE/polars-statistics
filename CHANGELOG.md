@@ -43,6 +43,20 @@ New page: [Effects, Contrasts, Predict & Nomogram](docs/api/regression/rms-effec
 - `Terms.with_knots(df)` freezes data-driven spline knots, for new rows or one set of knots
   across groups.
 
+#### Penalized models (rms)
+
+New page: [Penalized Models & pentrace](docs/api/regression/rms-penalty.md).
+
+- **`rms_penalized`**, as `ols(penalty =)` / `lrm(penalty =)`: a ridge penalty scaled by
+  each column's variance (`Penalty.matrix`), with separate strengths for simple, nonlinear,
+  interaction and nonlinear-interaction columns, and categorical terms shrunk towards their
+  mean effect. Returns the coefficients, penalized and sandwich standard errors, effective
+  d.f. in total and per term, LR χ² and AIC.
+- **`pentrace`**, as `rms::pentrace`: penalized fits over a grid of penalties
+  (`complex.more`), with effective d.f., LR χ², AIC, BIC and corrected AIC per row and the
+  best row by the chosen criterion.
+- Validated against the upstream `pentrace_validation.rs` fixture (rms 8.1.1).
+
 #### Formula terms
 
 - Spline interactions: `rcs(x, 4) * z`, `rcs(x, 4):z`, `rcs(x, 4) * rcs(z, 3)`, and rms's
